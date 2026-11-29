@@ -1063,7 +1063,7 @@ export const ModelInfoSchema = lazySchema(() =>
         .boolean()
         .optional()
         .describe(
-          'Whether this model supports adaptive thinking (Claude decides when and how much to think)',
+          'Whether this model supports adaptive thinking (the model decides when and how much to think)',
         ),
       supportsAutoMode: z
         .boolean()

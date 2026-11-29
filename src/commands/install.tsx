@@ -113,7 +113,7 @@ function Install({
 
         // Check specifically for lock failure
         if (result.lockFailed) {
-          throw new Error('Could not install - another process is currently installing Claude. Please try again in a moment.');
+          throw new Error('Could not install - another process is currently installing Claudium. Please try again in a moment.');
         }
 
         // If we couldn't get the version, there might be an issue
@@ -248,15 +248,6 @@ function Install({
             <Box>
               <Text dimColor>Location: </Text>
               <Text color="text">{getInstallationPath()}</Text>
-            </Box>
-          </Box>
-          <Box marginLeft={2} flexDirection="column" gap={1}>
-            <Box marginTop={1}>
-              <Text dimColor>Next: Run </Text>
-              <Text color="claude" bold>
-                claude --help
-              </Text>
-              <Text dimColor> to get started</Text>
             </Box>
           </Box>
           {state.setupMessages && <SetupNotes messages={state.setupMessages} />}

@@ -1144,7 +1144,7 @@ function saveConfigWithLock<A extends object>(
     const lockTime = Date.now() - startTime
     if (lockTime > 100) {
       logForDebugging(
-        'Lock acquisition took longer than expected - another Claude instance may be running',
+        'Lock acquisition took longer than expected - another process may be holding the lock',
       )
       logEvent('tengu_config_lock_contention', {
         lock_time_ms: lockTime,

@@ -1931,7 +1931,7 @@ export async function removeMarketplaceSource(name: string): Promise<void> {
     throw new Error(
       `Marketplace '${name}' is registered from the read-only seed directory ` +
         `(${seedDir}) and will be re-registered on next startup. ` +
-        `To stop using its plugins: claude plugin disable <plugin>@${name}`,
+        `To stop using its plugins: claudium plugin disable <plugin>@${name}`,
     )
   }
 
@@ -2122,7 +2122,7 @@ export const getMarketplace = memoize(
       throw new Error(
         `Marketplace "${name}" has a relative source path (${entry.source.path}) ` +
           `in known_marketplaces.json — this is stale state from an older ` +
-          `Claudium version. Run 'claude marketplace remove ${name}' and ` +
+          `Claudium version. Run 'claudium plugin marketplace remove ${name}' and ` +
           `re-add it from the original project directory.`,
       )
     }
@@ -2377,7 +2377,7 @@ export async function refreshMarketplace(
             `(${installLocation}) — expected a path inside ${cacheDir}. ` +
             `This can happen after cross-platform path writes or manual edits ` +
             `to known_marketplaces.json. ` +
-            `Run: claude plugin marketplace remove "${name}" and re-add it.`,
+            `Run: claudium plugin marketplace remove "${name}" and re-add it.`,
         )
       }
     }
@@ -2444,7 +2444,7 @@ export async function refreshMarketplace(
           `The marketplace.json file is no longer present in this repository.\n\n` +
             `${reason}\n` +
             `Source: ${sourceDisplay}\n\n` +
-            `You can remove this marketplace with: claude plugin marketplace remove "${name}"`,
+            `You can remove this marketplace with: claudium plugin marketplace remove "${name}"`,
         )
       }
     } else if (source.source === 'url') {

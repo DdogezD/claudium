@@ -62,7 +62,7 @@ export async function checkForUpdates(): Promise<AutoUpdaterResult> {
   return {
     version: null,
     status: 'success',
-    notifications: ['Auto-updates disabled in claude-code-clean']
+    notifications: ['Auto-updates are disabled in this build.']
   }
 }
 
@@ -71,7 +71,7 @@ export async function installUpdate(version: string): Promise<AutoUpdaterResult>
   return {
     version: null,
     status: 'success',
-    notifications: ['Auto-updates disabled in claude-code-clean']
+    notifications: ['Auto-updates are disabled in this build.']
   }
 }
 
@@ -90,7 +90,7 @@ export function isAutoUpdateEnabled(): boolean {
 
 // Additional stub exports
 export async function checkGlobalInstallPermissions(): Promise<{ canInstall: boolean; reason?: string }> {
-  return { canInstall: false, reason: 'Auto-updates disabled in claude-code-clean' }
+  return { canInstall: false, reason: 'Auto-updates are disabled in this build.' }
 }
 
 export async function getLatestVersion(channel: string): Promise<string | null> {
@@ -119,7 +119,7 @@ export async function installGlobalPackage(version: string): Promise<AutoUpdater
   return {
     version: null,
     status: 'success',
-    notifications: ['Auto-updates disabled in claude-code-clean']
+    notifications: ['Auto-updates are disabled in this build.']
   }
 }
 
