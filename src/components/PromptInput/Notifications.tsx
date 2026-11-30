@@ -357,7 +357,7 @@ function NotificationContent({
       <Box ref={observeNoticePaint}>
           <Text wrap="truncate">
             <Text dimColor>{contextSize}</Text>
-            {isShowingCompactMessage ? <Text color="error">{AUTO_COMPACT_NOTICE}</Text> : displayUsage > 0 ? <Text dimColor>{`(${lastStable.current.pct}% available)`}</Text> : null}
+            {isShowingCompactMessage ? <Text color="error">{` ${AUTO_COMPACT_NOTICE}`}</Text> : displayUsage > 0 ? <Text dimColor>{` (${lastStable.current.pct}% available)`}</Text> : null}
             <Text dimColor>{` · ${effortValue ?? 'auto'}`}</Text>
           </Text>
         </Box>

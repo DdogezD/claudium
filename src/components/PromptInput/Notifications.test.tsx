@@ -85,32 +85,33 @@ test('preserves the footer format and colors only the actual automatic compactio
   })
   try {
     const theme = getTheme('dark')
-    expectColor(await frame.promise, '83K/262K(64% available)', theme.inactive)
+    expectColor(await frame.promise, '83K/262K (64% available)', theme.inactive)
 
     frame = Promise.withResolvers<string>()
     app.rerender(footer(store, 210_000))
-    expectColor(await frame.promise, '210K/262K(8% available)', theme.inactive)
+    expectColor(await frame.promise, '210K/262K (8% available)', theme.inactive)
 
     frame = Promise.withResolvers<string>()
     app.rerender(footer(store, 232_000))
-    expectColor(await frame.promise, '232K/262K(0% available)', theme.inactive)
+    expectColor(await frame.promise, '232K/262K (0% available)', theme.inactive)
 
     frame = Promise.withResolvers<string>()
     store.setState(prev => ({ ...prev, autoCompactNotice: notice(1) }))
     const active = await frame.promise
     expectColor(active, '232K/262K', theme.inactive)
     expectColor(active, NOTICE, theme.error)
+    expect(glyphs(active).map(cell => cell.text).join('')).toContain(`232K/262K ${NOTICE}`)
     expect(active).not.toContain('(0% available)')
 
     frame = Promise.withResolvers<string>()
     store.setState(prev => ({ ...prev, autoCompactNotice: undefined }))
-    expectColor(await frame.promise, '232K/262K(0% available)', theme.inactive)
+    expectColor(await frame.promise, '232K/262K (0% available)', theme.inactive)
 
     frame = Promise.withResolvers<string>()
     process.env.DISABLE_AUTO_COMPACT = '1'
     store.setState(prev => ({ ...prev, autoCompactNotice: notice(2) }))
     app.rerender(footer(store, 251_000))
-    expectColor(await frame.promise, '251K/262K(0% available)', theme.inactive)
+    expectColor(await frame.promise, '251K/262K (0% available)', theme.inactive)
   } finally {
     app.unmount()
   }
