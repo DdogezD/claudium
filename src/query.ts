@@ -211,7 +211,7 @@ export type QueryParams = {
   // budget for the whole agentic turn; `remaining` is computed per iteration
   // from cumulative API usage. See configureTaskBudgetParams in claude.ts.
   taskBudget?: { total: number }
-  onBeforeAutoCompact?: () => Promise<void>
+  onBeforeAutoCompact?: () => Promise<void | (() => void)>
   deps?: QueryDeps
 }
 

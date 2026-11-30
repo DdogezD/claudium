@@ -41,7 +41,7 @@ const VoiceIndicator: typeof import('./VoiceIndicator.js').VoiceIndicator = feat
 /* eslint-enable @typescript-eslint/no-require-imports */
 
 export const FOOTER_TEMPORARY_STATUS_TIMEOUT = 5000;
-const AUTO_COMPACT_NOTICE = '(Auto-compaction will occur soon)';
+const AUTO_COMPACT_NOTICE = '(Auto-compacting...)';
 type Props = {
   apiKeyStatus: VerificationStatus;
   autoUpdaterResult: AutoUpdaterResult | null;

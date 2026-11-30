@@ -43,7 +43,7 @@ function attempt({ outputTokens = 40_000, aborted = false, tracking, beforeCompa
   outputTokens?: number
   aborted?: boolean
   tracking?: AutoCompactTrackingState
-  beforeCompact?: () => Promise<void>
+  beforeCompact?: () => Promise<void | (() => void)>
 } = {}) {
   const controller = new AbortController()
   if (aborted) controller.abort()
@@ -71,31 +71,80 @@ function attempt({ outputTokens = 40_000, aborted = false, tracking, beforeCompa
 
 function waitingAttempt() {
   const waiting = Promise.withResolvers<void>()
-  const proceed = Promise.withResolvers<void>()
+  const proceed = Promise.withResolvers<() => void>()
+  const clearNotice = mock(() => {})
   return {
     ...attempt({ beforeCompact: () => {
       waiting.resolve()
       return proceed.promise
     } }),
     waiting: waiting.promise,
-    proceed: proceed.resolve,
+    proceed: () => proceed.resolve(clearNotice),
+    clearNotice,
   }
 }
 
 for (const useSessionMemory of [true, false]) {
-  test(`waits for the notice before starting ${useSessionMemory ? 'session-memory' : 'summary'} compaction`, async () => {
-    const memory = spyOn(sessionMemory, 'trySessionMemoryCompaction').mockResolvedValue(useSessionMemory ? result : null)
-    const summary = spyOn(compact, 'compactConversation').mockResolvedValue(result)
-    const { model, messages, promise, before, waiting, proceed } = waitingAttempt()
+  const kind = useSessionMemory ? 'session-memory' : 'summary'
+  test(`shows the notice before and throughout ${kind} compaction`, async () => {
+    const started = Promise.withResolvers<void>()
+    const finished = Promise.withResolvers<compact.CompactionResult>()
+    const compactPending = () => {
+      started.resolve()
+      return finished.promise
+    }
+    const memory = spyOn(sessionMemory, 'trySessionMemoryCompaction').mockImplementation(useSessionMemory ? compactPending : async () => null)
+    const summary = spyOn(compact, 'compactConversation').mockImplementation(compactPending)
+    const { model, messages, promise, before, waiting, proceed, clearNotice } = waitingAttempt()
     expect(tokenCountForSubmittedContext(messages)).toBeLessThan(getAutoCompactThreshold(model))
     await waiting
     expect(memory).not.toHaveBeenCalled()
     expect(summary).not.toHaveBeenCalled()
     proceed()
+    await started.promise
+    expect(clearNotice).not.toHaveBeenCalled()
+    finished.resolve(result)
     expect((await promise).compactionResult).toBe(result)
     expect(before).toHaveBeenCalledTimes(1)
     expect(memory).toHaveBeenCalledTimes(1)
     expect(summary).toHaveBeenCalledTimes(useSessionMemory ? 0 : 1)
+    expect(clearNotice).toHaveBeenCalledTimes(1)
+  })
+
+  test(`clears the notice when ${kind} compaction fails`, async () => {
+    const error = new Error('compaction failed')
+    const memory = spyOn(sessionMemory, 'trySessionMemoryCompaction')
+    const summary = spyOn(compact, 'compactConversation').mockRejectedValue(error)
+    if (useSessionMemory) memory.mockRejectedValue(error)
+    else memory.mockResolvedValue(null)
+    const clearNotice = mock(() => {})
+    const { promise } = attempt({ beforeCompact: async () => clearNotice })
+    if (useSessionMemory) {
+      expect(await promise.catch(error => error)).toBe(error)
+      expect(summary).not.toHaveBeenCalled()
+    } else {
+      expect(await promise).toEqual({ wasCompacted: false, consecutiveFailures: 1 })
+    }
+    expect(clearNotice).toHaveBeenCalledTimes(1)
+  })
+
+  test(`does not apply a late ${kind} result after cancellation`, async () => {
+    const started = Promise.withResolvers<void>()
+    const finished = Promise.withResolvers<compact.CompactionResult>()
+    const compactPending = () => {
+      started.resolve()
+      return finished.promise
+    }
+    spyOn(sessionMemory, 'trySessionMemoryCompaction').mockImplementation(useSessionMemory ? compactPending : async () => null)
+    const summary = spyOn(compact, 'compactConversation').mockImplementation(compactPending)
+    const clearNotice = mock(() => {})
+    const { controller, promise } = attempt({ beforeCompact: async () => clearNotice })
+    await started.promise
+    controller.abort('user-cancel')
+    finished.resolve(result)
+    expect(await promise).toEqual({ wasCompacted: false })
+    expect(summary).toHaveBeenCalledTimes(useSessionMemory ? 0 : 1)
+    expect(clearNotice).toHaveBeenCalledTimes(1)
   })
 }
 
@@ -112,20 +161,23 @@ test('a late acknowledgement cannot start a cancelled attempt', async () => {
   expect(await old.promise).toEqual({ wasCompacted: false })
   expect(memory).not.toHaveBeenCalled()
   expect(summary).not.toHaveBeenCalled()
+  expect(old.clearNotice).toHaveBeenCalledTimes(1)
+  expect(next.clearNotice).not.toHaveBeenCalled()
 
   next.proceed()
   expect((await next.promise).compactionResult).toBe(result)
   expect(memory).toHaveBeenCalledTimes(1)
 })
 
-test('skips compaction if disabled while waiting for the notice', async () => {
+test('clears the notice and skips compaction if disabled while waiting for it', async () => {
   const memory = spyOn(sessionMemory, 'trySessionMemoryCompaction').mockResolvedValue(result)
-  const { waiting, proceed, promise } = waitingAttempt()
+  const { waiting, proceed, promise, clearNotice } = waitingAttempt()
   await waiting
   process.env.DISABLE_AUTO_COMPACT = '1'
   proceed()
   expect(await promise).toEqual({ wasCompacted: false })
   expect(memory).not.toHaveBeenCalled()
+  expect(clearNotice).toHaveBeenCalledTimes(1)
 })
 
 test('does not report low usage, circuit-breaking, disabled, or already cancelled requests', async () => {

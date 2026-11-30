@@ -2679,15 +2679,25 @@ export function REPL({
           cancel: () => abortController.abort('user-cancel')
         };
         const stopWaiting = () => painted.resolve(false);
+        const clearNotice = () => {
+          signal.removeEventListener('abort', onAbort);
+          setAppState(prev => prev.autoCompactNotice === notice ? { ...prev, autoCompactNotice: undefined } : prev);
+        };
+        const onAbort = () => {
+          stopWaiting();
+          clearNotice();
+        };
         const timer = setTimeout(stopWaiting, AUTO_COMPACT_PAINT_TIMEOUT_MS);
-        signal.addEventListener('abort', stopWaiting, { once: true });
+        signal.addEventListener('abort', onAbort, { once: true });
         try {
           setAppState(prev => ({ ...prev, autoCompactNotice: notice }));
           if (await painted.promise) await sleep(AUTO_COMPACT_NOTICE_MS, signal);
+          return clearNotice;
+        } catch (error) {
+          clearNotice();
+          throw error;
         } finally {
           clearTimeout(timer);
-          signal.removeEventListener('abort', stopWaiting);
-          setAppState(prev => prev.autoCompactNotice === notice ? { ...prev, autoCompactNotice: undefined } : prev);
         }
       }
     })) {

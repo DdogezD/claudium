@@ -26,7 +26,7 @@ function expectColor(frame: string, text: string, color: string) {
   expect(cells.slice(start, start + text.length)).toEqual(expected)
 }
 
-const NOTICE = '(Auto-compaction will occur soon)'
+const NOTICE = '(Auto-compacting...)'
 const overrides = {
   CLAUDE_CODE_MAX_CONTEXT_TOKENS: '262144',
   CLAUDE_CODE_SUMMARY_OUTPUT_TOKENS: '20000',
@@ -92,18 +92,19 @@ test('preserves the footer format and colors only the actual automatic compactio
     expectColor(await frame.promise, '210K/262K(8% available)', theme.inactive)
 
     frame = Promise.withResolvers<string>()
-    app.rerender(footer(store, 250_000))
-    expectColor(await frame.promise, '250K/262K(0% available)', theme.inactive)
+    app.rerender(footer(store, 232_000))
+    expectColor(await frame.promise, '232K/262K(0% available)', theme.inactive)
 
     frame = Promise.withResolvers<string>()
     store.setState(prev => ({ ...prev, autoCompactNotice: notice(1) }))
     const active = await frame.promise
-    expectColor(active, '250K/262K', theme.inactive)
+    expectColor(active, '232K/262K', theme.inactive)
     expectColor(active, NOTICE, theme.error)
+    expect(active).not.toContain('(0% available)')
 
     frame = Promise.withResolvers<string>()
     store.setState(prev => ({ ...prev, autoCompactNotice: undefined }))
-    expectColor(await frame.promise, '250K/262K(0% available)', theme.inactive)
+    expectColor(await frame.promise, '232K/262K(0% available)', theme.inactive)
 
     frame = Promise.withResolvers<string>()
     process.env.DISABLE_AUTO_COMPACT = '1'
