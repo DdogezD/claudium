@@ -34,7 +34,7 @@ export function getPillLabel(tasks: BackgroundTaskState[]): string {
         return teamCount === 1 ? '1 team' : `${teamCount} teams`
       }
       case 'local_agent':
-        return n === 1 ? '1 local agent' : `${n} local agents`
+        return n === 1 ? '1 agent' : `${n} agents`
       case 'local_workflow':
         return n === 1 ? '1 background workflow' : `${n} background workflows`
       case 'monitor_mcp':
