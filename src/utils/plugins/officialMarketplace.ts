@@ -3,10 +3,10 @@
  *
  * The default set is implicitly declared (see getDeclaredMarketplaces), so
  * these marketplaces are materialized on first startup without the user
- * adding them. `sourceIsFallback` means a pre-existing materialization under
- * any source is left alone.
+ * adding them. Their official identity is defined here, not in settings.
  */
 
+import isEqual from 'lodash-es/isEqual.js'
 import type { MarketplaceSource } from './schemas.js'
 
 /**
@@ -51,10 +51,15 @@ export const DEFAULT_OFFICIAL_MARKETPLACES: ReadonlyArray<{
   },
 ]
 
-/**
- * Whether a marketplace name belongs to the Anthropic-official set that
- * ships with Claudium. Used to render the official (✻) badge in the UI.
- */
-export function isOfficialMarketplaceName(name: string): boolean {
-  return DEFAULT_OFFICIAL_MARKETPLACES.some(entry => entry.name === name)
+export function getBundledOfficialMarketplace(name: string) {
+  const normalizedName = name.toLowerCase()
+  return DEFAULT_OFFICIAL_MARKETPLACES.find(entry => entry.name === normalizedName)
+}
+
+export function isOfficialMarketplace(
+  name: string,
+  source: MarketplaceSource,
+): boolean {
+  const bundled = getBundledOfficialMarketplace(name)
+  return bundled?.name === name && isEqual(bundled.source, source)
 }

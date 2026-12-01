@@ -19,10 +19,11 @@
  */
 
 import axios from 'axios'
+import { randomUUID } from 'crypto'
 import { writeFile } from 'fs/promises'
 import isEqual from 'lodash-es/isEqual.js'
 import memoize from 'lodash-es/memoize.js'
-import { basename, dirname, isAbsolute, join, resolve, sep } from 'path'
+import { dirname, isAbsolute, join, resolve, sep } from 'path'
 import { logForDebugging } from '../debug.js'
 import { isEnvTruthy } from '../envUtils.js'
 import {
@@ -60,7 +61,11 @@ import {
   isSourceAllowedByPolicy,
   isSourceInBlocklist,
 } from './marketplaceHelpers.js'
-import { DEFAULT_OFFICIAL_MARKETPLACES } from './officialMarketplace.js'
+import {
+  DEFAULT_OFFICIAL_MARKETPLACES,
+  getBundledOfficialMarketplace,
+  isOfficialMarketplace,
+} from './officialMarketplace.js'
 import {
   deletePluginDataDir,
   getPluginSeedDirs,
@@ -148,27 +153,31 @@ export type DeclaredMarketplace = {
  * Get declared marketplace intent from merged settings and --add-dir sources.
  * This is what SHOULD exist — used by the reconciler to find gaps.
  *
- * The Anthropic-official default marketplaces are always implicitly declared
- * with `sourceIsFallback: true` (clone-if-missing, never stomp).
+ * Bundled marketplaces use code-defined sources and are only cloned if missing.
  */
 export function getDeclaredMarketplaces(): Record<string, DeclaredMarketplace> {
-  const implicit: Record<string, DeclaredMarketplace> = {}
-
-  // Anthropic-official marketplaces are implicitly declared on every
-  // startup — this is Claudium's default "bundled" marketplace set.
-  // sourceIsFallback: an existing materialization under any source is left
-  // alone. Explicit settings entries still override (lowest precedence).
-  for (const { name, source } of DEFAULT_OFFICIAL_MARKETPLACES) {
-    implicit[name] = { source, sourceIsFallback: true }
-  }
-
-  // Lowest precedence: implicit < --add-dir < merged settings.
-  // An explicit extraKnownMarketplaces entry for an official marketplace
-  // in --add-dir or settings wins.
-  return {
-    ...implicit,
+  const configured = {
     ...getAddDirExtraMarketplaces(),
-    ...(getInitialSettings().extraKnownMarketplaces ?? {}),
+    ...getInitialSettings().extraKnownMarketplaces,
+  }
+  const bundled: Record<string, DeclaredMarketplace> = {}
+  for (const { name, source } of DEFAULT_OFFICIAL_MARKETPLACES) {
+    bundled[name] = {
+      source,
+      sourceIsFallback: true,
+      autoUpdate: configured[name]?.autoUpdate,
+    }
+  }
+  return {
+    ...bundled,
+    ...Object.fromEntries(
+      Object.entries(configured).flatMap<[string, DeclaredMarketplace]>(
+        ([name, entry]) =>
+          entry.source && !getBundledOfficialMarketplace(name)
+            ? [[name, { ...entry, source: entry.source }]]
+            : [],
+      ),
+    ),
   }
 }
 
@@ -1331,23 +1340,6 @@ async function cacheMarketplaceFromUrl(
 }
 
 /**
- * Generate a cache path for a marketplace source
- */
-function getCachePathForSource(source: MarketplaceSource): string {
-  const tempName =
-    source.source === 'github'
-      ? source.repo.replace('/', '-')
-      : source.source === 'npm'
-        ? source.package.replace('@', '').replace('/', '-')
-        : source.source === 'file'
-          ? basename(source.path).replace('.json', '')
-          : source.source === 'directory'
-            ? basename(source.path)
-            : 'temp_' + Date.now()
-  return tempName
-}
-
-/**
  * Parse and validate JSON file with a Zod schema
  */
 async function parseFileWithSchema<T>(
@@ -1383,6 +1375,17 @@ async function parseFileWithSchema<T>(
     )
   }
   return result.data!
+}
+
+function assertBundledMarketplaceSource(
+  name: string,
+  source: MarketplaceSource,
+): void {
+  if (getBundledOfficialMarketplace(name) && !isOfficialMarketplace(name, source)) {
+    throw new Error(
+      `Marketplace '${name}' is reserved for its bundled Anthropic source.`,
+    )
+  }
 }
 
 /**
@@ -1425,8 +1428,8 @@ async function loadAndCacheMarketplace(
   let marketplacePath: string
   let cleanupNeeded = false
 
-  // Generate a temp name for the cache path
-  const tempName = getCachePathForSource(source)
+  // Stage managed sources without deriving a path from their configuration.
+  const tempName = `.marketplace-${randomUUID()}`
 
   try {
     switch (source.source) {
@@ -1626,6 +1629,7 @@ async function loadAndCacheMarketplace(
       }
 
       case 'settings': {
+        assertBundledMarketplaceSource(source.name, source)
         // Inline manifest from settings.json — no fetch. Synthesize the
         // marketplace.json on disk so getMarketplaceCacheOnly reads it
         // like any other source. The plugins array already passed
@@ -1685,6 +1689,8 @@ async function loadAndCacheMarketplace(
         `Failed to parse marketplace file at ${marketplacePath}: ${errorMessage(e)}`,
       )
     }
+
+    assertBundledMarketplaceSource(marketplace.name, source)
 
     // Now rename the cache path to use the marketplace's actual name
     const finalCachePath = join(cacheDir, marketplace.name)
@@ -1898,6 +1904,7 @@ export async function addMarketplaceSource(
     lastUpdated: new Date().toISOString(),
   }
   await saveKnownMarketplacesConfig(config)
+  getMarketplace.cache?.delete?.(marketplace.name)
 
   logForDebugging(`Added marketplace source: ${marketplace.name}`)
 

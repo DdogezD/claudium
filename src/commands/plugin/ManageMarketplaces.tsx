@@ -16,7 +16,6 @@ import { errorMessage } from '../../utils/errors.js';
 import { clearAllCaches } from '../../utils/plugins/cacheUtils.js';
 import { createPluginId, formatMarketplaceLoadingErrors, getMarketplaceSourceDisplay, loadMarketplacesWithGracefulDegradation } from '../../utils/plugins/marketplaceHelpers.js';
 import { loadKnownMarketplacesConfig, refreshMarketplace, removeMarketplaceSource, setMarketplaceAutoUpdate } from '../../utils/plugins/marketplaceManager.js';
-import { isOfficialMarketplaceName } from '../../utils/plugins/officialMarketplace.js';
 import { updatePluginsForMarketplaces } from '../../utils/plugins/pluginAutoupdate.js';
 import { loadAllPlugins } from '../../utils/plugins/pluginLoader.js';
 import { isMarketplaceAutoUpdate } from '../../utils/plugins/schemas.js';
@@ -38,6 +37,7 @@ type Props = {
 };
 type MarketplaceState = {
   name: string;
+  isOfficial: boolean;
   source: string;
   lastUpdated?: string;
   pluginCount?: number;
@@ -89,12 +89,14 @@ export function ManageMarketplaces({
         for (const {
           name,
           config: entry,
-          data: marketplace
+          data: marketplace,
+          isOfficial
         } of marketplaces) {
           // Get all plugins installed from this marketplace
           const installedFromMarketplace = allPlugins.filter(plugin => plugin.source.endsWith(`@${name}`));
           states.push({
             name,
+            isOfficial,
             source: getMarketplaceSourceDisplay(entry.source),
             lastUpdated: entry.lastUpdated,
             pluginCount: marketplace?.plugins.length,
@@ -272,11 +274,13 @@ export function ManageMarketplaces({
       for (const {
         name,
         config: entry,
-        data: marketplace
+        data: marketplace,
+        isOfficial
       } of marketplaces) {
         const installedFromMarketplace = allPlugins.filter(plugin => plugin.source.endsWith(`@${name}`));
         newStates.push({
           name,
+          isOfficial,
           source: getMarketplaceSourceDisplay(entry.source),
           lastUpdated: entry.lastUpdated,
           pluginCount: marketplace?.plugins.length,
@@ -712,9 +716,9 @@ export function ManageMarketplaces({
               <Box flexDirection="column" flexGrow={1}>
                 <Box flexDirection="row" gap={1}>
                   <Text bold strikethrough={state.pendingRemove} dimColor={state.pendingRemove}>
-                    {isOfficialMarketplaceName(state.name) && <Text color="claude">✻ </Text>}
+                    {state.isOfficial && <Text color="claude">✻ </Text>}
                     {state.name}
-                    {isOfficialMarketplaceName(state.name) && <Text color="claude"> ✻</Text>}
+                    {state.isOfficial && <Text color="claude"> ✻</Text>}
                   </Text>
                   {indicators.length > 0 && <Text color="warning">[{indicators.join(', ')}]</Text>}
                 </Box>

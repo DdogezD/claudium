@@ -5,6 +5,7 @@ import { getSettingsForSource } from '../settings/settings.js'
 import { plural } from '../stringUtils.js'
 import { checkGitAvailable } from './gitAvailability.js'
 import { getMarketplace } from './marketplaceManager.js'
+import { isOfficialMarketplace } from './officialMarketplace.js'
 import type { KnownMarketplace, MarketplaceSource } from './schemas.js'
 
 /**
@@ -75,6 +76,7 @@ export async function loadMarketplacesWithGracefulDegradation(
     name: string
     config: KnownMarketplace
     data: Awaited<ReturnType<typeof getMarketplace>> | null
+    isOfficial: boolean
   }>
   failures: Array<{ name: string; error: string }>
 }> {
@@ -82,6 +84,7 @@ export async function loadMarketplacesWithGracefulDegradation(
     name: string
     config: KnownMarketplace
     data: Awaited<ReturnType<typeof getMarketplace>> | null
+    isOfficial: boolean
   }> = []
   const failures: Array<{ name: string; error: string }> = []
 
@@ -107,6 +110,8 @@ export async function loadMarketplacesWithGracefulDegradation(
       name,
       config: marketplaceConfig,
       data,
+      isOfficial:
+        data?.name === name && isOfficialMarketplace(name, marketplaceConfig.source),
     })
   }
 

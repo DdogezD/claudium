@@ -15,7 +15,7 @@ import { formatInstallCount, getInstallCounts } from '../../utils/plugins/instal
 import { isPluginGloballyInstalled, isPluginInstalled } from '../../utils/plugins/installedPluginsManager.js';
 import { createPluginId, formatFailureDetails, formatMarketplaceLoadingErrors, getMarketplaceSourceDisplay, loadMarketplacesWithGracefulDegradation } from '../../utils/plugins/marketplaceHelpers.js';
 import { getMarketplace, loadKnownMarketplacesConfig } from '../../utils/plugins/marketplaceManager.js';
-import { isOfficialMarketplaceName, OFFICIAL_MARKETPLACE_NAME } from '../../utils/plugins/officialMarketplace.js';
+import { OFFICIAL_MARKETPLACE_NAME } from '../../utils/plugins/officialMarketplace.js';
 import { installPluginFromMarketplace } from '../../utils/plugins/pluginInstallationHelpers.js';
 import { isPluginBlockedByPolicy } from '../../utils/plugins/pluginPolicy.js';
 import { plural } from '../../utils/stringUtils.js';
@@ -42,6 +42,7 @@ type ViewState = 'marketplace-list' | 'plugin-list' | 'plugin-details' | {
 };
 type MarketplaceInfo = {
   name: string;
+  isOfficial: boolean;
   totalPlugins: number;
   installedCount: number;
   source?: string;
@@ -136,13 +137,15 @@ export function BrowseMarketplace({
         for (const {
           name,
           config: marketplaceConfig,
-          data: marketplace
+          data: marketplace,
+          isOfficial
         } of marketplaces_0) {
           if (marketplace) {
             // Count how many plugins from this marketplace are installed
             const installedFromThisMarketplace = count(marketplace.plugins, plugin => isPluginInstalled(createPluginId(plugin.name, name)));
             marketplaceInfos.push({
               name,
+              isOfficial,
               totalPlugins: marketplace.plugins.length,
               installedCount: installedFromThisMarketplace,
               source: getMarketplaceSourceDisplay(marketplaceConfig.source)
@@ -608,7 +611,7 @@ export function BrowseMarketplace({
             <Box>
               <Text color={selectedIndex === index ? 'suggestion' : undefined}>
                 {selectedIndex === index ? figures.pointer : ' '}{' '}
-                {isOfficialMarketplaceName(marketplace_3.name) && <Text color="claude">✻ </Text>}
+                {marketplace_3.isOfficial && <Text color="claude">✻ </Text>}
                 {marketplace_3.name}
               </Text>
             </Box>
