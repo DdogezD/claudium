@@ -169,10 +169,14 @@ install_binary() {
   # so the CLI looks for <install-dir>/vendor/seccomp/<arch>/ at runtime.
   local seccomp_src="$BUILD_DIR/node_modules/@anthropic-ai/sandbox-runtime/vendor/seccomp"
   if [ -d "$seccomp_src" ]; then
-    cp -r "$seccomp_src" "$INSTALL_DIR/vendor/seccomp.tmp" && \
-      rm -rf "$INSTALL_DIR/vendor/seccomp" && \
-      mv "$INSTALL_DIR/vendor/seccomp.tmp" "$INSTALL_DIR/vendor/seccomp"
-    ok "Installed seccomp vendor: $INSTALL_DIR/vendor/seccomp"
+    local vendor_dir="$INSTALL_DIR/vendor"
+    local seccomp_dest="$vendor_dir/seccomp"
+    mkdir -p "$vendor_dir"
+    rm -rf "${seccomp_dest}.tmp"
+    cp -R "$seccomp_src" "${seccomp_dest}.tmp"
+    rm -rf "$seccomp_dest"
+    mv "${seccomp_dest}.tmp" "$seccomp_dest"
+    ok "Installed seccomp vendor: $seccomp_dest"
   else
     warn "seccomp vendor not found in build tree; sandbox unix-socket blocking will be reduced on Linux"
   fi
