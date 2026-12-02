@@ -65,6 +65,11 @@ const ADVISOR_PREFERENCE_OPTIONS = [
   { label: "At user's demand", value: 'atUserDemand' as const, description: 'Only call advisor when the user explicitly asks to consult or review with advisor.' },
 ]
 
+const PLAN_MODE_PREFERENCE_OPTIONS = [
+  { label: 'Default', value: 'default' as const, description: 'Use the standard Plan Mode guidance.' },
+  { label: 'Only when needed', value: 'whenNeeded' as const, description: 'Use Plan Mode only when requested or when the approach needs your approval.' },
+]
+
 const WEB_FETCH_DOMAIN_RULE_RE = /^WebFetch\(domain:([^)]*)\)$/;
 
 function extractFetchDomains(rules: string[] | undefined): string[] {
@@ -124,7 +129,7 @@ type Setting = (SettingBase & {
   onChange(value: string): void;
   type: 'managedEnum';
 });
-type SubMenu = 'Theme' | 'TeammateModel' | 'ExternalIncludes' | 'OutputStyle' | 'AdvisorPreference' | 'Language' | 'ModelProfile' | 'DomainRules' | 'DetailedEffortSettings' | 'AntiRepetitionSettings' | 'AntiLoopSettings';
+type SubMenu = 'Theme' | 'TeammateModel' | 'ExternalIncludes' | 'OutputStyle' | 'AdvisorPreference' | 'PlanModePreference' | 'Language' | 'ModelProfile' | 'DomainRules' | 'DetailedEffortSettings' | 'AntiRepetitionSettings' | 'AntiLoopSettings';
 export function Config({
   onClose,
   context,
@@ -147,6 +152,8 @@ export function Config({
   const initialOutputStyle = React.useRef(currentOutputStyle);
   const [currentAdvisorPreference, setCurrentAdvisorPreference] = useState<AdvisorPreference>(settingsData?.advisorPreference ?? 'default');
   const initialAdvisorPreference = React.useRef(currentAdvisorPreference);
+  const planModePreference = settingsData.planModePreference ?? 'default';
+  const planModePreferenceLabel = PLAN_MODE_PREFERENCE_OPTIONS.find(option => option.value === planModePreference)?.label ?? 'Default';
   const [currentLanguage, setCurrentLanguage] = useState<string | undefined>(settingsData?.language);
   const initialLanguage = React.useRef(currentLanguage);
   const [selectedIndex, setSelectedIndex] = useState(0);
@@ -699,6 +706,12 @@ export function Config({
     type: 'managedEnum' as const,
     onChange: () => {} // handled by AdvisorPreferencePicker submenu
   }, {
+    id: 'planModePreference',
+    label: 'Plan mode preference',
+    value: planModePreferenceLabel,
+    type: 'managedEnum' as const,
+    onChange: () => {}
+  }, {
     id: 'domainRules',
     label: 'Domain rules (search · fetch · sandbox)',
     value: domainRulesSummary(deriveDomainRules({
@@ -946,6 +959,9 @@ export function Config({
     if (currentAdvisorPreference !== initialAdvisorPreference.current) {
       formattedChanges.push(`Set advisor preference to ${chalk.bold(currentAdvisorPreference)}`);
     }
+    if (planModePreference !== (initialSettingsData.current.planModePreference ?? 'default')) {
+      formattedChanges.push(`Set plan mode preference to ${chalk.bold(planModePreferenceLabel)}`);
+    }
     if (currentLanguage !== initialLanguage.current) {
       formattedChanges.push(`Set response language to ${chalk.bold(currentLanguage ?? 'Default (English)')}`);
     }
@@ -983,7 +999,7 @@ export function Config({
         display: 'system'
       });
     }
-  }, [showSubmenu, changes, globalConfig, mainLoopModel, currentOutputStyle, currentLanguage, onClose]);
+  }, [showSubmenu, changes, globalConfig, mainLoopModel, currentOutputStyle, currentLanguage, planModePreference, planModePreferenceLabel, onClose]);
 
   // Restore all state stores to their mount-time snapshots. Changes are
   // applied to disk/AppState immediately on toggle, so "cancel" means
@@ -1052,6 +1068,7 @@ export function Config({
       },
       minimumVersion: iu?.minimumVersion,
       advisorPreference: iu?.advisorPreference,
+      planModePreference: iu?.planModePreference,
       language: iu?.language,
       // Restore the initial user snapshot; explicit undefined removes fields added this session.
       webSearch: iu?.webSearch === undefined ? undefined : {
@@ -1162,7 +1179,7 @@ export function Config({
       }
       return;
     }
-    if (setting_0.id === 'theme' || setting_0.id === 'modelProfileMain' || setting_0.id === 'modelProfileSubagent' || setting_0.id === 'modelProfileAdvisor' || setting_0.id === 'teammateDefaultModel' || setting_0.id === 'showExternalIncludesDialog' || setting_0.id === 'outputStyle' || setting_0.id === 'advisorPreference' || setting_0.id === 'language' || setting_0.id === 'domainRules' || setting_0.id === 'detailedEffortSettings' || setting_0.id === 'antiRepetitionSettings' || setting_0.id === 'antiLoopSettings') {
+    if (setting_0.id === 'theme' || setting_0.id === 'modelProfileMain' || setting_0.id === 'modelProfileSubagent' || setting_0.id === 'modelProfileAdvisor' || setting_0.id === 'teammateDefaultModel' || setting_0.id === 'showExternalIncludesDialog' || setting_0.id === 'outputStyle' || setting_0.id === 'advisorPreference' || setting_0.id === 'planModePreference' || setting_0.id === 'language' || setting_0.id === 'domainRules' || setting_0.id === 'detailedEffortSettings' || setting_0.id === 'antiRepetitionSettings' || setting_0.id === 'antiLoopSettings') {
       // managedEnum items open a submenu — isDirty is set by the submenu's
       // completion callback, not here (submenu may be cancelled).
       switch (setting_0.id) {
@@ -1199,6 +1216,10 @@ export function Config({
           return;
         case 'advisorPreference':
           setShowSubmenu('AdvisorPreference');
+          setTabsHidden(true);
+          return;
+        case 'planModePreference':
+          setShowSubmenu('PlanModePreference');
           setTabsHidden(true);
           return;
         case 'language':
@@ -1521,7 +1542,32 @@ export function Config({
               </Byline>
             </Text>
           </Box>
-        </> : showSubmenu === 'Language' ? <>
+        </> : showSubmenu === 'PlanModePreference' ? (
+          <Dialog
+            title="Plan mode preference"
+            subtitle="Controls how proactively Claudium enters Plan Mode"
+            onCancel={() => { setShowSubmenu(null); setTabsHidden(false); }}
+            hideBorder
+          >
+            <Select
+              options={PLAN_MODE_PREFERENCE_OPTIONS}
+              defaultValue={planModePreference}
+              onChange={(value: typeof planModePreference) => {
+                if (value !== planModePreference) {
+                  const { error } = updateSettingsForSource('userSettings', { planModePreference: value });
+                  if (error) {
+                    logError(error);
+                    return;
+                  }
+                  isDirty.current = true;
+                  setSettingsData(getInitialSettings());
+                }
+                setShowSubmenu(null);
+                setTabsHidden(false);
+              }}
+            />
+          </Dialog>
+        ) : showSubmenu === 'Language' ? <>
           <LanguagePicker initialLanguage={currentLanguage} onComplete={language => {
         isDirty.current = true;
         setCurrentLanguage(language);

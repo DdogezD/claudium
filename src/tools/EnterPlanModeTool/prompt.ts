@@ -1,4 +1,5 @@
 import { isPlanModeInterviewPhaseEnabled } from '../../utils/planModeV2.js'
+import { getInitialSettings } from '../../utils/settings/settings.js'
 import { ASK_USER_QUESTION_TOOL_NAME } from '../AskUserQuestionTool/prompt.js'
 
 const WHAT_HAPPENS_SECTION = `## What Happens in Plan Mode
@@ -13,18 +14,24 @@ In plan mode, you'll:
 
 `
 
-function getEnterPlanModeToolPromptExternal(): string {
+function getEnterPlanModeToolPromptExternal(whenNeeded: boolean): string {
   // When interview phase is enabled, omit the "What Happens" section —
   // detailed workflow instructions arrive via the plan_mode attachment (messages.ts).
   const whatHappens = isPlanModeInterviewPhaseEnabled()
     ? ''
     : WHAT_HAPPENS_SECTION
+  const intro = whenNeeded
+    ? 'Use this tool sparingly.'
+    : "Use this tool proactively when you're about to start a non-trivial implementation task."
+  const whenToUse = whenNeeded
+    ? '**Prefer working without EnterPlanMode.** Use it when the user explicitly requests Plan Mode or asks to review a plan before implementation, or when the approach genuinely needs user sign-off. The conditions below are reasons to consider Plan Mode, not automatic triggers:'
+    : "**Prefer using EnterPlanMode** for implementation tasks unless they're simple. Use it when ANY of these conditions apply:"
 
-  return `Use this tool proactively when you're about to start a non-trivial implementation task. Getting user sign-off on your approach before writing code prevents wasted effort and ensures alignment. This tool transitions you into plan mode where you can explore the codebase and design an implementation approach for user approval.
+  return `${intro} Getting user sign-off on your approach before writing code prevents wasted effort and ensures alignment. This tool transitions you into plan mode where you can explore the codebase and design an implementation approach for user approval.
 
 ## When to Use This Tool
 
-**Prefer using EnterPlanMode** for implementation tasks unless they're simple. Use it when ANY of these conditions apply:
+${whenToUse}
 
 1. **New Feature Implementation**: Adding meaningful new functionality
    - Example: "Add a logout button" - where should it go? What should happen on click?
@@ -51,12 +58,16 @@ function getEnterPlanModeToolPromptExternal(): string {
    - Example: "Fix the bug in checkout" - need to investigate root cause
 
 7. **User Preferences Matter**: The implementation could reasonably go multiple ways
-   - If you would use ${ASK_USER_QUESTION_TOOL_NAME} to clarify the approach, use EnterPlanMode instead
+   - ${whenNeeded
+     ? `If a focused question would clarify the approach, use ${ASK_USER_QUESTION_TOOL_NAME} instead`
+     : `If you would use ${ASK_USER_QUESTION_TOOL_NAME} to clarify the approach, use EnterPlanMode instead`}
    - Plan mode lets you explore first, then present options with context
 
 ## When NOT to Use This Tool
 
-Only skip EnterPlanMode for simple tasks:
+${whenNeeded
+    ? 'Skip EnterPlanMode in cases like these unless the user explicitly requests it:'
+    : 'Only skip EnterPlanMode for simple tasks:'}
 - Single-line or few-line fixes (typos, obvious bugs, small tweaks)
 - Adding a single function with clear requirements
 - Tasks where the user has given very specific, detailed instructions
@@ -64,7 +75,7 @@ Only skip EnterPlanMode for simple tasks:
 
 ${whatHappens}## Examples
 
-### GOOD - Use EnterPlanMode:
+### GOOD - ${whenNeeded ? 'Consider' : 'Use'} EnterPlanMode:
 User: "Add user authentication to the app"
 - Requires architectural decisions (session vs JWT, where to store tokens, middleware structure)
 
@@ -78,7 +89,7 @@ User: "Add a delete button to the user profile"
 - Seems simple but involves: where to place it, confirmation dialog, API call, error handling, state updates
 
 User: "Update the error handling in the API"
-- Affects multiple files, user should approve the approach
+- Affects multiple files, ${whenNeeded ? 'but that alone does not warrant Plan Mode' : 'user should approve the approach'}
 
 ### BAD - Don't use EnterPlanMode:
 User: "Fix the typo in the README"
@@ -93,7 +104,9 @@ User: "What files handle routing?"
 ## Important Notes
 
 - This tool REQUIRES user approval - they must consent to entering plan mode
-- If unsure whether to use it, err on the side of planning - it's better to get alignment upfront than to redo work
+- ${whenNeeded
+    ? 'If unsure whether to use it, prefer working without Plan Mode'
+    : "If unsure whether to use it, err on the side of planning - it's better to get alignment upfront than to redo work"}
 - Users appreciate being consulted before significant changes are made to their codebase
 `
 }
@@ -163,8 +176,13 @@ User: "Fix the typo in the README"
 `
 }
 
+export function getPlanModePreference(): 'default' | 'whenNeeded' {
+  return getInitialSettings().planModePreference ?? 'default'
+}
+
 export function getEnterPlanModeToolPrompt(): string {
-  return process.env.USER_TYPE === 'ant'
+  const whenNeeded = getPlanModePreference() === 'whenNeeded'
+  return process.env.USER_TYPE === 'ant' && !whenNeeded
     ? getEnterPlanModeToolPromptAnt()
-    : getEnterPlanModeToolPromptExternal()
+    : getEnterPlanModeToolPromptExternal(whenNeeded)
 }

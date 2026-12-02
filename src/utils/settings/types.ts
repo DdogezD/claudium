@@ -733,6 +733,14 @@ export const SettingsSchema = lazySchema(() =>
             '"default" — call advisor for consequential decisions only. ' +
             '"atUserDemand" — only call advisor when the user explicitly asks.',
         ),
+      planModePreference: z
+        .enum(['default', 'whenNeeded'])
+        .optional()
+        .describe(
+          'Controls how proactively Claudium uses EnterPlanMode. ' +
+            '"default" — use the standard guidance. ' +
+            '"whenNeeded" — use it only when explicitly requested or genuinely needed.',
+        ),
       language: z
         .string()
         .optional()

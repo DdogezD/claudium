@@ -32,6 +32,8 @@ import { roughTokenCountEstimation } from '../services/tokenEstimation.js'
 import type { Tool, ToolPermissionContext, Tools } from '../Tool.js'
 import { AGENT_TOOL_NAME } from '../tools/AgentTool/constants.js'
 import type { AgentDefinition } from '../tools/AgentTool/loadAgentsDir.js'
+import { ENTER_PLAN_MODE_TOOL_NAME } from '../tools/EnterPlanModeTool/constants.js'
+import { getPlanModePreference } from '../tools/EnterPlanModeTool/prompt.js'
 import { EXIT_PLAN_MODE_V2_TOOL_NAME } from '../tools/ExitPlanModeTool/constants.js'
 import { TASK_OUTPUT_TOOL_NAME } from '../tools/TaskOutputTool/constants.js'
 import type { Message } from '../types/message.js'
@@ -142,9 +144,11 @@ export async function toolToAPISchema(
   // PR#25424). MCP tools also set inputJSONSchema but each has a stable schema,
   // so including it preserves their GB-flip cache stability.
   const cacheKey =
-    'inputJSONSchema' in tool && tool.inputJSONSchema
-      ? `${tool.name}:${jsonStringify(tool.inputJSONSchema)}`
-      : tool.name
+    tool.name === ENTER_PLAN_MODE_TOOL_NAME
+      ? `${tool.name}:${getPlanModePreference()}`
+      : 'inputJSONSchema' in tool && tool.inputJSONSchema
+        ? `${tool.name}:${jsonStringify(tool.inputJSONSchema)}`
+        : tool.name
   const cache = getToolSchemaCache()
   let base = cache.get(cacheKey)
   if (!base) {
