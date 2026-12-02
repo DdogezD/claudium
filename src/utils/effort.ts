@@ -1,8 +1,9 @@
 // biome-ignore-all assist/source/organizeImports: ANT-ONLY import markers must not be reordered
 import { getAntModelOverrideConfig, resolveAntModel } from './model/antModels.js'
-import { resolveModelProfileEffort } from './model/modelProfiles.js'
+import { resolveModelProfileEffort, type ModelScope } from './model/modelProfiles.js'
 import { isEnvTruthy } from './envUtils.js'
 import { getInitialSettings } from './settings/settings.js'
+import type { ModelProfiles } from './settings/types.js'
 import type { EffortLevel } from 'src/entrypoints/sdk/runtimeTypes.js'
 
 export type { EffortLevel }
@@ -112,15 +113,18 @@ export function getAdvisorEffortEnvOverride(): EffortValue | null | undefined {
     : parseEffortValue(v)
 }
 
-/**
- * Resolve the effort value sent to the API for a given model.
- * Precedence: scope env → CLAUDE_CODE_EFFORT_LEVEL → modelProfiles → appState → model default
- */
 export function resolveAppliedEffort(
   model: string,
   appStateEffortValue: EffortValue | undefined,
-  scope?: 'subagent' | 'advisor',
-  requestOverride?: EffortValue | null,
+  {
+    scope = 'main',
+    requestOverride,
+    modelProfiles,
+  }: {
+    scope?: ModelScope
+    requestOverride?: EffortValue | null
+    modelProfiles?: ModelProfiles
+  } = {},
 ): EffortValue | undefined {
   if (requestOverride !== undefined) {
     return requestOverride ?? undefined
@@ -133,13 +137,14 @@ export function resolveAppliedEffort(
         : undefined
   const envOverride =
     scopeOverride !== undefined ? scopeOverride : getEffortEnvOverride()
-  if (envOverride === null) {
-    return undefined
+  if (envOverride !== undefined) {
+    return envOverride ?? undefined
   }
-  const profileEffort = resolveModelProfileEffort(scope ?? 'main')
-  const resolved =
-    envOverride ?? (profileEffort as EffortValue | undefined) ?? appStateEffortValue ?? getDefaultEffortForModel(model)
-  return resolved
+  return (
+    resolveModelProfileEffort(scope, modelProfiles) ??
+    appStateEffortValue ??
+    getDefaultEffortForModel(model)
+  )
 }
 
 // Auxiliary tasks use the global environment override or their own setting when

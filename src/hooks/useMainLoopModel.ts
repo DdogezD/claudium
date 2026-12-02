@@ -15,9 +15,6 @@ import { isModelAllowed } from '../utils/model/modelAllowlist.js'
 export function useMainLoopModel(): ModelName {
   const mainLoopModel = useAppState(s => s.mainLoopModel)
   const mainLoopModelForSession = useAppState(s => s.mainLoopModelForSession)
-  // Subscribe to AppState.settings so /config changes trigger re-render.
-  // OffscreenFreeze is reset via settingsVersion, so this subscription
-  // ensures the Logo computes fresh values on the post-invalidation render.
   useAppState(s => s.settings.modelProfiles)
 
   // parseUserSpecifiedModel reads tengu_ant_model_override via

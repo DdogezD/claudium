@@ -40,7 +40,6 @@ import { SearchBox } from '../SearchBox.js';
 import { getInitialSettings, getSettingsForSource, updateSettingsForSource } from '../../utils/settings/settings.js';
 import { ANTI_REPETITION_DEFAULTS } from '../../services/antiRepetition/config.js';
 import { ANTI_LOOP_DEFAULTS } from '../../services/antiLoop/config.js';
-import { bumpSettingsVersion } from '../../utils/settingsVersion.js';
 import { getUserMsgOptIn, setUserMsgOptIn } from '../../bootstrap/state.js';
 import { DEFAULT_OUTPUT_STYLE_NAME, OUTPUT_STYLE_CONFIG } from 'src/constants/outputStyles.js';
 import { isEnvTruthy } from 'src/utils/envUtils.js';
@@ -98,7 +97,7 @@ type Props = {
   }) => void;
   context: LocalJSXCommandContext;
   setTabsHidden: (hidden: boolean) => void;
-  onIsSearchModeChange?: (inSearchMode: boolean) => void;
+  onEscOwnershipChange?: (ownsEsc: boolean) => void;
   contentHeight?: number;
 };
 type SettingBase = {
@@ -130,7 +129,7 @@ export function Config({
   onClose,
   context,
   setTabsHidden,
-  onIsSearchModeChange,
+  onEscOwnershipChange,
   contentHeight
 }: Props): React.ReactNode {
   const {
@@ -240,13 +239,11 @@ export function Config({
     passthroughCtrlKeys: ['c', 'd']
   });
 
-  // Tell the parent when Config's own Esc handler is active so Settings cedes
-  // confirm:no. Only true when search mode owns the keyboard — not when the
-  // tab header is focused (then Settings must handle Esc-to-close).
-  const ownsEsc = isSearchMode && !headerFocused;
+  // 列表和搜索都由 Config 处理 Esc，避免父级直接关闭而跳过撤销。
+  const ownsEsc = !headerFocused;
   React.useEffect(() => {
-    onIsSearchModeChange?.(ownsEsc);
-  }, [ownsEsc, onIsSearchModeChange]);
+    onEscOwnershipChange?.(ownsEsc);
+  }, [ownsEsc, onEscOwnershipChange]);
   const isFileCheckpointingAvailable = !isEnvTruthy(process.env.CLAUDE_CODE_DISABLE_FILE_CHECKPOINTING);
   const memoryFiles = React.use(getMemoryFiles(true));
   const shouldShowExternalIncludesToggle = hasExternalClaudeMdIncludes(memoryFiles);
@@ -976,15 +973,8 @@ export function Config({
     if (globalConfig.showTurnDuration !== initialConfig.current.showTurnDuration) {
       formattedChanges.push(`${globalConfig.showTurnDuration ? 'Enabled' : 'Disabled'} turn duration`);
     }
-    // If anything was written to settings (modelProfiles, etc.),
-    // push the latest state into AppState so the Logo and other
-    // subscribers see the changes immediately.
     if (isDirty.current) {
       store.setState(prev => ({ ...prev, settings: getInitialSettings() }));
-      // Force every OffscreenFreeze in the tree to invalidate its
-      // cache so that the Logo (frozen in scrollback) picks up the
-      // new modelProfiles on the next render.
-      bumpSettingsVersion();
     }
     if (formattedChanges.length > 0) {
       onClose(formattedChanges.join('\n'));
@@ -1394,8 +1384,13 @@ export function Config({
                 // When main model profile changes, clear any /model
                 // session override so the new settings take effect.
                 if (scope === 'main') {
+                  const main = getInitialSettings().modelProfiles?.main;
                   store.setState(prev => ({
                     ...prev,
+                    settings: {
+                      ...prev.settings,
+                      modelProfiles: { ...prev.settings.modelProfiles, main },
+                    },
                     mainLoopModel: null,
                     mainLoopModelForSession: null,
                   }));

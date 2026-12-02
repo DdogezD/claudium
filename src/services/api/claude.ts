@@ -1483,10 +1483,10 @@ async function* queryModel(
         options.querySource === 'web_search_tool'
       ? 'subagent'
       : undefined
-  const effort =
-    options.effortOverride !== undefined
-      ? options.effortOverride ?? undefined
-      : resolveAppliedEffort(options.model, options.effortValue, effortScope)
+  const effort = resolveAppliedEffort(options.model, options.effortValue, {
+    scope: effortScope,
+    requestOverride: options.effortOverride,
+  })
 
   if (feature('PROMPT_CACHE_BREAK_DETECTION')) {
     // Exclude defer_loading tools from the hash -- the API strips them from the

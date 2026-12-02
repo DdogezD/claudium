@@ -21,7 +21,7 @@ import {
 } from '../../utils/model/model.js'
 import { isModelAllowed } from '../../utils/model/modelAllowlist.js'
 import { validateModel } from '../../utils/model/validateModel.js'
-import { updateSettingsForSource } from '../../utils/settings/settings.js'
+import { getInitialSettings, updateSettingsForSource } from '../../utils/settings/settings.js'
 
 function ShowAllProfiles({
   onDone,
@@ -170,6 +170,7 @@ function SetModelAndClose({
       // model fields have type ModelSetting = string | null.
       setAppState(prev => ({
         ...prev,
+        settings: getInitialSettings(),
         mainLoopModel: model ?? null,
         mainLoopModelForSession: null,
       }))

@@ -28,17 +28,11 @@ export function resolveModelProfileContext(scope: ModelScope): number | undefine
 }
 
 /** Resolve the reasoning effort from modelProfiles for a given scope. */
-export function resolveModelProfileEffort(scope: ModelScope): string | undefined {
-  return getInitialSettings().modelProfiles?.[scope]?.reasoningEffort
-}
-
-/**
- * Check whether the advisor is explicitly enabled.
- * Returns undefined (not configured — implicit off), true (explicitly on),
- * or false (explicitly disabled, overrides model presence).
- */
-export function resolveAdvisorEnabled(): boolean | undefined {
-  return getInitialSettings().modelProfiles?.advisor?.enabled
+export function resolveModelProfileEffort(
+  scope: ModelScope,
+  modelProfiles = getModelProfiles(),
+): string | undefined {
+  return modelProfiles[scope]?.reasoningEffort
 }
 
 export function formatProfileSummary(p: ModelProfile | AdvisorProfile, scope?: ModelScope): string {
