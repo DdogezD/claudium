@@ -14,7 +14,7 @@ import { useMainLoopModel } from '../../hooks/useMainLoopModel.js';
 import { useVoiceEnabled } from '../../hooks/useVoiceEnabled.js';
 import { Box, Text } from '../../ink.js';
 import { useClaudeAiLimits } from '../../services/claudeAiLimitsHook.js';
-import { calculateTokenWarningState, isAutoCompactEnabled } from '../../services/compact/autoCompact.js';
+import { calculateTokenWarningState, isAutoCompactEnabled, isProactiveAutoCompactEnabled } from '../../services/compact/autoCompact.js';
 import type { MCPServerConnection } from '../../services/mcp/types.js';
 import type { Message } from '../../types/message.js';
 import { getApiKeyHelperElapsedMs, getConfiguredApiKeyHelper, getSubscriptionType } from '../../utils/auth.js';
@@ -288,13 +288,13 @@ function NotificationContent({
   const displayWindow = formatTokenCount(getContextWindowForModel(mainLoopModel));
   // Keep the last nonzero usage across brief gaps at a compaction boundary.
   const lastStable = useRef({ usage: 0, pct: 100 });
+  let isAboveWarningThreshold = false;
   if (messages.length === 0) {
     lastStable.current = { usage: 0, pct: 100 };
   } else if (tokenUsage > 0) {
-    lastStable.current = {
-      usage: tokenUsage,
-      pct: calculateTokenWarningState(tokenUsage, mainLoopModel).percentLeft,
-    };
+    const warningState = calculateTokenWarningState(tokenUsage, mainLoopModel);
+    lastStable.current = { usage: tokenUsage, pct: warningState.percentLeft };
+    isAboveWarningThreshold = warningState.isAboveWarningThreshold;
   }
   const displayUsage = lastStable.current.usage;
   const isShowingCompactMessage = autoCompactNotice !== undefined;
@@ -357,7 +357,9 @@ function NotificationContent({
       <Box ref={observeNoticePaint}>
           <Text wrap="truncate">
             <Text dimColor>{contextSize}</Text>
-            {isShowingCompactMessage ? <Text color="error">{` ${AUTO_COMPACT_NOTICE}`}</Text> : displayUsage > 0 ? <Text dimColor>{` (${lastStable.current.pct}% available)`}</Text> : null}
+            {isShowingCompactMessage ? <Text color="error">{` ${AUTO_COMPACT_NOTICE}`}</Text>
+              : isAboveWarningThreshold && isProactiveAutoCompactEnabled() ? <Text color="error">{' (Auto-compaction will occur soon)'}</Text>
+              : displayUsage > 0 ? <Text dimColor>{` (${lastStable.current.pct}% available)`}</Text> : null}
             <Text dimColor>{` · ${effortValue ?? 'auto'}`}</Text>
           </Text>
         </Box>

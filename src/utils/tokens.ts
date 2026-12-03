@@ -1,7 +1,7 @@
 import type { BetaUsage as Usage } from '@anthropic-ai/sdk/resources/beta/messages/messages.mjs'
 import { roughTokenCountEstimationForMessages } from '../services/tokenEstimation.js'
 import type { AssistantMessage, Message } from '../types/message.js'
-import { SYNTHETIC_MESSAGES, SYNTHETIC_MODEL } from './messages.js'
+import { isCompactBoundaryMessage, SYNTHETIC_MESSAGES, SYNTHETIC_MODEL } from './messages.js'
 import { jsonStringify } from './slowOperations.js'
 
 export function getTokenUsage(message: Message): Usage | undefined {
@@ -233,9 +233,15 @@ function isSettledAssistantRecord(message: Message): boolean {
 export function tokenCountForSubmittedContext(
   messages: readonly Message[],
 ): number {
+  const boundary = messages[0]
+  const preservedTailUuid = boundary && isCompactBoundaryMessage(boundary)
+    ? boundary.compactMetadata.preservedSegment?.tailUuid
+    : undefined
   let i = messages.length - 1
   while (i >= 0) {
     const message = messages[i]
+    // Preserved messages still have pre-compaction usage; estimate from their content instead.
+    if (preservedTailUuid && message?.uuid === preservedTailUuid) break
     const usage = message ? getTokenUsage(message) : undefined
     if (message && usage && isSettledAssistantRecord(message)) {
       // Same sibling walk-back as tokenCountWithEstimation(): parallel tool
