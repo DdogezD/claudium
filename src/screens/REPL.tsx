@@ -673,7 +673,7 @@ export function REPL({
   const advisorEnabled = useAppState(s => s.settings?.modelProfiles?.advisor?.enabled);
   const advisorModel = useAppState(s => s.settings?.modelProfiles?.advisor?.model);
   const localTools = useMemo(() => getTools(toolPermissionContext), [toolPermissionContext, proactiveActive, isBriefOnly, advisorEnabled, advisorModel]);
-  useKickOffCheckAndDisableAutoModeIfNeeded();
+  useKickOffCheckAndDisableAutoModeIfNeeded(mainLoopModel);
   const [dynamicMcpConfig, setDynamicMcpConfig] = useState<Record<string, ScopedMcpServerConfig> | undefined>(initialDynamicMcpConfig);
   const onChangeDynamicMcpConfig = useCallback((config: Record<string, ScopedMcpServerConfig>) => {
     setDynamicMcpConfig(config);

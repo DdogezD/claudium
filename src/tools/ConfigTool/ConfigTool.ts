@@ -13,6 +13,7 @@ import {
 import { errorMessage } from '../../utils/errors.js'
 import { lazySchema } from '../../utils/lazySchema.js'
 import { logError } from '../../utils/log.js'
+import { saveModelProfiles } from '../../utils/model/modelProfiles.js'
 import {
   getInitialSettings,
   updateSettingsForSource,
@@ -296,8 +297,9 @@ export const ConfigTool = buildTool({
           return { ...prev, [key]: finalValue }
         })
       } else {
-        const update = buildNestedObject(path, finalValue)
-        const result = updateSettingsForSource('userSettings', update)
+        const result = setting === 'modelProfiles.main.model'
+          ? saveModelProfiles({ main: { model: String(finalValue) } })
+          : updateSettingsForSource('userSettings', buildNestedObject(path, finalValue))
         if (result.error) {
           return {
             data: {
@@ -321,7 +323,14 @@ export const ConfigTool = buildTool({
       }
 
       // 5b. Sync to AppState if needed for immediate UI effect
-      if (config.appStateKey) {
+      if (config.appStateKey === 'mainLoopModel') {
+        context.setAppState(prev => ({
+          ...prev,
+          settings: getInitialSettings(),
+          mainLoopModel: String(finalValue),
+          mainLoopModelForSession: null,
+        }))
+      } else if (config.appStateKey) {
         const appKey = config.appStateKey
         context.setAppState(prev => {
           if (prev[appKey] === finalValue) return prev

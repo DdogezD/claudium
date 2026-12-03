@@ -1,37 +1,38 @@
-/**
- * Tracks timestamps of in-process settings-file writes so the chokidar watcher
- * in changeDetector.ts can ignore its own echoes.
- *
- * Extracted from changeDetector.ts to break the settings.ts → changeDetector.ts →
- * hooks.ts → … → settings.ts cycle. settings.ts needs to mark "I'm about to
- * write" before the write lands; changeDetector needs to read the mark when
- * chokidar fires. The map is the only shared state — everything else in
- * changeDetector (chokidar, hooks, mdm polling) is irrelevant to settings.ts.
- *
- * Callers pass resolved paths. The path→source resolution (getSettingsFilePathForSource)
- * lives in settings.ts, so settings.ts does it before calling here. No imports.
- */
+import { createHash } from 'node:crypto'
+import fs from 'node:fs'
+import { normalize } from 'node:path'
 
-const timestamps = new Map<string, number>()
+// Shared by the settings writer and watcher without importing either module.
+// Normalize keys on both sides because chokidar uses forward slashes on Windows.
+const pendingWrites = new Map<string, { timestamp: number; digest: string }>()
 
-export function markInternalWrite(path: string): void {
-  timestamps.set(path, Date.now())
+function digest(content: string | Buffer): string {
+  return createHash('sha256').update(content).digest('hex')
 }
 
-/**
- * True if `path` was marked within `windowMs`. Consumes the mark on match —
- * the watcher fires once per write, so a matched mark shouldn't suppress
- * the next (real, external) change to the same file.
- */
+/** Call after a successful write, with the exact UTF-8 text that was written. */
+export function markInternalWrite(path: string, content: string): void {
+  pendingWrites.set(normalize(path), {
+    timestamp: Date.now(),
+    digest: digest(content),
+  })
+}
+
+/** The first stable event consumes the mark, even if a later writer won. */
 export function consumeInternalWrite(path: string, windowMs: number): boolean {
-  const ts = timestamps.get(path)
-  if (ts !== undefined && Date.now() - ts < windowMs) {
-    timestamps.delete(path)
-    return true
+  const key = normalize(path)
+  const mark = pendingWrites.get(key)
+  if (!mark) return false
+  pendingWrites.delete(key)
+  if (Date.now() - mark.timestamp >= windowMs) return false
+
+  try {
+    return digest(fs.readFileSync(key)) === mark.digest
+  } catch {
+    return false
   }
-  return false
 }
 
 export function clearInternalWrites(): void {
-  timestamps.clear()
+  pendingWrites.clear()
 }

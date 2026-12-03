@@ -29,7 +29,8 @@ import { DetailedEffortSettingsDialog } from './DetailedEffortSettingsDialog.js'
 import { AntiRepetitionSettingsDialog } from './AntiRepetitionSettingsDialog.js';
 import { AntiLoopSettingsDialog } from './AntiLoopSettingsDialog.js';
 import { getAdvisorModel } from '../../utils/advisor.js';
-import { formatProfileSummary, getModelProfile, type ModelScope } from '../../utils/model/modelProfiles.js';
+import { formatProfileSummary, prepareMainModelProfile, saveModelProfiles, type ModelScope } from '../../utils/model/modelProfiles.js';
+import type { AdvisorProfile, ModelProfiles } from '../../utils/settings/types.js';
 import { getExternalClaudeMdIncludes, getMemoryFiles, hasExternalClaudeMdIncludes } from 'src/utils/claudemd.js';
 import { KeyboardShortcutHint } from '../design-system/KeyboardShortcutHint.js';
 import { ConfigurableShortcutHint } from '../ConfigurableShortcutHint.js';
@@ -37,7 +38,7 @@ import { Byline } from '../design-system/Byline.js';
 import { useTabHeaderFocus } from '../design-system/Tabs.js';
 import { useIsInsideModal } from '../../context/modalContext.js';
 import { SearchBox } from '../SearchBox.js';
-import { getInitialSettings, getSettingsForSource, updateSettingsForSource } from '../../utils/settings/settings.js';
+import { getInitialSettings, getSettingsForSource, setModelProfilePreview, updateSettingsForSource } from '../../utils/settings/settings.js';
 import { ANTI_REPETITION_DEFAULTS } from '../../services/antiRepetition/config.js';
 import { ANTI_LOOP_DEFAULTS } from '../../services/antiLoop/config.js';
 import { getUserMsgOptIn, setUserMsgOptIn } from '../../bootstrap/state.js';
@@ -177,6 +178,7 @@ export function Config({
   const paneCap = contentHeight ?? Math.min(Math.floor(rows * 0.8), 30);
   const maxVisible = Math.max(5, paneCap - 10);
   const mainLoopModel = useAppState(s => s.mainLoopModel);
+  const modelProfiles = useAppState(s => s.settings.modelProfiles);
   const verbose = useAppState(s_0 => s_0.verbose);
   const thinkingEnabled = useAppState(s_1 => s_1.thinkingEnabled);
   const [currentModelProfileScope, setCurrentModelProfileScope] = useState<ModelScope>('main');
@@ -204,7 +206,7 @@ export function Config({
   // eagerly even though only the first result is kept.
   const [initialLocalSettings] = useState(() => getSettingsForSource('localSettings'));
   const [initialUserSettings] = useState(() => getSettingsForSource('userSettings'));
-  const [initialModelProfiles] = useState(() => getSettingsForSource('userSettings')?.modelProfiles ?? null);
+  const pendingProfiles = useRef<ModelProfiles | undefined>(undefined);
   const initialThemeSetting = React.useRef(themeSetting);
   // AppState fields Config may modify — snapshot once at mount.
   const store = useAppStateStore();
@@ -215,8 +217,7 @@ export function Config({
       mainLoopModelForSession: s_4.mainLoopModelForSession,
       verbose: s_4.verbose,
       thinkingEnabled: s_4.thinkingEnabled,
-      isBriefOnly: s_4.isBriefOnly,
-      settings: s_4.settings
+      isBriefOnly: s_4.isBriefOnly
     };
   });
   // Bootstrap state snapshot — userMsgOptIn is outside AppState, so
@@ -225,9 +226,23 @@ export function Config({
   // display filter reverts — the exact ambient-activation behavior this
   // PR's entitlement/opt-in split is meant to prevent.
   const [initialUserMsgOptIn] = useState(() => getUserMsgOptIn());
-  // Set on first user-visible change; gates revertChanges() on Escape so
-  // opening-then-closing doesn't trigger redundant disk writes.
+  // Model previews are local. Only other controls write through before Enter.
   const isDirty = React.useRef(false);
+  const discardModelPreview = useCallback(() => {
+    const draft = pendingProfiles.current;
+    if (!draft) return;
+    pendingProfiles.current = undefined;
+    setModelProfilePreview(undefined);
+    setAppState(prev => ({
+      ...prev,
+      ...(draft.main && {
+        mainLoopModel: initialAppState.mainLoopModel,
+        mainLoopModelForSession: initialAppState.mainLoopModelForSession,
+      }),
+      settings: getInitialSettings(),
+    }));
+  }, [initialAppState, setAppState]);
+  React.useEffect(() => discardModelPreview, [discardModelPreview]);
   const [showThinkingWarning, setShowThinkingWarning] = useState(false);
   const [showSubmenu, setShowSubmenu] = useState<SubMenu | null>(null);
   const {
@@ -819,19 +834,19 @@ export function Config({
   }, {
     id: 'modelProfileMain',
     label: 'Model',
-    value: formatProfileSummary(getModelProfile('main'), 'main'),
+    value: formatProfileSummary(modelProfiles?.main ?? {}, 'main'),
     type: 'managedEnum' as const,
     onChange: () => {},
   }, {
     id: 'modelProfileSubagent',
     label: 'Subagent Model',
-    value: formatProfileSummary(getModelProfile('subagent'), 'subagent'),
+    value: formatProfileSummary(modelProfiles?.subagent ?? {}, 'subagent'),
     type: 'managedEnum' as const,
     onChange: () => {},
   }, {
     id: 'modelProfileAdvisor',
     label: 'Advisor Model',
-    value: formatProfileSummary(getModelProfile('advisor'), 'advisor'),
+    value: formatProfileSummary(modelProfiles?.advisor ?? {}, 'advisor'),
     type: 'managedEnum' as const,
     onChange: () => {},
   },
@@ -926,13 +941,23 @@ export function Config({
     });
   }, [maxVisible]);
 
-  // Enter: keep all changes (already persisted by onChange handlers), close
-  // with a summary of what changed.
+  // Enter commits model previews and keeps the other changes already applied.
   const handleSaveAndClose = useCallback(() => {
     // Submenu handling: each submenu has its own Enter/Esc — don't close
     // the whole panel while one is open.
     if (showSubmenu !== null) {
       return;
+    }
+    const draft = pendingProfiles.current;
+    if (draft) {
+      const { error } = saveModelProfiles(draft);
+      if (error) {
+        discardModelPreview();
+        onClose(`Failed to save settings: ${error.message}`, { display: 'system' });
+        return;
+      }
+      pendingProfiles.current = undefined;
+      setModelProfilePreview(undefined);
     }
     // Log any changes that were made
     // TODO: Make these proper messages
@@ -989,7 +1014,7 @@ export function Config({
     if (globalConfig.showTurnDuration !== initialConfig.current.showTurnDuration) {
       formattedChanges.push(`${globalConfig.showTurnDuration ? 'Enabled' : 'Disabled'} turn duration`);
     }
-    if (isDirty.current) {
+    if (isDirty.current || draft) {
       store.setState(prev => ({ ...prev, settings: getInitialSettings() }));
     }
     if (formattedChanges.length > 0) {
@@ -999,7 +1024,7 @@ export function Config({
         display: 'system'
       });
     }
-  }, [showSubmenu, changes, globalConfig, mainLoopModel, currentOutputStyle, currentLanguage, planModePreference, planModePreferenceLabel, onClose]);
+  }, [showSubmenu, changes, globalConfig, currentOutputStyle, currentAdvisorPreference, currentLanguage, planModePreference, planModePreferenceLabel, discardModelPreview, store, onClose]);
 
   // Restore all state stores to their mount-time snapshots. Changes are
   // applied to disk/AppState immediately on toggle, so "cancel" means
@@ -1026,32 +1051,6 @@ export function Config({
       advisorPreference: il?.advisorPreference,
     });
     const iu = initialUserSettings;
-    // modelProfiles: restore atomically.  If user settings had no
-    // modelProfiles at mount, delete the entire key; otherwise
-    // reconstruct each scope/field to undo mid-session edits.
-    if (initialModelProfiles === null) {
-      updateSettingsForSource('userSettings', { modelProfiles: undefined });
-    } else {
-      const current = getSettingsForSource('userSettings')?.modelProfiles ?? {};
-      const initial = initialModelProfiles;
-      const revert: Record<string, any> = {};
-      const allScopes = new Set([...Object.keys(current), ...Object.keys(initial)]);
-      for (const scope of allScopes) {
-        const cs = current[scope] as Record<string, unknown> | undefined;
-        const is = initial[scope] as Record<string, unknown> | undefined;
-        if (!is) {
-          revert[scope] = undefined;
-        } else {
-          revert[scope] = { ...is };
-          for (const key of Object.keys(cs ?? {})) {
-            if (!(key in is)) (revert[scope] as any)[key] = undefined;
-          }
-        }
-      }
-      if (Object.keys(revert).length > 0) {
-        updateSettingsForSource('userSettings', { modelProfiles: revert });
-      }
-    }
     updateSettingsForSource('userSettings', {
       alwaysThinkingEnabled: iu?.alwaysThinkingEnabled,
       antiRepetition: iu?.antiRepetition === undefined ? undefined : {
@@ -1113,12 +1112,10 @@ export function Config({
     const ia = initialAppState;
     setAppState(prev_23 => ({
       ...prev_23,
-      mainLoopModel: ia.mainLoopModel,
-      mainLoopModelForSession: ia.mainLoopModelForSession,
       verbose: ia.verbose,
       thinkingEnabled: ia.thinkingEnabled,
       isBriefOnly: ia.isBriefOnly,
-      settings: ia.settings,
+      settings: getInitialSettings(),
       // Reconcile auto-mode state after useAutoModeDuringPlan revert above —
       // the onChange handler may have activated/deactivated auto mid-plan.
       toolPermissionContext: transitionPlanAutoMode(prev_23.toolPermissionContext)
@@ -1129,20 +1126,21 @@ export function Config({
     if (getUserMsgOptIn() !== initialUserMsgOptIn) {
       setUserMsgOptIn(initialUserMsgOptIn);
     }
-  }, [themeSetting, setTheme, initialLocalSettings, initialModelProfiles, initialUserSettings, initialAppState, initialUserMsgOptIn, setAppState]);
+  }, [themeSetting, setTheme, initialLocalSettings, initialUserSettings, initialAppState, initialUserMsgOptIn, setAppState]);
 
   // Escape: revert all changes (if any) and close.
   const handleEscape = useCallback(() => {
     if (showSubmenu !== null) {
       return;
     }
+    discardModelPreview();
     if (isDirty.current) {
       revertChanges();
     }
     onClose('Config dialog dismissed', {
       display: 'system'
     });
-  }, [showSubmenu, revertChanges, onClose]);
+  }, [showSubmenu, discardModelPreview, revertChanges, onClose]);
 
   // Disable when submenu is open so the submenu's Dialog handles ESC, and in
   // search mode so the onKeyDown handler (which clears-then-exits search)
@@ -1364,9 +1362,9 @@ export function Config({
           </Box>
         </> : showSubmenu === 'ModelProfile' ? (() => {
         const scope = currentModelProfileScope;
-        const profile = getModelProfile(scope);
+        const profile: AdvisorProfile = modelProfiles?.[scope] ?? {};
         const titles: Record<ModelScope, string> = { main: 'Model', subagent: 'Subagent Model', advisor: 'Advisor Model' };
-        const rawAdvisorEnabled = (profile as { enabled?: boolean }).enabled
+        const rawAdvisorEnabled = profile.enabled
         const effectiveAdvisorEnabled =
           scope === 'advisor'
             ? rawAdvisorEnabled === true ||
@@ -1389,33 +1387,28 @@ export function Config({
                   key,
                   value === null ? undefined : value,
                 ]),
-              ) as typeof newProfile;
+              ) as AdvisorProfile;
               const mergedProfile = { ...profile, ...normalizedProfile };
-              const prevSummary = formatProfileSummary(profile, scope);
               const newSummary = formatProfileSummary(mergedProfile, scope);
-              if (prevSummary !== newSummary) {
-                isDirty.current = true;
-                const userProfiles = getSettingsForSource('userSettings')?.modelProfiles ?? {};
-                const previousScope = userProfiles[scope] ?? {};
-                const updated = {
-                  ...userProfiles,
-                  [scope]: { ...previousScope, ...normalizedProfile },
-                };
-                updateSettingsForSource('userSettings', { modelProfiles: updated });
-                // When main model profile changes, clear any /model
-                // session override so the new settings take effect.
+              if ((Object.keys(normalizedProfile) as (keyof AdvisorProfile)[]).some(key => profile[key] !== normalizedProfile[key])) {
+                const draft = { ...pendingProfiles.current };
                 if (scope === 'main') {
-                  const main = getInitialSettings().modelProfiles?.main;
-                  store.setState(prev => ({
-                    ...prev,
-                    settings: {
-                      ...prev.settings,
-                      modelProfiles: { ...prev.settings.modelProfiles, main },
-                    },
-                    mainLoopModel: null,
-                    mainLoopModelForSession: null,
-                  }));
+                  const parsed = prepareMainModelProfile(normalizedProfile);
+                  if (!parsed.success) {
+                    onClose(`Failed to save settings: ${parsed.error.message}`, { display: 'system' });
+                    return;
+                  }
+                  draft.main = parsed.data;
+                } else {
+                  draft[scope] = { ...draft[scope], ...normalizedProfile };
                 }
+                pendingProfiles.current = draft;
+                setModelProfilePreview(draft);
+                store.setState(prev => ({
+                  ...prev,
+                  ...(scope === 'main' && { mainLoopModel: null, mainLoopModelForSession: null }),
+                  settings: getInitialSettings(),
+                }));
                 // For advisor, detect if only the enabled toggle changed.
                 // In that case use boolean format; otherwise show full summary.
                 let displayValue = newSummary;

@@ -2,7 +2,6 @@ import { feature } from 'bun:bundle'
 import { useEffect, useRef } from 'react'
 import {
   type AppState,
-  useAppState,
   useAppStateStore,
   useSetAppState,
 } from 'src/state/AppState.js'
@@ -63,17 +62,13 @@ export function resetAutoModeGateCheck(): void {
   autoModeCheckRan = false
 }
 
-export function useKickOffCheckAndDisableAutoModeIfNeeded(): void {
-  const mainLoopModel = useAppState(s => s.mainLoopModel)
-  const mainLoopModelForSession = useAppState(s => s.mainLoopModelForSession)
+export function useKickOffCheckAndDisableAutoModeIfNeeded(mainLoopModel: string): void {
   const setAppState = useSetAppState()
   const store = useAppStateStore()
   const isFirstRunRef = useRef(true)
 
-  // Runs on mount (startup check) and whenever the model changes. Watching both
-  // model fields covers /model, Cmd+P picker, /config, and bridge onSetModel
-  // paths. The print.ts headless paths are covered by the sync
-  // isAutoModeGateEnabled() check.
+  // Recheck when the effective model changes, including a shared default
+  // refresh in a session without an override. Headless mode checks synchronously.
   useEffect(() => {
     if (getIsRemoteMode()) return
     if (isFirstRunRef.current) {
@@ -86,5 +81,5 @@ export function useKickOffCheckAndDisableAutoModeIfNeeded(): void {
       setAppState,
     )
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mainLoopModel, mainLoopModelForSession])
+  }, [mainLoopModel])
 }

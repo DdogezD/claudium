@@ -89,7 +89,7 @@ export function resolveTeammateModel(
   leaderModel: string | null,
 ): string {
   if (inputModel === 'inherit') {
-    return leaderModel ?? getDefaultTeammateModel(leaderModel)
+    return (leaderModel ?? getMainLoopModel()) || getDefaultTeammateModel(null)
   }
   return inputModel ?? getDefaultTeammateModel(leaderModel)
 }
@@ -296,7 +296,7 @@ async function handleSpawnSplitPane(
   const { name, prompt, agent_type, cwd, plan_mode_required } = input
 
   /// Resolve model: 'inherit' → leader's model; undefined → configured main model
-  const model = resolveTeammateModel(input.model, getAppState().mainLoopModel)
+  const model = resolveTeammateModel(input.model, context.options.mainLoopModel)
 
   if (!name || !prompt) {
     throw new Error('name and prompt are required for spawn operation')
@@ -536,7 +536,7 @@ async function handleSpawnSeparateWindow(
   const { name, prompt, agent_type, cwd, plan_mode_required } = input
 
   /// Resolve model: 'inherit' → leader's model; undefined → configured main model
-  const model = resolveTeammateModel(input.model, getAppState().mainLoopModel)
+  const model = resolveTeammateModel(input.model, context.options.mainLoopModel)
 
   if (!name || !prompt) {
     throw new Error('name and prompt are required for spawn operation')
@@ -831,7 +831,7 @@ async function handleSpawnInProcess(
   const { name, prompt, agent_type, plan_mode_required } = input
 
   /// Resolve model: 'inherit' → leader's model; undefined → configured main model
-  const model = resolveTeammateModel(input.model, getAppState().mainLoopModel)
+  const model = resolveTeammateModel(input.model, context.options.mainLoopModel)
 
   if (!name || !prompt) {
     throw new Error('name and prompt are required for spawn operation')

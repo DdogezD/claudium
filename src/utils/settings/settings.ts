@@ -43,7 +43,7 @@ import {
   setCachedSettingsForSource,
   setSessionSettingsCache,
 } from './settingsCache.js'
-import { type SettingsJson, SettingsSchema } from './types.js'
+import { type ModelProfile, type ModelProfiles, type SettingsJson, SettingsSchema } from './types.js'
 import {
   filterInvalidPermissionRules,
   formatZodError,
@@ -420,11 +420,9 @@ export function updateSettingsForSource(
   try {
     getFsImplementation().mkdirSync(dirname(filePath))
 
-    // Try to get existing settings with validation. Bypass the per-source
-    // cache — mergeWith below mutates its target (including nested refs),
-    // and mutating the cached object would leak unpersisted state if the
-    // write fails before resetSettingsCache().
-    let existingSettings = getSettingsForSourceUncached(source)
+    // Another process may have saved before our watcher fired. Merge into the
+    // current file, not either the per-source or the parsed-file cache.
+    let { settings: existingSettings } = parseSettingsFileUncached(filePath)
 
     // If validation failed, check if file exists with a JSON syntax error
     if (!existingSettings) {
@@ -481,13 +479,9 @@ export function updateSettingsForSource(
       },
     )
 
-    // Mark this as an internal write before writing the file
-    markInternalWrite(filePath)
-
-    writeFileSyncAndFlush_DEPRECATED(
-      filePath,
-      jsonStringify(updatedSettings, null, 2) + '\n',
-    )
+    const content = jsonStringify(updatedSettings, null, 2) + '\n'
+    writeFileSyncAndFlush_DEPRECATED(filePath, content)
+    markInternalWrite(filePath, content)
 
     // Invalidate the session cache since settings have been updated
     resetSettingsCache()
@@ -621,6 +615,37 @@ export function getManagedSettingsKeysForLogging(
   return allKeys.sort()
 }
 
+// Only the user-settings layer is session-local after an explicit main profile
+// selection. Project, flag and managed settings still participate in the merge.
+let sessionUserMainProfile: ModelProfile | undefined
+let modelProfilePreview: ModelProfiles | undefined
+
+export function getSessionUserMainProfile(): ModelProfile | undefined {
+  return modelProfilePreview?.main ?? sessionUserMainProfile
+}
+
+export function setSessionUserMainProfile(profile: ModelProfile | undefined): void {
+  sessionUserMainProfile = profile
+  resetSettingsCache()
+}
+
+export function setModelProfilePreview(preview: ModelProfiles | undefined): void {
+  modelProfilePreview = preview
+  resetSettingsCache()
+}
+
+function applySessionModelProfiles(settings: SettingsJson | null): SettingsJson | null {
+  const main = getSessionUserMainProfile()
+  if (!main && !modelProfilePreview) return settings
+  const profiles = { ...settings?.modelProfiles }
+  if (main) profiles.main = main
+  for (const scope of ['subagent', 'advisor'] as const) {
+    const edit = modelProfilePreview?.[scope]
+    if (edit) profiles[scope] = { ...profiles[scope], ...edit }
+  }
+  return { ...settings, modelProfiles: profiles }
+}
+
 // Flag to prevent infinite recursion when loading settings
 let isLoadingSettings = false
 
@@ -729,12 +754,9 @@ function loadSettingsFromDisk(): SettingsWithErrors {
             }
           }
 
-          if (settings) {
-            mergedSettings = mergeWith(
-              mergedSettings,
-              settings,
-              settingsMergeCustomizer,
-            )
+          const layer = source === 'userSettings' ? applySessionModelProfiles(settings) : settings
+          if (layer) {
+            mergedSettings = mergeWith(mergedSettings, layer, settingsMergeCustomizer)
           }
         }
       }

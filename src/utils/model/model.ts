@@ -42,7 +42,8 @@ export function getSmallFastModel(): ModelName {
   return applyModelOverride(
     providerOverride ??
       resolveModelProfileModel('subagent') ??
-      (() => { const m = getConfiguredMainLoopModel(); return m ? applyModelOverride(m) : '' as unknown as ModelName; })()
+      getUserSpecifiedModelSetting() ??
+      '',
   )
 }
 

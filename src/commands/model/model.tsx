@@ -14,37 +14,36 @@ import {
   formatTokenCount,
   formatProfileSummary,
   getModelProfile,
+  saveModelProfiles,
 } from '../../utils/model/modelProfiles.js'
-import {
-  getMainLoopModelSetting,
-  renderDefaultModelSetting,
-} from '../../utils/model/model.js'
+import { renderModelSetting } from '../../utils/model/model.js'
 import { isModelAllowed } from '../../utils/model/modelAllowlist.js'
 import { validateModel } from '../../utils/model/validateModel.js'
-import { getInitialSettings, updateSettingsForSource } from '../../utils/settings/settings.js'
+import { getInitialSettings } from '../../utils/settings/settings.js'
 
 function ShowAllProfiles({
   onDone,
 }: {
   onDone: (result?: string) => void
 }): React.ReactNode {
-  const mainLoopModel = useAppState(s => s.mainLoopModel)
+  const override = useAppState(s => s.mainLoopModelForSession ?? s.mainLoopModel)
   const effortValue = useAppState(s => s.effortValue)
+  const modelProfiles = useAppState(s => s.settings.modelProfiles) ?? {}
   const effectiveModel = useMainLoopModel()
-  const effectiveEffort =
-    modelSupportsEffort(effectiveModel)
-      ? resolveAppliedEffort(effectiveModel, effortValue)
-      : undefined
-  const mainProfile = getModelProfile('main')
+  const modelLabel = renderModelSetting(effectiveModel)
+  const effectiveEffort = modelSupportsEffort(effectiveModel)
+    ? resolveAppliedEffort(effectiveModel, effortValue, { modelProfiles })
+    : undefined
+  const window = modelProfiles.main?.contextWindowTokens
   const mainParts = [
-    renderModelLabel(mainLoopModel),
-    mainProfile.contextWindowTokens ? formatTokenCount(mainProfile.contextWindowTokens) : 'auto',
+    effectiveModel && override === null ? `${modelLabel} (configured)` : modelLabel,
+    window ? formatTokenCount(window) : 'auto',
     effectiveEffort ?? 'auto',
   ]
 
-  let lines = [`${chalk.bold('Model')}:           ${mainParts.join(' · ')}`]
-  lines.push(`${chalk.bold('Subagent model')}:  ${formatProfileSummary(getModelProfile('subagent'), 'subagent')}`)
-  lines.push(`${chalk.bold('Advisor model')}:   ${formatProfileSummary(getModelProfile('advisor'), 'advisor')}`)
+  const lines = [`${chalk.bold('Model')}:           ${mainParts.join(' · ')}`]
+  lines.push(`${chalk.bold('Subagent model')}:  ${formatProfileSummary(modelProfiles.subagent ?? {}, 'subagent')}`)
+  lines.push(`${chalk.bold('Advisor model')}:   ${formatProfileSummary(modelProfiles.advisor ?? {}, 'advisor')}`)
   lines.push('')
   lines.push(`Run ${chalk.bold('/model')} ${chalk.dim('[model] [context] [effort]')} to configure the main model. Run ${chalk.bold('/config')} to configure all models.`)
   onDone(lines.join('\n'))
@@ -134,32 +133,13 @@ function SetModelAndClose({
         }
       }
 
-      // Build the persisted profile update.
-      // When the user passes no model arg (empty string) or 'default', we
-      // delete just the model field from the profile while preserving any
-      // context/effort settings that were already there.
-      const main: Record<string, unknown> = {}
-      if (model !== null) {
-        // Explicit model: write it.
-        if (model !== undefined) main.model = model
-        if (parsed.contextWindowTokens !== undefined) {
-          main.contextWindowTokens = parsed.contextWindowTokens
-        }
-        if (parsed.reasoningEffort !== undefined) {
-          main.reasoningEffort = parsed.reasoningEffort
-        }
-      }
-      // 'default' / empty args: model === null → delete only the model field
-      // from the profile.  mergeWith treats undefined as "delete this key".
-
-      const profiles: Record<string, unknown> = {}
-      if (Object.keys(main).length > 0 || model === null) {
-        profiles.main = model === null ? { model: undefined } : main
-      }
-
-      const result = updateSettingsForSource('userSettings', {
-        model: undefined,
-        modelProfiles: profiles,
+      // /model default clears only the model; omitted effort and window stay put.
+      const result = saveModelProfiles({
+        main: model === null ? null : {
+          model,
+          ...(parsed.contextWindowTokens !== undefined && { contextWindowTokens: parsed.contextWindowTokens }),
+          ...(parsed.reasoningEffort !== undefined && { reasoningEffort: parsed.reasoningEffort }),
+        },
       })
       if (result.error) {
         onDone(`Failed to save settings: ${result.error.message}`, { display: 'system' })
@@ -206,11 +186,4 @@ export const call: LocalJSXCommandCall = async (onDone, _context, args) => {
   }
 
   return <ShowAllProfiles onDone={onDone} />
-}
-
-function renderModelLabel(model: string | null): string {
-  const effective = model ?? getMainLoopModelSetting()
-  if (!effective) return 'Not configured'
-  const rendered = renderDefaultModelSetting(effective)
-  return model === null ? `${rendered} (configured)` : rendered
 }

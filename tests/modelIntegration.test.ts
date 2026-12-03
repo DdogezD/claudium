@@ -7,6 +7,7 @@ const caseFiles = [
   'src/services/api/client.cases.ts',
   'src/services/tokenEstimation.cases.ts',
   'src/utils/model/modelOptions.cases.ts',
+  'src/utils/model/sessionModelProfile.cases.ts',
   'src/utils/model/modelDiscoveryRuntime.cases.ts',
   'src/hooks/useTypeahead.cases.tsx',
 ].map(file => `${worktree}/${file}`)
