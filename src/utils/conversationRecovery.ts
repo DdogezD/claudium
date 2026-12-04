@@ -47,6 +47,7 @@ import {
   loadTranscriptFile,
   removeExtraFields,
 } from './sessionStorage.js'
+import { pinSessionUserMainProfile } from './settings/settings.js'
 import type { ContentReplacementRecord } from './toolResultStorage.js'
 
 // Dead code elimination: ant-only tool names are conditionally required so
@@ -561,7 +562,8 @@ export async function loadConversationForResume(
     const deserialized = deserializeMessagesWithInterruptDetection(messages!)
     messages = deserialized.messages
 
-    // Process session start hooks for resume
+    // Transcripts do not store the request profile; retain the inherited one on resume.
+    pinSessionUserMainProfile()
     const hookMessages = await processSessionStartHooks('resume', { sessionId })
 
     // Append hook messages to the conversation

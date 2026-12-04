@@ -12,11 +12,14 @@ const home = mkdtempSync(join(tmpdir(), 'claudium-session-model-'))
 const userFile = join(home, 'settings.json')
 const projectFile = join(home, '.claude', 'settings.json')
 process.chdir(home)
-Object.assign(process.env, { HOME: home, CLAUDE_CONFIG_DIR: home, USER_TYPE: 'external' })
+Object.assign(process.env, {
+  HOME: home, CLAUDE_CONFIG_DIR: home, USER_TYPE: 'external',
+  TEST_ENABLE_SESSION_PERSISTENCE: '1', CLAUDE_CODE_SKIP_PROMPT_HISTORY: '0',
+})
 mkdirSync(join(home, '.claude'))
-const { getAllowedSettingSources, setAllowedSettingSources, setFlagSettingsInline, setMainLoopModelOverride } = await import('../../bootstrap/state.js')
+const { getAllowedSettingSources, getSessionId, setAllowedSettingSources, setFlagSettingsInline, setMainLoopModelOverride } = await import('../../bootstrap/state.js')
 const sources = getAllowedSettingSources()
-const { getInitialSettings, getSettingsForSource, setModelProfilePreview, setSessionUserMainProfile } = await import('../settings/settings.js')
+const { getInitialSettings, getSettingsForSource, getSessionUserMainProfile, pinSessionUserMainProfile, setModelProfilePreview, setSessionUserMainProfile } = await import('../settings/settings.js')
 const { resetSettingsCache } = await import('../settings/settingsCache.js')
 const { resolveAppliedEffort } = await import('../effort.js')
 const { getContextWindowForModel } = await import('../context.js')
@@ -93,6 +96,55 @@ test('a second process changes the startup default, not the active session model
   expect(freshSession()).toEqual(b)
 })
 
+test('resuming without /model keeps the inherited main profile after another process changes the default', async () => {
+  const a = { model: 'model-a', reasoningEffort: 'max', contextWindowTokens: 160_000 }
+  const b = { model: 'model-b', reasoningEffort: 'xhigh', contextWindowTokens: 240_000 }
+  const projectWindow = 180_000
+  writeFileSync(userFile, JSON.stringify({ modelProfiles: { main: a } }))
+  writeFileSync(projectFile, JSON.stringify({ modelProfiles: { main: { contextWindowTokens: projectWindow } } }))
+  const { createUserMessage, createAssistantMessage } = await import('../messages.js')
+  const { recordTranscript, flushSessionStorage } = await import('../sessionStorage.js')
+  const { loadConversationForResume } = await import('../conversationRecovery.js')
+  await recordTranscript([
+    createUserMessage({ content: 'Old turn' }),
+    createAssistantMessage({ content: 'Old reply' }),
+  ])
+  await flushSessionStorage()
+  const resumed = await loadConversationForResume(getSessionId(), undefined)
+  expect(resumed).toMatchObject({ sessionId: getSessionId() })
+  expect(getModelProfile('main')).toEqual({ ...a, contextWindowTokens: projectWindow })
+
+  writeFileSync(projectFile, '{}')
+  expect(freshSession(b)).toEqual(b)
+  resetSettingsCache()
+  expect(getMainLoopModel()).toBe(a.model)
+  expect(getSmallFastModel()).toBe(a.model)
+  expect(resolveAppliedEffort(a.model, undefined)).toBe(a.reasoningEffort)
+  expect(getContextWindowForModel(a.model)).toBe(a.contextWindowTokens)
+  expect(getSettingsForSource('userSettings')?.modelProfiles?.main).toEqual(b)
+  setMainLoopModelOverride('cli-model')
+  const continued = await loadConversationForResume(undefined, undefined)
+  expect(continued).toMatchObject({ sessionId: getSessionId() })
+  expect(getMainLoopModel()).toBe('cli-model')
+  expect(getModelProfile('main')).toEqual(a)
+  expect(freshSession()).toEqual(b)
+})
+
+test('pinning respects disabled user settings and a previously empty profile', () => {
+  setAllowedSettingSources(['projectSettings'])
+  pinSessionUserMainProfile()
+  expect(getSessionUserMainProfile()).toBeUndefined()
+
+  setAllowedSettingSources(sources)
+  process.env.ANTHROPIC_MODEL = 'env-model'
+  pinSessionUserMainProfile()
+  writeFileSync(userFile, JSON.stringify({ modelProfiles: { main: { model: 'other', reasoningEffort: 'xhigh' } } }))
+  resetSettingsCache()
+  pinSessionUserMainProfile()
+  expect(getModelProfile('main')).toEqual({})
+  expect(getMainLoopModel()).toBe('env-model')
+})
+
 test('only the user main layer is pinned; higher layers, other scopes and overrides stay live', () => {
   const main = { model: 'user-main', reasoningEffort: 'max' }
   expect(saveModelProfiles({ main }).error).toBeNull()
@@ -101,6 +153,7 @@ test('only the user main layer is pinned; higher layers, other scopes and overri
   writeFileSync(projectFile, JSON.stringify({ modelProfiles: { main: { contextWindowTokens: 90_000 }, subagent: { model: 'worker' } } }))
   setFlagSettingsInline({ modelProfiles: { main: { reasoningEffort: 'flag-effort' } }, availableModels: ['user-main'] })
   resetSettingsCache()
+  pinSessionUserMainProfile()
   expect(getModelProfile('main')).toEqual({ ...main, contextWindowTokens: 90_000, reasoningEffort: 'flag-effort' })
   expect(getInitialSettings().language).toBe('French')
   expect(getModelProfile('advisor')).toEqual(advisor)

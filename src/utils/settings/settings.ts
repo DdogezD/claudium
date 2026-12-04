@@ -25,6 +25,7 @@ import { profileCheckpoint } from '../startupProfiler.js'
 import {
   type EditableSettingSource,
   getEnabledSettingSources,
+  isSettingSourceEnabled,
   type SettingSource,
 } from './constants.js'
 import { markInternalWrite } from './internalWrites.js'
@@ -615,8 +616,7 @@ export function getManagedSettingsKeysForLogging(
   return allKeys.sort()
 }
 
-// Only the user-settings layer is session-local after an explicit main profile
-// selection. Project, flag and managed settings still participate in the merge.
+// A selection or resume pins only the user main profile, not higher-priority layers.
 let sessionUserMainProfile: ModelProfile | undefined
 let modelProfilePreview: ModelProfiles | undefined
 
@@ -627,6 +627,14 @@ export function getSessionUserMainProfile(): ModelProfile | undefined {
 export function setSessionUserMainProfile(profile: ModelProfile | undefined): void {
   sessionUserMainProfile = profile
   resetSettingsCache()
+}
+
+export function pinSessionUserMainProfile(): void {
+  if (sessionUserMainProfile !== undefined || !isSettingSourceEnabled('userSettings')) {
+    return
+  }
+  // Keep an empty profile empty if another process later supplies a default.
+  setSessionUserMainProfile(getSettingsForSource('userSettings')?.modelProfiles?.main ?? {})
 }
 
 export function setModelProfilePreview(preview: ModelProfiles | undefined): void {
