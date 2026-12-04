@@ -4,6 +4,7 @@ import { lstat, mkdir, mkdtemp, readFile, rename, rm, symlink, writeFile } from 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { getOriginalCwd, setOriginalCwd } from '../bootstrap/state.js'
+import { getPlatform } from './platform.js'
 import { deleteSessionTranscript, getProjectDir } from './sessionStorage.js'
 
 const originalCwd = getOriginalCwd()
@@ -70,6 +71,48 @@ test('refuses a live owner regardless of UUID casing, but ignores an exited owne
   await rename(live, join(sessions, `${child.pid}.json`))
   await deleteSessionTranscript(id)
   await expect(lstat(transcript)).rejects.toMatchObject({ code: 'ENOENT' })
+})
+
+function damagedRegistration(sessionId: string, cwd: string): string {
+  return JSON.stringify({ sessionId, cwd }).slice(0, -1) + ',"kind":\0\0'
+}
+
+test('a NUL-damaged registration neither blocks unrelated deletions nor hides a live owner', async () => {
+  const sessions = join(root, 'sessions')
+  await mkdir(sessions)
+  const registration = join(sessions, `${process.pid}.json`)
+  await writeFile(registration, damagedRegistration(id.toUpperCase(), '/work'))
+  await expect(deleteSessionTranscript(id)).rejects.toThrow('is in use')
+  expect(await readFile(transcript, 'utf8')).toBe('conversation')
+
+  const other = damagedRegistration(randomUUID(), '/work')
+  await writeFile(registration, other)
+  await deleteSessionTranscript(id)
+  await expect(lstat(transcript)).rejects.toMatchObject({ code: 'ENOENT' })
+  expect(await readFile(registration, 'utf8')).toBe(other)
+})
+
+test.skipIf(getPlatform() !== 'wsl')('an absent WSL PID can still be a Windows owner after a torn write', async () => {
+  const sessions = join(root, 'sessions')
+  await mkdir(sessions)
+  const child = Bun.spawn([process.execPath, '-e', ''], { stdout: 'ignore', stderr: 'ignore' })
+  await child.exited
+  const registration = join(sessions, `${child.pid}.json`)
+  await writeFile(registration, damagedRegistration(id, 'C:\\work'))
+  await expect(deleteSessionTranscript(id)).rejects.toThrow('is in use')
+  expect(await readFile(transcript, 'utf8')).toBe('conversation')
+
+  await writeFile(registration, damagedRegistration(id, '/work'))
+  await deleteSessionTranscript(id)
+  await expect(lstat(transcript)).rejects.toMatchObject({ code: 'ENOENT' })
+})
+
+test('keeps the transcript if a live process has not published a readable session ID', async () => {
+  const sessions = join(root, 'sessions')
+  await mkdir(sessions)
+  await writeFile(join(sessions, `${process.pid}.json`), '')
+  await expect(deleteSessionTranscript(id)).rejects.toThrow(`PID ${process.pid}`)
+  expect(await readFile(transcript, 'utf8')).toBe('conversation')
 })
 
 test.skipIf(process.platform === 'win32')('does not unlink a symlink or delete through a linked project', async () => {

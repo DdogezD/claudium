@@ -11,9 +11,12 @@ import { logForDebugging } from './debug.js'
 import { getClaudeConfigHomeDir } from './envUtils.js'
 import { errorMessage, getErrnoCode, isENOENT, isFsInaccessible } from './errors.js'
 import { isProcessRunning } from './genericProcessUtils.js'
+import { safeParseJSON } from './json.js'
 import { getPlatform } from './platform.js'
+import { extractJsonStringField } from './sessionStoragePortable.js'
 import { jsonParse, jsonStringify } from './slowOperations.js'
 import { getAgentId } from './teammate.js'
+import { validateUuid } from './uuid.js'
 
 export type SessionKind = 'interactive' | 'bg' | 'daemon' | 'daemon-worker'
 export type SessionStatus = 'busy' | 'idle' | 'waiting'
@@ -168,24 +171,40 @@ export async function isSessionInUse(sessionId: string): Promise<boolean> {
     if (isENOENT(e)) return []
     throw e
   })
+  let unverifiedPid: number | undefined
   for (const entry of entries) {
     if (!entry.isFile() || !/^[1-9]\d*\.json$/.test(entry.name)) continue
+    const pid = parseInt(entry.name, 10)
     let mayBeRunning = true
     try {
-      process.kill(parseInt(entry.name, 10), 0)
+      process.kill(pid, 0)
     } catch (e) {
       // Only ESRCH proves the process is gone; EPERM does not.
       mayBeRunning = getErrnoCode(e) !== 'ESRCH'
     }
     if (!mayBeRunning && !sharedWithWindows) continue
-    try {
-      const record = jsonParse(await readFile(join(dir, entry.name), 'utf8'))
-      if (typeof record?.sessionId !== 'string' || record.sessionId.toLowerCase() !== id) continue
-      // Windows PIDs in a shared WSL registry cannot be probed locally.
-      if (mayBeRunning || (typeof record.cwd === 'string' && !record.cwd.startsWith('/'))) return true
-    } catch (e) {
-      if (!isENOENT(e)) throw e
+    const raw = await readFile(join(dir, entry.name), 'utf8').catch(e => {
+      if (isENOENT(e)) return null
+      throw e
+    })
+    if (raw === null) continue
+    // A torn write can leave sessionId and cwd intact before a truncated or NUL-filled tail.
+    const record = (safeParseJSON(raw, false) as Record<string, unknown> | null) ?? {
+      sessionId: extractJsonStringField(raw, 'sessionId'),
+      cwd: extractJsonStringField(raw, 'cwd'),
     }
+    const ownerId = validateUuid(record.sessionId)
+    const windowsCwd = typeof record.cwd === 'string' && !record.cwd.startsWith('/')
+    if (!ownerId) {
+      if (mayBeRunning || windowsCwd) unverifiedPid ??= pid
+      continue
+    }
+    if (ownerId.toLowerCase() !== id) continue
+    // On WSL a matching registration with a Windows or missing cwd can be a live Windows PID.
+    if (mayBeRunning || windowsCwd || typeof record.cwd !== 'string') return true
+  }
+  if (unverifiedPid !== undefined) {
+    throw new Error(`Cannot verify whether session ${sessionId} is in use: no readable session ID for PID ${unverifiedPid}. Retry after that session closes.`)
   }
   return false
 }
