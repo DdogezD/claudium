@@ -9,7 +9,7 @@ import {
 import { registerCleanup } from './cleanupRegistry.js'
 import { logForDebugging } from './debug.js'
 import { getClaudeConfigHomeDir } from './envUtils.js'
-import { errorMessage, isFsInaccessible } from './errors.js'
+import { errorMessage, getErrnoCode, isENOENT, isFsInaccessible } from './errors.js'
 import { isProcessRunning } from './genericProcessUtils.js'
 import { getPlatform } from './platform.js'
 import { jsonParse, jsonStringify } from './slowOperations.js'
@@ -158,6 +158,36 @@ export async function updateSessionActivity(patch: {
 }): Promise<void> {
   if (!feature('BG_SESSIONS')) return
   await updatePidFile({ ...patch, updatedAt: Date.now() })
+}
+
+export async function isSessionInUse(sessionId: string): Promise<boolean> {
+  const dir = getSessionsDir()
+  const id = sessionId.toLowerCase()
+  const sharedWithWindows = getPlatform() === 'wsl'
+  const entries = await readdir(dir, { withFileTypes: true }).catch(e => {
+    if (isENOENT(e)) return []
+    throw e
+  })
+  for (const entry of entries) {
+    if (!entry.isFile() || !/^[1-9]\d*\.json$/.test(entry.name)) continue
+    let mayBeRunning = true
+    try {
+      process.kill(parseInt(entry.name, 10), 0)
+    } catch (e) {
+      // Only ESRCH proves the process is gone; EPERM does not.
+      mayBeRunning = getErrnoCode(e) !== 'ESRCH'
+    }
+    if (!mayBeRunning && !sharedWithWindows) continue
+    try {
+      const record = jsonParse(await readFile(join(dir, entry.name), 'utf8'))
+      if (typeof record?.sessionId !== 'string' || record.sessionId.toLowerCase() !== id) continue
+      // Windows PIDs in a shared WSL registry cannot be probed locally.
+      if (mayBeRunning || (typeof record.cwd === 'string' && !record.cwd.startsWith('/'))) return true
+    } catch (e) {
+      if (!isENOENT(e)) throw e
+    }
+  }
+  return false
 }
 
 /**

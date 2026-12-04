@@ -156,7 +156,7 @@ function writeExitFooter(output: string): boolean {
 export { writeExitFooter }
 
 /**
- * Print a hint about how to resume the session.
+ * Show how to resume or delete the saved conversation.
  * Only shown for interactive sessions with persistence enabled.
  */
 function printResumeHint(): void {
@@ -191,7 +191,8 @@ function printResumeHint(): void {
       if (
         writeExitFooter(
           chalk.dim(
-            `Resume this session with:\nclaudium --resume ${resumeArg}\n`,
+            `Resume this session with:\n  claudium --resume ${resumeArg}\n` +
+              `Delete this session with:\n  claudium --delete ${sessionId}\n`,
           ),
         )
       ) {

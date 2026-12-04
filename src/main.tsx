@@ -112,7 +112,7 @@ import { getGlobExclusionsForPluginCache } from './utils/plugins/orphanedPluginF
 import { getPluginSeedDirs } from './utils/plugins/pluginDirectories.js';
 import { countFilesRoundedRg } from './utils/ripgrep.js';
 import { processSessionStartHooks, processSetupHooks } from './utils/sessionStart.js';
-import { cacheSessionTitle, getSessionIdFromLog, loadTranscriptFromFile, saveAgentSetting, saveMode, searchSessionsByCustomTitle, sessionIdExists } from './utils/sessionStorage.js';
+import { cacheSessionTitle, deleteSessionTranscript, getSessionIdFromLog, loadTranscriptFromFile, saveAgentSetting, saveMode, searchSessionsByCustomTitle, sessionIdExists } from './utils/sessionStorage.js';
 import { ensureMdmSettingsLoaded } from './utils/settings/mdm/settings.js';
 import { getInitialSettings, getManagedSettingsKeysForLogging, getSettingsForSource, getSettingsWithErrors, pinSessionUserMainProfile } from './utils/settings/settings.js';
 import { resetSettingsCache } from './utils/settings/settingsCache.js';
@@ -656,6 +656,21 @@ async function run(): Promise<CommanderCommand> {
   // not when displaying help. This avoids the need for env variable signaling.
   program.hook('preAction', async thisCommand => {
     profileCheckpoint('preAction_start');
+    const deleteId = thisCommand.getOptionValue('delete');
+    if (typeof deleteId === 'string') {
+      stopCapturingEarlyInput();
+      const args = process.argv.slice(2);
+      const standalone = (args.length === 2 && args[0] === '--delete') ||
+        (args.length === 1 && args[0] === `--delete=${deleteId}`);
+      if (!standalone) program.error('Error: use --delete <session-id> on its own.');
+      try {
+        await deleteSessionTranscript(deleteId);
+      } catch (error) {
+        program.error(`Error: ${errorMessage(error)}`);
+      }
+      process.stdout.write(`Deleted session ${deleteId}.\n`);
+      process.exit(0);
+    }
     // Await async subprocess loads started at module evaluation (lines 12-20).
     // Nearly free — subprocesses complete during the ~135ms of imports above.
     // Must resolve before init() which triggers the first settings read
@@ -729,6 +744,7 @@ async function run(): Promise<CommanderCommand> {
     const n = Number(v);
     return Number.isFinite(n) ? n : undefined;
   }).hideHelp()).option('--from-pr [value]', 'Resume a session linked to a PR by PR number/URL, or open interactive picker with optional search term', value => value || true).option('--no-session-persistence', 'Disable session persistence - sessions will not be saved to disk and cannot be resumed (only works with --print)').addOption(new Option('--resume-session-at <message id>', 'When resuming, only messages up to and including the assistant message with <message.id> (use with --resume in print mode)').argParser(String).hideHelp()).addOption(new Option('--rewind-files <user-message-id>', 'Restore files to state at the specified user message and exit (requires --resume)').hideHelp())
+  .option('--delete <session-id>', 'Delete a saved conversation transcript by UUID in the current project and exit')
   // @[MODEL LAUNCH]: Update the example model ID in the --model help text.
   .option('--model <model>', `Model for the current session (overrides /config model profile)`).addOption(new Option('--effort <level>', `Reasoning effort for the current session (overrides /config model profile)`).argParser((rawValue: string) => {
     const value = rawValue.toLowerCase();

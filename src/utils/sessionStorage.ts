@@ -7,6 +7,7 @@ import type { Dirent } from 'fs'
 import { closeSync, fstatSync, openSync, readSync } from 'fs'
 import {
   appendFile as fsAppendFile,
+  lstat,
   open as fsOpen,
   mkdir,
   readdir,
@@ -63,11 +64,11 @@ import type {
 import type { QueueOperationMessage } from '../types/messageQueueTypes.js'
 import { uniq } from './array.js'
 import { registerCleanup } from './cleanupRegistry.js'
-import { updateSessionName } from './concurrentSessions.js'
+import { isSessionInUse, updateSessionName } from './concurrentSessions.js'
 import { getCwd } from './cwd.js'
 import { logForDebugging } from './debug.js'
 import { getClaudeConfigHomeDir, isEnvTruthy } from './envUtils.js'
-import { isFsInaccessible } from './errors.js'
+import { isENOENT, isFsInaccessible } from './errors.js'
 import type { FileHistorySnapshot } from './fileHistory.js'
 import { formatFileSize } from './format.js'
 import { getFsImplementation } from './fsOperations.js'
@@ -303,6 +304,32 @@ export async function readAgentMetadata(
     return JSON.parse(raw) as AgentMetadata
   } catch (e) {
     if (isFsInaccessible(e)) return null
+    throw e
+  }
+}
+
+export async function deleteSessionTranscript(sessionId: string): Promise<void> {
+  if (!validateUuid(sessionId)) {
+    throw new Error('--delete requires a valid session UUID.')
+  }
+  const projectDir = getProjectDir(getOriginalCwd())
+  const transcript = join(projectDir, `${sessionId}.jsonl`)
+  try {
+    if (
+      !(await lstat(projectDir)).isDirectory() ||
+      !(await lstat(transcript)).isFile()
+    ) {
+      throw new Error('Refusing to delete a linked or non-regular session transcript.')
+    }
+    if (await isSessionInUse(sessionId)) {
+      throw new Error(`Session ${sessionId} is in use. Close it before deleting it.`)
+    }
+    // Forked conversations can still reference this session's saved tool results.
+    await unlink(transcript)
+  } catch (e) {
+    if (isENOENT(e)) {
+      throw new Error(`No saved session with ID ${sessionId} in this project.`)
+    }
     throw e
   }
 }
