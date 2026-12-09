@@ -126,7 +126,7 @@ import { hasConsoleBillingAccess } from '../utils/billing.js';
 import { logEvent, type AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS } from '../services/analytics-stub.js';
 import { getFeatureValue_CACHED_MAY_BE_STALE } from '../services/analytics-stub.js';
 import { textForResubmit, handleMessageFromStream, type StreamingToolUse, type StreamingThinking, isCompactBoundaryMessage, getMessagesAfterCompactBoundary, getContentText, createUserMessage, createAssistantMessage, createTurnDurationMessage, createAgentsKilledMessage, createApiMetricsMessage, createSystemMessage, createCommandInputMessage, formatCommandInputTags } from '../utils/messages.js';
-import { NO_MODEL_CONFIGURED_MESSAGE, NO_API_KEY_CONFIGURED_MESSAGE } from '../services/api/errors.js';
+import { CONFLICTING_CREDENTIALS_MESSAGE, NO_CREDENTIALS_CONFIGURED_MESSAGE, NO_MODEL_CONFIGURED_MESSAGE } from '../services/api/errors.js';
 import { generateSessionTitle } from '../utils/sessionTitle.js';
 import { BASH_INPUT_TAG, COMMAND_MESSAGE_TAG, COMMAND_NAME_TAG, LOCAL_COMMAND_STDOUT_TAG } from '../constants/xml.js';
 import { escapeXml } from '../utils/xml.js';
@@ -3076,8 +3076,12 @@ export function REPL({
     if (!_isSlash && !isExitShortcut && !isEmpty) {
       const missing: string[] = []
       if (!mainLoopModel) missing.push(NO_MODEL_CONFIGURED_MESSAGE)
-      if (!process.env.ANTHROPIC_API_KEY && !process.env.ANTHROPIC_BASE_URL) {
-        missing.push(NO_API_KEY_CONFIGURED_MESSAGE)
+      const hasApiKey = !!process.env.ANTHROPIC_API_KEY
+      const hasAuthToken = !!process.env.ANTHROPIC_AUTH_TOKEN
+      if (hasApiKey && hasAuthToken) {
+        missing.push(CONFLICTING_CREDENTIALS_MESSAGE)
+      } else if (!hasApiKey && !hasAuthToken && !process.env.ANTHROPIC_BASE_URL) {
+        missing.push(NO_CREDENTIALS_CONFIGURED_MESSAGE)
       }
       if (missing.length > 0) {
         for (const msg of missing) {

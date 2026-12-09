@@ -76,6 +76,25 @@ export function getAnthropicApiKeyWithSource(
 }
 
 /**
+ * Bearer token from ANTHROPIC_AUTH_TOKEN. The API client sends it as
+ * `Authorization: Bearer`, so it is a usable credential without an API key.
+ */
+export function getAnthropicAuthToken(): null | string {
+  return process.env.ANTHROPIC_AUTH_TOKEN ?? null
+}
+
+/**
+ * True when ANTHROPIC_API_KEY and ANTHROPIC_AUTH_TOKEN are both set. The
+ * client would send both credentials on every request, so this configuration
+ * is rejected instead of letting the server pick one.
+ */
+export function hasConflictingAnthropicCredentials(): boolean {
+  return !!(
+    process.env.ANTHROPIC_API_KEY && process.env.ANTHROPIC_AUTH_TOKEN
+  )
+}
+
+/**
  * Get the configured apiKeyHelper from settings.
  * In bare mode, only the --settings flag source is consulted — apiKeyHelper
  * from ~/.claude/settings.json or project settings is ignored.
@@ -433,11 +452,13 @@ export function isClaudeAISubscriber(): boolean {
 
 /**
  * OAuth has been stripped.  Auth is "enabled" whenever the user has
- * provided credentials via ANTHROPIC_API_KEY or ANTHROPIC_BASE_URL.
+ * provided credentials via ANTHROPIC_API_KEY, ANTHROPIC_AUTH_TOKEN, or
+ * ANTHROPIC_BASE_URL.
  */
 export function isAnthropicAuthEnabled(): boolean {
   return !!(
     process.env.ANTHROPIC_API_KEY ||
+    process.env.ANTHROPIC_AUTH_TOKEN ||
     process.env.ANTHROPIC_BASE_URL
   )
 }

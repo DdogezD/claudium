@@ -498,7 +498,7 @@ export function getAPIMetadata() {
 }
 
 export async function verifyApiKey(
-  apiKey: string,
+  apiKey: string | null,
   isNonInteractiveSession: boolean,
 ): Promise<boolean> {
   // Skip API verification if running in print mode (isNonInteractiveSession)
@@ -515,7 +515,7 @@ export async function verifyApiKey(
       withRetry(
         () =>
           getAnthropicClient({
-            apiKey,
+            apiKey: apiKey ?? undefined,
             maxRetries: 3,
             model,
             source: 'verify_api_key',

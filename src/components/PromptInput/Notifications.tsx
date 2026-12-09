@@ -333,7 +333,12 @@ function NotificationContent({
         </Box>}
       {(apiKeyStatus === 'invalid' || apiKeyStatus === 'missing') && <Box>
           <Text color="error" wrap="truncate">
-            {'No API key · Set ANTHROPIC_API_KEY'}
+            {'No API key · Set ANTHROPIC_API_KEY or ANTHROPIC_AUTH_TOKEN'}
+          </Text>
+        </Box>}
+      {apiKeyStatus === 'conflict' && <Box>
+          <Text color="error" wrap="truncate">
+            {'Both credentials set · Unset ANTHROPIC_API_KEY or ANTHROPIC_AUTH_TOKEN'}
           </Text>
         </Box>}
       {debug && <Box>
@@ -341,7 +346,7 @@ function NotificationContent({
             Debug mode
           </Text>
         </Box>}
-      {apiKeyStatus !== 'invalid' && apiKeyStatus !== 'missing' && verbose && <Box>
+      {apiKeyStatus !== 'invalid' && apiKeyStatus !== 'missing' && apiKeyStatus !== 'conflict' && verbose && <Box>
           <Text dimColor wrap="truncate">
             {tokenUsage} tokens
           </Text>

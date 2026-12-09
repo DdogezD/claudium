@@ -3,7 +3,9 @@ import { getIsNonInteractiveSession } from '../bootstrap/state.js'
 import { verifyApiKey } from '../services/api/claude.js'
 import {
   getAnthropicApiKeyWithSource,
+  getAnthropicAuthToken,
   getApiKeyFromApiKeyHelper,
+  hasConflictingAnthropicCredentials,
   isAnthropicAuthEnabled,
   isClaudeAISubscriber,
 } from '../utils/auth.js'
@@ -13,6 +15,7 @@ export type VerificationStatus =
   | 'valid'
   | 'invalid'
   | 'missing'
+  | 'conflict'
   | 'error'
 
 export type ApiKeyVerificationResult = {
@@ -23,6 +26,9 @@ export type ApiKeyVerificationResult = {
 
 export function useApiKeyVerification(): ApiKeyVerificationResult {
   const [status, setStatus] = useState<VerificationStatus>(() => {
+    if (hasConflictingAnthropicCredentials()) {
+      return 'conflict'
+    }
     if (!isAnthropicAuthEnabled() || isClaudeAISubscriber()) {
       return 'valid'
     }
@@ -33,7 +39,8 @@ export function useApiKeyVerification(): ApiKeyVerificationResult {
     })
     // If apiKeyHelper is configured, we have a key source even though we
     // haven't executed it yet - return 'loading' to indicate we'll verify later
-    if (key || source === 'apiKeyHelper') {
+    // A bearer token is a credential on its own, so it needs verification too.
+    if (key || source === 'apiKeyHelper' || getAnthropicAuthToken()) {
       return 'loading'
     }
     return 'missing'
@@ -41,6 +48,10 @@ export function useApiKeyVerification(): ApiKeyVerificationResult {
   const [error, setError] = useState<Error | null>(null)
 
   const verify = useCallback(async (): Promise<void> => {
+    if (hasConflictingAnthropicCredentials()) {
+      setStatus('conflict')
+      return
+    }
     if (!isAnthropicAuthEnabled() || isClaudeAISubscriber()) {
       setStatus('valid')
       return
@@ -49,7 +60,7 @@ export function useApiKeyVerification(): ApiKeyVerificationResult {
     // all sources. getAnthropicApiKeyWithSource() reads the now-warm cache.
     await getApiKeyFromApiKeyHelper(getIsNonInteractiveSession())
     const { key: apiKey, source } = getAnthropicApiKeyWithSource()
-    if (!apiKey) {
+    if (!apiKey && !getAnthropicAuthToken()) {
       if (source === 'apiKeyHelper') {
         setStatus('error')
         setError(new Error('API key helper did not return a valid key'))
@@ -61,6 +72,7 @@ export function useApiKeyVerification(): ApiKeyVerificationResult {
     }
 
     try {
+      // A null key lets the client authenticate with ANTHROPIC_AUTH_TOKEN.
       const isValid = await verifyApiKey(apiKey, false)
       const newStatus = isValid ? 'valid' : 'invalid'
       setStatus(newStatus)

@@ -3,7 +3,7 @@
  */
 
 import axios from 'axios'
-import { getAnthropicApiKey } from './auth.js'
+import { getAnthropicApiKey, getAnthropicAuthToken } from './auth.js'
 import { getClaudeCodeUserAgent } from './userAgent.js'
 import { getWorkload } from './workloadContext.js'
 
@@ -31,17 +31,17 @@ export type AuthHeaders = {
  */
 export function getAuthHeaders(): AuthHeaders {
   const apiKey = getAnthropicApiKey()
-  if (!apiKey) {
+  const token = getAnthropicAuthToken()
+  if (!apiKey && !token) {
     return {
       headers: {},
-      error: 'No API key available',
+      error: 'No API key or auth token available',
     }
   }
-  return {
-    headers: {
-      'x-api-key': apiKey,
-    },
-  }
+  const headers: Record<string, string> = {}
+  if (apiKey) headers['x-api-key'] = apiKey
+  if (token) headers['Authorization'] = `Bearer ${token}`
+  return { headers }
 }
 
 /**

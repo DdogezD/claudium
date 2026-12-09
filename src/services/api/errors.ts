@@ -144,8 +144,10 @@ export function isMediaSizeErrorMessage(msg: AssistantMessage): boolean {
 }
 export const NO_MODEL_CONFIGURED_MESSAGE =
   'No model is configured. Run /model or /config to set one.'
-export const NO_API_KEY_CONFIGURED_MESSAGE =
-  'No base URL and API key is configured. Set ANTHROPIC_BASE_URL and ANTHROPIC_API_KEY.'
+export const NO_CREDENTIALS_CONFIGURED_MESSAGE =
+  'No API credentials configured. Set ANTHROPIC_API_KEY or ANTHROPIC_AUTH_TOKEN, and ANTHROPIC_BASE_URL.'
+export const CONFLICTING_CREDENTIALS_MESSAGE =
+  'Both ANTHROPIC_API_KEY and ANTHROPIC_AUTH_TOKEN are set. Unset one of them.'
 export const CREDIT_BALANCE_TOO_LOW_ERROR_MESSAGE = 'Credit balance is too low'
 export const INVALID_API_KEY_ERROR_MESSAGE = 'No API key configured · Set ANTHROPIC_API_KEY'
 export const INVALID_API_KEY_ERROR_MESSAGE_EXTERNAL =
