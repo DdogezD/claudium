@@ -308,7 +308,14 @@ export async function readAgentMetadata(
   }
 }
 
-export async function deleteSessionTranscript(sessionId: string): Promise<void> {
+/**
+ * Validate that this session's transcript can be deleted right now and return
+ * its path. Performs no deletion, so callers can check before asking the user
+ * to confirm.
+ */
+export async function resolveDeletableTranscript(
+  sessionId: string,
+): Promise<string> {
   if (!validateUuid(sessionId)) {
     throw new Error('--delete requires a valid session UUID.')
   }
@@ -324,6 +331,18 @@ export async function deleteSessionTranscript(sessionId: string): Promise<void> 
     if (await isSessionInUse(sessionId)) {
       throw new Error(`Session ${sessionId} is in use. Close it before deleting it.`)
     }
+  } catch (e) {
+    if (isENOENT(e)) {
+      throw new Error(`No saved session with ID ${sessionId} in this project.`)
+    }
+    throw e
+  }
+  return transcript
+}
+
+export async function deleteSessionTranscript(sessionId: string): Promise<void> {
+  const transcript = await resolveDeletableTranscript(sessionId)
+  try {
     // Forked conversations can still reference this session's saved tool results.
     await unlink(transcript)
   } catch (e) {

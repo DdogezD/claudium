@@ -44,6 +44,7 @@ import { uniq } from './utils/array.js';
 import { installAsciicastRecorder } from './utils/asciicast.js';
 import { checkHasTrustDialogAccepted, getGlobalConfig, isAutoUpdaterDisabled, saveGlobalConfig } from './utils/config.js';
 import { seedEarlyInput, stopCapturingEarlyInput } from './utils/earlyInput.js';
+import { confirmOnTerminal } from './utils/terminalConfirm.js';
 import { getInitialEffortSetting, parseEffortValue } from './utils/effort.js';
 import { applyConfigEnvironmentVariables } from './utils/managedEnv.js';
 import { createSystemMessage, createUserMessage } from './utils/messages.js';
@@ -112,7 +113,7 @@ import { getGlobExclusionsForPluginCache } from './utils/plugins/orphanedPluginF
 import { getPluginSeedDirs } from './utils/plugins/pluginDirectories.js';
 import { countFilesRoundedRg } from './utils/ripgrep.js';
 import { processSessionStartHooks, processSetupHooks } from './utils/sessionStart.js';
-import { cacheSessionTitle, deleteSessionTranscript, getSessionIdFromLog, loadTranscriptFromFile, saveAgentSetting, saveMode, searchSessionsByCustomTitle, sessionIdExists } from './utils/sessionStorage.js';
+import { cacheSessionTitle, deleteSessionTranscript, getSessionIdFromLog, loadTranscriptFromFile, resolveDeletableTranscript, saveAgentSetting, saveMode, searchSessionsByCustomTitle, sessionIdExists } from './utils/sessionStorage.js';
 import { ensureMdmSettingsLoaded } from './utils/settings/mdm/settings.js';
 import { getInitialSettings, getManagedSettingsKeysForLogging, getSettingsForSource, getSettingsWithErrors, pinSessionUserMainProfile } from './utils/settings/settings.js';
 import { resetSettingsCache } from './utils/settings/settingsCache.js';
@@ -657,18 +658,39 @@ async function run(): Promise<CommanderCommand> {
   program.hook('preAction', async thisCommand => {
     profileCheckpoint('preAction_start');
     const deleteId = thisCommand.getOptionValue('delete');
-    if (typeof deleteId === 'string') {
+    const forceDeleteId = thisCommand.getOptionValue('forceDelete');
+    const deleting = typeof deleteId === 'string';
+    const deleteTarget = deleting ? deleteId : typeof forceDeleteId === 'string' ? forceDeleteId : undefined;
+    if (deleteTarget !== undefined) {
       stopCapturingEarlyInput();
+      const flag = deleting ? '--delete' : '--force-delete';
       const args = process.argv.slice(2);
-      const standalone = (args.length === 2 && args[0] === '--delete') ||
-        (args.length === 1 && args[0] === `--delete=${deleteId}`);
-      if (!standalone) program.error('Error: use --delete <session-id> on its own.');
+      const standalone = (args.length === 2 && args[0] === flag) ||
+        (args.length === 1 && args[0] === `${flag}=${deleteTarget}`);
+      if (!standalone) program.error(`Error: use ${flag} <session-id> on its own.`);
       try {
-        await deleteSessionTranscript(deleteId);
+        // Fail before prompting so an invalid or in-use session never asks for confirmation.
+        await resolveDeletableTranscript(deleteTarget);
+        if (deleting) {
+          if (!process.stdin.isTTY) {
+            program.error(`Error: --delete needs a terminal to confirm. Use --force-delete ${deleteTarget} instead.`);
+          }
+          const confirmed = await confirmOnTerminal(
+            `Delete session ${deleteTarget} from this project? This cannot be undone.\n` +
+            `Type y to confirm. To skip this prompt, run: claudium --force-delete ${deleteTarget}\n` +
+            `[y/N] `,
+          );
+          if (!confirmed) {
+            process.stdout.write('Cancelled. Nothing was deleted.\n');
+            process.exit(1);
+          }
+        }
+        // Re-check after the prompt: the session may have been opened meanwhile.
+        await deleteSessionTranscript(deleteTarget);
       } catch (error) {
         program.error(`Error: ${errorMessage(error)}`);
       }
-      process.stdout.write(`Deleted session ${deleteId}.\n`);
+      process.stdout.write(`Deleted session ${deleteTarget}.\n`);
       process.exit(0);
     }
     // Await async subprocess loads started at module evaluation (lines 12-20).
@@ -744,7 +766,8 @@ async function run(): Promise<CommanderCommand> {
     const n = Number(v);
     return Number.isFinite(n) ? n : undefined;
   }).hideHelp()).option('--from-pr [value]', 'Resume a session linked to a PR by PR number/URL, or open interactive picker with optional search term', value => value || true).option('--no-session-persistence', 'Disable session persistence - sessions will not be saved to disk and cannot be resumed (only works with --print)').addOption(new Option('--resume-session-at <message id>', 'When resuming, only messages up to and including the assistant message with <message.id> (use with --resume in print mode)').argParser(String).hideHelp()).addOption(new Option('--rewind-files <user-message-id>', 'Restore files to state at the specified user message and exit (requires --resume)').hideHelp())
-  .option('--delete <session-id>', 'Delete a saved conversation transcript by UUID in the current project and exit')
+  .option('--delete <session-id>', 'Delete a saved conversation transcript by UUID in the current project and exit (asks for confirmation)')
+  .option('--force-delete <session-id>', 'Delete a saved conversation transcript by UUID in the current project without confirmation and exit')
   // @[MODEL LAUNCH]: Update the example model ID in the --model help text.
   .option('--model <model>', `Model for the current session (overrides /config model profile)`).addOption(new Option('--effort <level>', `Reasoning effort for the current session (overrides /config model profile)`).argParser((rawValue: string) => {
     const value = rawValue.toLowerCase();
