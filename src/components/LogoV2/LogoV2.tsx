@@ -1,6 +1,6 @@
 import { feature } from 'bun:bundle'
 import * as React from 'react'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useMainLoopModel } from '../../hooks/useMainLoopModel.js'
 import { useTerminalSize } from '../../hooks/useTerminalSize.js'
 import { stringWidth } from '../../ink/stringWidth.js'
@@ -8,7 +8,7 @@ import { Box, color, Text, useTheme } from '../../ink.js'
 import { shouldShowProjectOnboarding } from '../../projectOnboardingState.js'
 import { type AppState, useAppState } from '../../state/AppState.js'
 import { getAdvisorModel } from '../../utils/advisor.js'
-import { getGlobalConfig, saveGlobalConfig } from '../../utils/config.js'
+import { getGlobalConfig } from '../../utils/config.js'
 import { getDebugLogPath, isDebugMode, isDebugToStdErr } from '../../utils/debug.js'
 import { type EffortValue, resolveAppliedEffort } from '../../utils/effort.js'
 import { isEnvTruthy } from '../../utils/envUtils.js'
@@ -22,7 +22,6 @@ import {
   truncatePath,
 } from '../../utils/logoV2Utils.js'
 import { renderModelSetting } from '../../utils/model/model.js'
-import { checkForReleaseNotesSync } from '../../utils/releaseNotes.js'
 import { SandboxManager } from '../../utils/sandbox/sandbox-adapter.js'
 import { OffscreenFreeze } from '../OffscreenFreeze.js'
 import { Clawd } from './Clawd.js'
@@ -60,7 +59,7 @@ export function LogoV2() {
 
   const { version, cwd, billingType, agentName: configuredAgent } = getLogoDisplayData()
   const agentName = agent ?? configuredAgent
-  const { oauthAccount, numStartups, lastReleaseNotesSeen } = getGlobalConfig()
+  const { oauthAccount, numStartups } = getGlobalConfig()
   const [showOnboarding] = useState(shouldShowProjectOnboarding)
   const [showSandboxStatus] = useState(() => SandboxManager.isSandboxingEnabled())
   const [announcement] = useState(() => {
@@ -70,16 +69,8 @@ export function LogoV2() {
       ? announcements[0]
       : announcements[Math.floor(Math.random() * announcements.length)]
   })
-  const { hasReleaseNotes } = checkForReleaseNotesSync()
-  useEffect(() => {
-    if (lastReleaseNotesSeen === MACRO.VERSION) return
-    saveGlobalConfig(current => current.lastReleaseNotesSeen === MACRO.VERSION
-      ? current
-      : { ...current, lastReleaseNotesSeen: MACRO.VERSION },
-    )
-  }, [lastReleaseNotesSeen])
 
-  const layout = hasReleaseNotes || showOnboarding || isEnvTruthy(process.env.CLAUDE_CODE_FORCE_FULL_LOGO)
+  const layout = showOnboarding || isEnvTruthy(process.env.CLAUDE_CODE_FORCE_FULL_LOGO)
     ? getLayoutMode(columns)
     : 'condensed'
   const tmuxSession = process.env.CLAUDE_CODE_TMUX_SESSION

@@ -3,7 +3,6 @@ import { subprocessEnv } from './subprocessEnv.js'
 import { readFile, realpath } from 'fs/promises'
 import { homedir } from 'os'
 import { delimiter, join, posix, win32 } from 'path'
-import { checkGlobalInstallPermissions } from './autoUpdater.js'
 import { isInBundledMode } from './bundledMode.js'
 import {
   formatAutoUpdaterDisabledReason,
@@ -573,9 +572,9 @@ export async function getDoctorDiagnostic(): Promise<DiagnosticInfo> {
   // Check permissions for global installations
   let hasUpdatePermissions: boolean | null = null
   if (installationType === 'npm-global') {
-    const permCheck = await checkGlobalInstallPermissions()
-    // The stubbed updater reports writability as `canInstall`.
-    hasUpdatePermissions = permCheck.canInstall
+    // Auto-updates are disabled in this build, so global installs are never
+    // reported as writable.
+    hasUpdatePermissions = false
 
     // Add warning if no permissions
     if (!hasUpdatePermissions && !getAutoUpdaterDisabledReason()) {

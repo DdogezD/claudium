@@ -15,13 +15,7 @@ import {
 import type { LoadedPlugin } from '../../types/plugin.js'
 import { count } from '../../utils/array.js'
 import { openBrowser } from '../../utils/browser.js'
-import { logForDebugging } from '../../utils/debug.js'
-import { errorMessage } from '../../utils/errors.js'
 import { clearAllCaches } from '../../utils/plugins/cacheUtils.js'
-import {
-  formatInstallCount,
-  getInstallCounts,
-} from '../../utils/plugins/installCounts.js'
 import { isPluginGloballyInstalled } from '../../utils/plugins/installedPluginsManager.js'
 import {
   createPluginId,
@@ -32,7 +26,6 @@ import {
   loadMarketplacesWithGracefulDegradation,
 } from '../../utils/plugins/marketplaceHelpers.js'
 import { loadKnownMarketplacesConfig } from '../../utils/plugins/marketplaceManager.js'
-import { OFFICIAL_MARKETPLACE_NAME } from '../../utils/plugins/officialMarketplace.js'
 import { installPluginFromMarketplace } from '../../utils/plugins/pluginInstallationHelpers.js'
 import { isPluginBlockedByPolicy } from '../../utils/plugins/pluginPolicy.js'
 import { plural } from '../../utils/stringUtils.js'
@@ -86,10 +79,6 @@ export function DiscoverPlugins({
     [],
   )
   const [loading, setLoading] = useState(true)
-  const [installCounts, setInstallCounts] = useState<Map<
-    string,
-    number
-  > | null>(null)
 
   // Search state
   const [isSearchMode, setIsSearchModeRaw] = useState(false)
@@ -193,34 +182,10 @@ export function DiscoverPlugins({
           p => !p.isInstalled && !isPluginBlockedByPolicy(p.pluginId),
         )
 
-        // Fetch install counts and sort by popularity
-        try {
-          const counts = await getInstallCounts()
-          setInstallCounts(counts)
-
-          if (counts) {
-            // Sort by install count (descending), then alphabetically
-            uninstalledPlugins.sort((a, b) => {
-              const countA = counts.get(a.pluginId) ?? 0
-              const countB = counts.get(b.pluginId) ?? 0
-              if (countA !== countB) return countB - countA
-              return a.entry.name.localeCompare(b.entry.name)
-            })
-          } else {
-            // No counts available - sort alphabetically
-            uninstalledPlugins.sort((a, b) =>
-              a.entry.name.localeCompare(b.entry.name),
-            )
-          }
-        } catch (error) {
-          // Log the error, then gracefully degrade to alphabetical sort
-          logForDebugging(
-            `Failed to fetch install counts: ${errorMessage(error)}`,
-          )
-          uninstalledPlugins.sort((a, b) =>
-            a.entry.name.localeCompare(b.entry.name),
-          )
-        }
+        // Sort alphabetically
+        uninstalledPlugins.sort((a, b) =>
+          a.entry.name.localeCompare(b.entry.name),
+        )
 
         setAvailablePlugins(uninstalledPlugins)
 
@@ -779,16 +744,6 @@ export function DiscoverPlugins({
                 {plugin.entry.tags?.includes('community-managed') && (
                   <Text dimColor> [Community Managed]</Text>
                 )}
-                {installCounts &&
-                  plugin.marketplaceName === OFFICIAL_MARKETPLACE_NAME && (
-                    <Text dimColor>
-                      {' · '}
-                      {formatInstallCount(
-                        installCounts.get(plugin.pluginId) ?? 0,
-                      )}{' '}
-                      installs
-                    </Text>
-                  )}
               </Text>
             </Box>
             {plugin.entry.description && (

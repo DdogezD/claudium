@@ -1,8 +1,6 @@
 import figures from 'figures'
 import { join } from 'path'
 import React, {
-  Suspense,
-  use,
   useCallback,
   useEffect,
   useMemo,
@@ -25,11 +23,6 @@ import { Box, Text } from '../ink.js'
 import { useKeybindings } from '../keybindings/useKeybinding.js'
 import { useAppState } from '../state/AppState.js'
 import { getPluginErrorMessage } from '../types/plugin.js'
-import {
-  getGcsDistTags,
-  getNpmDistTags,
-  type NpmDistTags,
-} from '../utils/autoUpdater.js'
 import {
   type ContextWarnings,
   checkContextWarnings,
@@ -83,23 +76,6 @@ type VersionLockInfo = {
   staleLocksCleaned: number
 }
 
-function DistTagsDisplay({
-  promise,
-}: {
-  promise: Promise<NpmDistTags>
-}): React.ReactNode {
-  const distTags = use(promise)
-  if (!distTags.latest) {
-    return <Text dimColor>└ Failed to fetch versions</Text>
-  }
-  return (
-    <>
-      {distTags.stable && <Text>└ Stable version: {distTags.stable}</Text>}
-      <Text>└ Latest version: {distTags.latest}</Text>
-    </>
-  )
-}
-
 export function Doctor({ onDone }: Props): React.ReactNode {
   const agentDefinitions = useAppState(s => s.agentDefinitions)
   const mcpTools = useAppState(s => s.mcp.tools)
@@ -119,16 +95,6 @@ export function Doctor({ onDone }: Props): React.ReactNode {
     useState<VersionLockInfo | null>(null)
   const validationErrors = useSettingsErrors()
 
-  // Create promise once for dist-tags fetch (depends on diagnostic)
-  const distTagsPromise = useMemo(
-    () =>
-      getDoctorDiagnostic().then(diag => {
-        const fetchDistTags =
-          diag.installationType === 'native' ? getGcsDistTags : getNpmDistTags
-        return fetchDistTags().catch(() => ({ latest: null, stable: null }))
-      }),
-    [],
-  )
   const autoUpdatesChannel =
     getInitialSettings()?.autoUpdatesChannel ?? 'latest'
 
@@ -332,9 +298,6 @@ export function Doctor({ onDone }: Props): React.ReactNode {
           </Text>
         )}
         <Text>└ Auto-update channel: {autoUpdatesChannel}</Text>
-        <Suspense fallback={null}>
-          <DistTagsDisplay promise={distTagsPromise} />
-        </Suspense>
       </Box>
 
       <SandboxDoctorSection />

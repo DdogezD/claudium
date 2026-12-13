@@ -32,7 +32,6 @@ import {
 import { homedir } from 'os'
 import { basename, delimiter, dirname, join, resolve } from 'path'
 
-import { getMaxVersion, shouldSkipVersion } from '../autoUpdater.js'
 import { registerCleanup } from '../cleanupRegistry.js'
 import { getGlobalConfig, saveGlobalConfig } from '../config.js'
 import { logForDebugging } from '../debug.js'
@@ -45,7 +44,6 @@ import { execFileNoThrowWithCwd } from '../execFileNoThrow.js'
 import { getShellType } from '../localInstaller.js'
 import * as lockfile from '../lockfile.js'
 import { logError } from '../log.js'
-import { gt, gte } from '../semver.js'
 import {
   filterClaudeAliases,
   getShellConfigPaths,
@@ -465,24 +463,6 @@ async function updateLatest(
 
   logForDebugging(`Checking for native installer update to version ${version}`)
 
-  // Check if max version is set (server-side kill switch for auto-updates)
-  if (!forceReinstall) {
-    const maxVersion = await getMaxVersion()
-    if (maxVersion && gt(version, maxVersion)) {
-      logForDebugging(
-        `Native installer: maxVersion ${maxVersion} is set, capping update from ${version} to ${maxVersion}`,
-      )
-      // If we're already at or above maxVersion, skip the update entirely
-      if (gte(MACRO.VERSION, maxVersion)) {
-        logForDebugging(
-          `Native installer: current version ${MACRO.VERSION} is already at or above maxVersion ${maxVersion}, skipping update`,
-        )
-        return { success: true, latestVersion: version }
-      }
-      version = maxVersion
-    }
-  }
-
   // Early exit: if we're already running this exact version AND both the version binary
   // and executable exist and are valid. We need to proceed if the executable doesn't exist,
   // is invalid (e.g., empty/corrupted from a failed install), or we're running via npx.
@@ -493,11 +473,6 @@ async function updateLatest(
     (await isPossibleClaudeBinary(executablePath))
   ) {
     logForDebugging(`Found ${version} at ${executablePath}, skipping install`)
-    return { success: true, latestVersion: version }
-  }
-
-  // Check if this version should be skipped due to minimumVersion setting
-  if (!forceReinstall && shouldSkipVersion(version)) {
     return { success: true, latestVersion: version }
   }
 

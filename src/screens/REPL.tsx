@@ -242,7 +242,6 @@ import {
 import { WEB_FETCH_TOOL_NAME } from '../tools/WebFetchTool/prompt.js'
 import { SLEEP_TOOL_NAME } from '../tools/SleepTool/prompt.js'
 import { clearSpeculativeChecks } from '../tools/BashTool/bashPermissions.js'
-import type { AutoUpdaterResult } from '../utils/autoUpdater.js'
 import {
   getGlobalConfig,
   saveGlobalConfig,
@@ -488,7 +487,6 @@ import { useDeprecationWarningNotification } from 'src/hooks/notifs/useDeprecati
 import { useNpmDeprecationNotification } from 'src/hooks/notifs/useNpmDeprecationNotification.js'
 import { useIDEStatusIndicator } from 'src/hooks/notifs/useIDEStatusIndicator.js'
 import { useModelMigrationNotifications } from 'src/hooks/notifs/useModelMigrationNotifications.js'
-import { useCanSwitchToExistingSubscription } from 'src/hooks/notifs/useCanSwitchToExistingSubscription.js'
 import { useTeammateLifecycleNotification } from 'src/hooks/notifs/useTeammateShutdownNotification.js'
 import {
   AutoRunIssueNotification,
@@ -1068,7 +1066,6 @@ export function REPL({
   // Desktop upsell removed (Claude Desktop app stripped)
   // notifications
   useModelMigrationNotifications()
-  useCanSwitchToExistingSubscription()
   useIDEStatusIndicator({
     ideSelection,
     mcpClients,
@@ -1345,19 +1342,6 @@ export function REPL({
   // True when user is actively typing — defers interrupt dialogs so keystrokes
   // don't accidentally dismiss or answer a permission prompt the user hasn't read yet.
   const [isPromptInputActive, setIsPromptInputActive] = React.useState(false)
-  const [autoUpdaterResult, setAutoUpdaterResult] =
-    useState<AutoUpdaterResult | null>(null)
-  useEffect(() => {
-    if (autoUpdaterResult?.notifications) {
-      autoUpdaterResult.notifications.forEach(notification => {
-        addNotification({
-          key: 'auto-updater-notification',
-          text: notification,
-          priority: 'low',
-        })
-      })
-    }
-  }, [autoUpdaterResult, addNotification])
 
   // tmux + fullscreen + `mouse off`: one-time hint that wheel won't scroll.
   // We no longer mutate tmux's session-scoped mouse option (it poisoned
@@ -6014,8 +5998,6 @@ export function REPL({
                         onExit={handleExit}
                         verbose={verbose}
                         messages={messages}
-                        onAutoUpdaterResult={setAutoUpdaterResult}
-                        autoUpdaterResult={autoUpdaterResult}
                         input={inputValue}
                         onInputChange={setInputValue}
                         mode={inputMode}

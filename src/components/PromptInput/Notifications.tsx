@@ -33,7 +33,6 @@ import {
   getConfiguredApiKeyHelper,
   getSubscriptionType,
 } from '../../utils/auth.js'
-import type { AutoUpdaterResult } from '../../utils/autoUpdater.js'
 import { getContextWindowForModel } from '../../utils/context.js'
 import { resolveAppliedEffort } from '../../utils/effort.js'
 import { getExternalEditor } from '../../utils/editor.js'
@@ -44,7 +43,6 @@ import { toIDEDisplayName } from '../../utils/ide.js'
 import { getMessagesAfterCompactBoundary } from '../../utils/messages.js'
 import { formatTokenCount } from '../../utils/model/modelProfiles.js'
 import { tokenCountForSubmittedContext } from '../../utils/tokens.js'
-import { AutoUpdaterWrapper } from '../AutoUpdaterWrapper.js'
 import { ConfigurableShortcutHint } from '../ConfigurableShortcutHint.js'
 // import { IdeStatusIndicator } from '../IdeStatusIndicator.js'; // stripped
 import { MemoryUsageIndicator } from '../MemoryUsageIndicator.js'
@@ -57,13 +55,9 @@ const AUTO_COMPACT_NOTICE = '(Auto-compacting...)'
 
 type Props = {
   apiKeyStatus: VerificationStatus
-  autoUpdaterResult: AutoUpdaterResult | null
-  isAutoUpdating: boolean
   debug: boolean
   verbose: boolean
   messages: Message[]
-  onAutoUpdaterResult: (result: AutoUpdaterResult) => void
-  onChangeIsUpdating: (isUpdating: boolean) => void
   ideSelection: IDESelection | undefined
   mcpClients?: MCPServerConnection[]
   isInputWrapped?: boolean
@@ -72,13 +66,9 @@ type Props = {
 
 export function Notifications({
   apiKeyStatus,
-  autoUpdaterResult,
   debug,
-  isAutoUpdating,
   verbose,
   messages,
-  onAutoUpdaterResult,
-  onChangeIsUpdating,
   ideSelection,
   mcpClients,
   isInputWrapped = false,
@@ -127,12 +117,6 @@ export function Notifications({
     ideStatus === 'connected' &&
     (ideSelection?.filePath ||
       (ideSelection?.text && ideSelection.lineCount > 0))
-
-  // Hide update installed message when showing IDE selection
-  const shouldShowAutoUpdater =
-    !shouldShowIdeSelection ||
-    isAutoUpdating ||
-    autoUpdaterResult?.status !== 'success'
 
   // Check if we're in overage mode for UI indicators
   const isInOverageMode = claudeAiLimits.isUsingOverage
@@ -197,12 +181,7 @@ export function Notifications({
           messages={messages}
           tokenUsage={tokenUsage}
           mainLoopModel={mainLoopModel}
-          shouldShowAutoUpdater={shouldShowAutoUpdater}
-          autoUpdaterResult={autoUpdaterResult}
-          isAutoUpdating={isAutoUpdating}
           autoCompactNotice={autoCompactNotice}
-          onAutoUpdaterResult={onAutoUpdaterResult}
-          onChangeIsUpdating={onChangeIsUpdating}
         />
       </Box>
     </SentryErrorBoundary>
@@ -221,12 +200,7 @@ function NotificationContent({
   messages,
   tokenUsage,
   mainLoopModel,
-  shouldShowAutoUpdater,
-  autoUpdaterResult,
-  isAutoUpdating,
   autoCompactNotice,
-  onAutoUpdaterResult,
-  onChangeIsUpdating,
 }: {
   ideSelection: IDESelection | undefined
   mcpClients?: MCPServerConnection[]
@@ -242,12 +216,7 @@ function NotificationContent({
   messages: Message[]
   tokenUsage: number
   mainLoopModel: string
-  shouldShowAutoUpdater: boolean
-  autoUpdaterResult: AutoUpdaterResult | null
-  isAutoUpdating: boolean
   autoCompactNotice: AppState['autoCompactNotice']
-  onAutoUpdaterResult: (result: AutoUpdaterResult) => void
-  onChangeIsUpdating: (isUpdating: boolean) => void
 }): ReactNode {
   // Poll apiKeyHelper inflight state to show slow-helper notice.
   // Gated on configuration — most users never set apiKeyHelper, so the
@@ -369,16 +338,6 @@ function NotificationContent({
             </Text>
           </Box>
         )}
-      {shouldShowAutoUpdater && (
-        <AutoUpdaterWrapper
-          verbose={verbose}
-          onAutoUpdaterResult={onAutoUpdaterResult}
-          autoUpdaterResult={autoUpdaterResult}
-          isUpdating={isAutoUpdating}
-          onChangeIsUpdating={onChangeIsUpdating}
-          showSuccessMessage={!isShowingCompactMessage}
-        />
-      )}
       <MemoryUsageIndicator />
       <SandboxPromptFooterHint />
       <Box ref={observeNoticePaint}>

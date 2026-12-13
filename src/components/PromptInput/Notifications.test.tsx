@@ -68,8 +68,8 @@ function footer(store: AppStateStore, usage: number, compacted = false) {
     ? [annotateBoundaryWithPreservedSegment(boundary, boundary.uuid, [response]), response]
     : [response]
   return <AppStoreContext.Provider value={store}>
-    <Notifications apiKeyStatus="valid" autoUpdaterResult={null} isAutoUpdating={false} debug={false} verbose={false}
-      messages={messages} onAutoUpdaterResult={() => {}} onChangeIsUpdating={() => {}} ideSelection={undefined} />
+    <Notifications apiKeyStatus="valid" debug={false} verbose={false}
+      messages={messages} ideSelection={undefined} />
   </AppStoreContext.Provider>
 }
 
