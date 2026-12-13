@@ -657,7 +657,11 @@ function processHookJSONOutput({
       case 'PermissionRequest':
         // Extract the permission request decision
         if (json.hookSpecificOutput.decision) {
-          result.permissionRequestResult = json.hookSpecificOutput.decision
+          // coreSchemas' PermissionUpdateSchema wraps setMode.mode in z.lazy,
+          // which zod infers as optional even though it is required at runtime.
+          // Narrow back to the canonical PermissionRequestResult type.
+          result.permissionRequestResult =
+            json.hookSpecificOutput.decision as PermissionRequestResult
           // Also update permissionBehavior for consistency
           result.permissionBehavior =
             json.hookSpecificOutput.decision.behavior === 'allow'
@@ -2144,7 +2148,9 @@ async function* executeHooks({
     | { ok: true; value: string }
     | { ok: false; error: unknown }
     | undefined
-  function getJsonInput() {
+  function getJsonInput():
+    | { ok: true; value: string }
+    | { ok: false; error: unknown } {
     if (jsonInputResult !== undefined) {
       return jsonInputResult
     }
@@ -2221,7 +2227,7 @@ async function* executeHooks({
 
     try {
       const jsonInputRes = getJsonInput()
-      if (!jsonInputRes.ok) {
+      if ('error' in jsonInputRes) {
         yield {
           message: createAttachmentMessage({
             type: 'hook_error_during_execution',
@@ -2429,7 +2435,7 @@ async function* executeHooks({
           return
         }
 
-        if (httpJson) {
+        if (httpJson && isSyncHookJSONOutput(httpJson)) {
           const processed = processHookJSONOutput({
             json: httpJson,
             command: hook.url,

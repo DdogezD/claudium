@@ -17,6 +17,16 @@ export type {
 } from '../sandboxTypes.js'
 // Re-export all generated types
 export * from './coreTypes.generated.js'
+// Hook types inferred from the source-of-truth Zod schemas. The four base
+// names below are exported explicitly so they override the looser
+// placeholders in coreTypes.generated.ts (explicit exports win over `export *`).
+export * from './coreTypes.hooks.js'
+export type {
+  AsyncHookJSONOutput,
+  HookInput,
+  HookJSONOutput,
+  SyncHookJSONOutput,
+} from './coreTypes.hooks.js'
 
 // Re-export utility types that can't be expressed as Zod schemas
 export type { NonNullableUsage } from './sdkUtilityTypes.js'

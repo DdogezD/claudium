@@ -1,4 +1,4 @@
-export function shouldProcessRateLimits() {
+export function shouldProcessRateLimits(_isSubscriber?: boolean) {
   return false
 }
 
