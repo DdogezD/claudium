@@ -4918,4 +4918,3 @@ export async function executeWorktreeRemoveHook(
 
   return true
 }
-
