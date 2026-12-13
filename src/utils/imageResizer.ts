@@ -8,28 +8,11 @@ import {
   IMAGE_MAX_WIDTH,
   IMAGE_TARGET_RAW_SIZE,
 } from '../constants/apiLimits.js'
-
-import {
-  getImageProcessor,
-  type SharpFunction,
-  type SharpInstance,
-} from '../tools/FileReadTool/imageProcessor.js'
 import { logForDebugging } from './debug.js'
-import { errorMessage } from './errors.js'
 import { formatFileSize } from './format.js'
 import { logError } from './log.js'
 
 type ImageMediaType = 'image/png' | 'image/jpeg' | 'image/gif' | 'image/webp'
-
-// Error type constants for analytics (numeric to comply with logEvent restrictions)
-const ERROR_TYPE_MODULE_LOAD = 1
-const ERROR_TYPE_PROCESSING = 2
-const ERROR_TYPE_UNKNOWN = 3
-const ERROR_TYPE_PIXEL_LIMIT = 4
-const ERROR_TYPE_MEMORY = 5
-const ERROR_TYPE_TIMEOUT = 6
-const ERROR_TYPE_VIPS = 7
-const ERROR_TYPE_PERMISSION = 8
 
 /**
  * Error thrown when image resizing fails and the image exceeds the API limit.
@@ -39,100 +22,6 @@ export class ImageResizeError extends Error {
     super(message)
     this.name = 'ImageResizeError'
   }
-}
-
-/**
- * Classifies image processing errors for analytics.
- *
- * Uses error codes when available (Node.js module errors), falls back to
- * message matching for libraries like sharp that don't expose error codes.
- */
-function classifyImageError(error: unknown): number {
-  // Check for Node.js error codes first (more reliable than string matching)
-  if (error instanceof Error) {
-    const errorWithCode = error as Error & { code?: string }
-    if (
-      errorWithCode.code === 'MODULE_NOT_FOUND' ||
-      errorWithCode.code === 'ERR_MODULE_NOT_FOUND' ||
-      errorWithCode.code === 'ERR_DLOPEN_FAILED'
-    ) {
-      return ERROR_TYPE_MODULE_LOAD
-    }
-    if (errorWithCode.code === 'EACCES' || errorWithCode.code === 'EPERM') {
-      return ERROR_TYPE_PERMISSION
-    }
-    if (errorWithCode.code === 'ENOMEM') {
-      return ERROR_TYPE_MEMORY
-    }
-  }
-
-  // Fall back to message matching for errors without codes
-  // Note: sharp doesn't expose error codes, so we must match on messages
-  const message = errorMessage(error)
-
-  // Module loading errors from our native wrapper
-  if (message.includes('Native image processor module not available')) {
-    return ERROR_TYPE_MODULE_LOAD
-  }
-
-  // Sharp/vips processing errors (format detection, corrupt data, etc.)
-  if (
-    message.includes('unsupported image format') ||
-    message.includes('Input buffer') ||
-    message.includes('Input file is missing') ||
-    message.includes('Input file has corrupt header') ||
-    message.includes('corrupt header') ||
-    message.includes('corrupt image') ||
-    message.includes('premature end') ||
-    message.includes('zlib: data error') ||
-    message.includes('zero width') ||
-    message.includes('zero height')
-  ) {
-    return ERROR_TYPE_PROCESSING
-  }
-
-  // Pixel/dimension limit errors from sharp/vips
-  if (
-    message.includes('pixel limit') ||
-    message.includes('too many pixels') ||
-    message.includes('exceeds pixel') ||
-    message.includes('image dimensions')
-  ) {
-    return ERROR_TYPE_PIXEL_LIMIT
-  }
-
-  // Memory allocation failures
-  if (
-    message.includes('out of memory') ||
-    message.includes('Cannot allocate') ||
-    message.includes('memory allocation')
-  ) {
-    return ERROR_TYPE_MEMORY
-  }
-
-  // Timeout errors
-  if (message.includes('timeout') || message.includes('timed out')) {
-    return ERROR_TYPE_TIMEOUT
-  }
-
-  // Vips-specific errors (VipsJpeg, VipsPng, VipsWebp, etc.)
-  if (message.includes('Vips')) {
-    return ERROR_TYPE_VIPS
-  }
-
-  return ERROR_TYPE_UNKNOWN
-}
-
-/**
- * Computes a simple numeric hash of a string for analytics grouping.
- * Uses djb2 algorithm, returning a 32-bit unsigned integer.
- */
-function hashString(str: string): number {
-  let hash = 5381
-  for (let i = 0; i < str.length; i++) {
-    hash = ((hash << 5) + hash + str.charCodeAt(i)) | 0
-  }
-  return hash >>> 0
 }
 
 export type ImageDimensions = {
@@ -148,18 +37,358 @@ export interface ResizeResult {
   dimensions?: ImageDimensions
 }
 
-interface ImageCompressionContext {
-  imageBuffer: Buffer
-  metadata: { width?: number; height?: number; format?: string }
-  format: string
-  maxBytes: number
-  originalSize: number
+export interface ImageBlockWithDimensions {
+  block: ImageBlockParam
+  dimensions?: ImageDimensions
 }
 
 interface CompressedImageResult {
   base64: string
   mediaType: Base64ImageSource['media_type']
   originalSize: number
+}
+
+/** Media type jimp can decode and re-encode. WebP has no decoder here. */
+type JimpOutputMime = 'image/png' | 'image/jpeg' | 'image/gif'
+
+function jimpOutputMimeType(imageBuffer: Buffer): JimpOutputMime | null {
+  switch (detectImageFormatFromBuffer(imageBuffer)) {
+    case 'image/jpeg':
+      return 'image/jpeg'
+    case 'image/gif':
+      return 'image/gif'
+    case 'image/webp':
+      return null
+    default:
+      return 'image/png'
+  }
+}
+
+/** True when the API doesn't accept the container and it must be re-encoded. */
+function needsFormatConversion(buffer: Buffer): boolean {
+  return (
+    (buffer[0] === 0x42 && buffer[1] === 0x4d) || // BMP
+    (buffer[0] === 0x49 && buffer[1] === 0x49 && buffer[2] === 0x2a) || // TIFF LE
+    (buffer[0] === 0x4d && buffer[1] === 0x4d && buffer[2] === 0x00) || // TIFF BE
+    (buffer[0] === 0x00 && buffer[1] === 0x00 && buffer[2] === 0x01 && buffer[3] === 0x00) // ICO
+  )
+}
+
+/**
+ * Reads pixel dimensions from the container header without decoding pixels.
+ * Returns null for containers whose dimensions can't be read cheaply.
+ */
+function readImageDimensions(
+  buffer: Buffer,
+): { width: number; height: number } | null {
+  // PNG: IHDR width/height at bytes 16-23.
+  if (
+    buffer.length >= 24 &&
+    buffer[0] === 0x89 &&
+    buffer[1] === 0x50 &&
+    buffer[2] === 0x4e &&
+    buffer[3] === 0x47
+  ) {
+    return { width: buffer.readUInt32BE(16), height: buffer.readUInt32BE(20) }
+  }
+
+  // GIF: logical screen width/height at bytes 6-9 (little-endian).
+  if (
+    buffer.length >= 10 &&
+    buffer[0] === 0x47 &&
+    buffer[1] === 0x49 &&
+    buffer[2] === 0x46
+  ) {
+    return { width: buffer.readUInt16LE(6), height: buffer.readUInt16LE(8) }
+  }
+
+  // BMP: width/height in BITMAPINFOHEADER (signed, height may be negative).
+  if (buffer.length >= 26 && buffer[0] === 0x42 && buffer[1] === 0x4d) {
+    return {
+      width: Math.abs(buffer.readInt32LE(18)),
+      height: Math.abs(buffer.readInt32LE(22)),
+    }
+  }
+
+  // WebP: RIFF wrapper, then a VP8X, VP8L or VP8 chunk carries the size.
+  if (
+    buffer.length >= 30 &&
+    buffer.toString('ascii', 0, 4) === 'RIFF' &&
+    buffer.toString('ascii', 8, 12) === 'WEBP'
+  ) {
+    const chunk = buffer.toString('ascii', 12, 16)
+    if (chunk === 'VP8X') {
+      return {
+        width: 1 + buffer.readUIntLE(24, 3),
+        height: 1 + buffer.readUIntLE(27, 3),
+      }
+    }
+    if (chunk === 'VP8L' && buffer[20] === 0x2f) {
+      const bits = buffer.readUInt32LE(21)
+      return { width: 1 + (bits & 0x3fff), height: 1 + ((bits >> 14) & 0x3fff) }
+    }
+    if (
+      chunk === 'VP8 ' &&
+      buffer[23] === 0x9d &&
+      buffer[24] === 0x01 &&
+      buffer[25] === 0x2a
+    ) {
+      return {
+        width: buffer.readUInt16LE(26) & 0x3fff,
+        height: buffer.readUInt16LE(28) & 0x3fff,
+      }
+    }
+    return null
+  }
+
+  // JPEG: scan segments for a Start-Of-Frame marker.
+  if (buffer.length >= 4 && buffer[0] === 0xff && buffer[1] === 0xd8) {
+    let offset = 2
+    while (offset + 9 <= buffer.length) {
+      if (buffer[offset] !== 0xff) {
+        offset += 1
+        continue
+      }
+      let marker = buffer[offset + 1]!
+      while (marker === 0xff && offset + 2 < buffer.length) {
+        offset += 1
+        marker = buffer[offset + 1]!
+      }
+      offset += 2
+      // Standalone markers carry no length field.
+      if (
+        marker === 0xd8 ||
+        marker === 0x01 ||
+        (marker >= 0xd0 && marker <= 0xd7)
+      ) {
+        continue
+      }
+      // End of image / start of scan before any SOF: dimensions unavailable.
+      if (marker === 0xd9 || marker === 0xda || offset + 2 > buffer.length) {
+        break
+      }
+      const segmentLength = buffer.readUInt16BE(offset)
+      if (segmentLength < 2) break
+      const isStartOfFrame =
+        marker >= 0xc0 &&
+        marker <= 0xcf &&
+        marker !== 0xc4 &&
+        marker !== 0xc8 &&
+        marker !== 0xcc
+      if (isStartOfFrame) {
+        if (offset + 7 > buffer.length) break
+        return {
+          height: buffer.readUInt16BE(offset + 3),
+          width: buffer.readUInt16BE(offset + 5),
+        }
+      }
+      offset += segmentLength
+    }
+    return null
+  }
+
+  return null
+}
+
+/**
+ * Converts formats the API rejects (BMP/TIFF/ICO) to PNG. This lets compiled
+ * builds attach screenshots captured as BMP (the Windows/WSL clipboard
+ * default). Returns the input unchanged when no conversion is needed or the
+ * buffer can't be decoded.
+ */
+export async function convertImageToSupportedFormat(
+  imageBuffer: Buffer,
+): Promise<Buffer> {
+  if (!needsFormatConversion(imageBuffer)) return imageBuffer
+
+  try {
+    const { Jimp } = await import('jimp')
+    const image = await Jimp.read(imageBuffer)
+    return await image.getBuffer('image/png')
+  } catch (error) {
+    logError(error as Error)
+    return imageBuffer
+  }
+}
+
+/**
+ * Decodes the image with jimp, downsamples so both edges fit the API dimension
+ * cap, then re-encodes within the byte budget: PNG keeps transparency via a
+ * palette reduction, otherwise it falls back to progressively lower-quality
+ * JPEG and finally a smaller longest edge. Returns null for formats jimp can't
+ * decode (WebP).
+ */
+async function resizeImageWithJimp(
+  imageBuffer: Buffer,
+): Promise<ResizeResult | null> {
+  const outMime = jimpOutputMimeType(imageBuffer)
+  if (!outMime) return null
+
+  try {
+    const { Jimp } = await import('jimp')
+    const image = await Jimp.read(imageBuffer)
+    const originalWidth = image.bitmap.width
+    const originalHeight = image.bitmap.height
+
+    if (originalWidth > IMAGE_MAX_WIDTH || originalHeight > IMAGE_MAX_HEIGHT) {
+      image.scaleToFit({ w: IMAGE_MAX_WIDTH, h: IMAGE_MAX_HEIGHT })
+    }
+    const dimensions: ImageDimensions = {
+      originalWidth,
+      originalHeight,
+      displayWidth: image.bitmap.width,
+      displayHeight: image.bitmap.height,
+    }
+
+    let mediaType: string =
+      outMime === 'image/jpeg' ? 'jpeg' : outMime.slice('image/'.length)
+    let buffer = await image.getBuffer(outMime)
+
+    // PNG can stay lossless-and-transparent by reducing its palette first.
+    if (buffer.length > IMAGE_TARGET_RAW_SIZE && mediaType === 'png') {
+      image.quantize({ colors: 256 })
+      buffer = await image.getBuffer('image/png')
+    }
+
+    if (buffer.length > IMAGE_TARGET_RAW_SIZE) {
+      // Lossless output still blows the byte budget: fall back to JPEG and
+      // lower quality, then to a smaller longest edge.
+      mediaType = 'jpeg'
+      for (const quality of [80, 60, 40, 20]) {
+        buffer = await image.getBuffer('image/jpeg', { quality })
+        if (buffer.length <= IMAGE_TARGET_RAW_SIZE) break
+      }
+      if (buffer.length > IMAGE_TARGET_RAW_SIZE) {
+        const longest = Math.max(image.bitmap.width, image.bitmap.height)
+        if (longest > 1000) {
+          image.scale(1000 / longest)
+        }
+        buffer = await image.getBuffer('image/jpeg', { quality: 20 })
+        dimensions.displayWidth = image.bitmap.width
+        dimensions.displayHeight = image.bitmap.height
+      }
+    }
+
+    logForDebugging(
+      `jimp resize ${originalWidth}x${originalHeight} -> ${dimensions.displayWidth}x${dimensions.displayHeight} (${mediaType}), ${buffer.length} bytes`,
+    )
+    return { buffer, mediaType, dimensions }
+  } catch (error) {
+    logError(error as Error)
+    return null
+  }
+}
+
+/**
+ * Resize path backed by jimp. Images that already satisfy the API limits are
+ * passed through untouched; anything else is decoded and downsampled.
+ */
+async function resizeImageToApiLimits(
+  imageBuffer: Buffer,
+  originalSize: number,
+): Promise<ResizeResult> {
+  const detectedExt = detectImageFormatFromBuffer(imageBuffer).slice(
+    'image/'.length,
+  )
+  const dimensions = readImageDimensions(imageBuffer)
+  const overDim =
+    dimensions !== null &&
+    (dimensions.width > IMAGE_MAX_WIDTH || dimensions.height > IMAGE_MAX_HEIGHT)
+  const base64Size = Math.ceil((originalSize * 4) / 3)
+
+  const passthrough = (): ResizeResult => ({
+    buffer: imageBuffer,
+    mediaType: detectedExt,
+    dimensions: dimensions
+      ? {
+          originalWidth: dimensions.width,
+          originalHeight: dimensions.height,
+          displayWidth: dimensions.width,
+          displayHeight: dimensions.height,
+        }
+      : undefined,
+  })
+
+  if (
+    !needsFormatConversion(imageBuffer) &&
+    base64Size <= API_IMAGE_MAX_BASE64_SIZE &&
+    !overDim
+  ) {
+    return passthrough()
+  }
+
+  const result = await resizeImageWithJimp(imageBuffer)
+  if (result) return result
+
+  // jimp cannot decode this format (WebP). The API downsamples oversized
+  // dimensions server-side without erroring, so passing through is safe as
+  // long as the base64 budget holds; only a true byte overrun must fail.
+  if (base64Size <= API_IMAGE_MAX_BASE64_SIZE) {
+    return passthrough()
+  }
+
+  throw new ImageResizeError(
+    `Unable to resize image (${formatFileSize(originalSize)} raw, ${formatFileSize(base64Size)} base64). ` +
+      `The ${detectedExt} image exceeds the 5MB API limit and cannot be processed by this build's ` +
+      `pure-JS image pipeline. Please resize or convert the image manually before attaching it.`,
+  )
+}
+
+/**
+ * Pure-JS compression. Progressively scales the image down and drops JPEG
+ * quality until the encoded buffer fits `maxBytes`. Returns null when jimp
+ * cannot decode the input (WebP).
+ */
+async function compressImageWithJimp(
+  imageBuffer: Buffer,
+  maxBytes: number,
+): Promise<CompressedImageResult | null> {
+  const outMime = jimpOutputMimeType(imageBuffer)
+  if (!outMime) return null
+
+  const originalSize = imageBuffer.length
+  const detected = detectImageFormatFromBuffer(imageBuffer)
+  const toResult = (
+    buffer: Buffer,
+    mediaType: Base64ImageSource['media_type'],
+  ): CompressedImageResult => ({
+    base64: buffer.toString('base64'),
+    mediaType,
+    originalSize,
+  })
+
+  if (originalSize <= maxBytes) {
+    return toResult(imageBuffer, detected)
+  }
+
+  try {
+    const { Jimp } = await import('jimp')
+    const original = await Jimp.read(imageBuffer)
+
+    for (const factor of [1.0, 0.75, 0.5, 0.25]) {
+      const image = factor === 1 ? original : original.clone().scale(factor)
+
+      let buffer = await image.getBuffer(outMime)
+      if (buffer.length <= maxBytes) return toResult(buffer, outMime)
+
+      // Palette reduction can rescue PNGs before paying lossy JPEG artefacts.
+      if (outMime === 'image/png') {
+        image.quantize({ colors: 256 })
+        buffer = await image.getBuffer('image/png')
+        if (buffer.length <= maxBytes) return toResult(buffer, 'image/png')
+      }
+
+      for (const quality of [80, 60, 40, 20]) {
+        buffer = await image.getBuffer('image/jpeg', { quality })
+        if (buffer.length <= maxBytes) return toResult(buffer, 'image/jpeg')
+      }
+    }
+
+    return null
+  } catch (error) {
+    logError(error as Error)
+    return null
+  }
 }
 
 /**
@@ -169,262 +398,13 @@ interface CompressedImageResult {
 export async function maybeResizeAndDownsampleImageBuffer(
   imageBuffer: Buffer,
   originalSize: number,
-  ext: string,
 ): Promise<ResizeResult> {
   if (imageBuffer.length === 0) {
-    // Empty buffer would fall through the catch block below (sharp throws
-    // "Unable to determine image format"), and the fallback's size check
-    // `0 ≤ 5MB` would pass it through, yielding an empty base64 string
-    // that the API rejects with `image cannot be empty`.
+    // Empty buffer would otherwise pass the size check `0 ≤ 5MB`, yielding an
+    // empty base64 string that the API rejects with `image cannot be empty`.
     throw new ImageResizeError('Image file is empty (0 bytes)')
   }
-  try {
-    const sharp = await getImageProcessor()
-    const image = sharp(imageBuffer)
-    const metadata = await image.metadata()
-
-    const mediaType = metadata.format ?? ext
-    // Normalize "jpg" to "jpeg" for media type compatibility
-    const normalizedMediaType = mediaType === 'jpg' ? 'jpeg' : mediaType
-
-    // If dimensions aren't available from metadata
-    if (!metadata.width || !metadata.height) {
-      if (originalSize > IMAGE_TARGET_RAW_SIZE) {
-        // Create fresh sharp instance for compression
-        const compressedBuffer = await sharp(imageBuffer)
-          .jpeg({ quality: 80 })
-          .toBuffer()
-        return { buffer: compressedBuffer, mediaType: 'jpeg' }
-      }
-      // Return without dimensions if we can't determine them
-      return { buffer: imageBuffer, mediaType: normalizedMediaType }
-    }
-
-    // Store original dimensions (guaranteed to be defined here)
-    const originalWidth = metadata.width
-    const originalHeight = metadata.height
-
-    // Calculate dimensions while maintaining aspect ratio
-    let width = originalWidth
-    let height = originalHeight
-
-    // Check if the original file just works
-    if (
-      originalSize <= IMAGE_TARGET_RAW_SIZE &&
-      width <= IMAGE_MAX_WIDTH &&
-      height <= IMAGE_MAX_HEIGHT
-    ) {
-      return {
-        buffer: imageBuffer,
-        mediaType: normalizedMediaType,
-        dimensions: {
-          originalWidth,
-          originalHeight,
-          displayWidth: width,
-          displayHeight: height,
-        },
-      }
-    }
-
-    const needsDimensionResize =
-      width > IMAGE_MAX_WIDTH || height > IMAGE_MAX_HEIGHT
-    const isPng = normalizedMediaType === 'png'
-
-    // If dimensions are within limits but file is too large, try compression first
-    // This preserves full resolution when possible
-    if (!needsDimensionResize && originalSize > IMAGE_TARGET_RAW_SIZE) {
-      // For PNGs, try PNG compression first to preserve transparency
-      if (isPng) {
-        // Create fresh sharp instance for each compression attempt
-        const pngCompressed = await sharp(imageBuffer)
-          .png({ compressionLevel: 9, palette: true })
-          .toBuffer()
-        if (pngCompressed.length <= IMAGE_TARGET_RAW_SIZE) {
-          return {
-            buffer: pngCompressed,
-            mediaType: 'png',
-            dimensions: {
-              originalWidth,
-              originalHeight,
-              displayWidth: width,
-              displayHeight: height,
-            },
-          }
-        }
-      }
-      // Try JPEG compression (lossy but much smaller)
-      for (const quality of [80, 60, 40, 20]) {
-        // Create fresh sharp instance for each attempt
-        const compressedBuffer = await sharp(imageBuffer)
-          .jpeg({ quality })
-          .toBuffer()
-        if (compressedBuffer.length <= IMAGE_TARGET_RAW_SIZE) {
-          return {
-            buffer: compressedBuffer,
-            mediaType: 'jpeg',
-            dimensions: {
-              originalWidth,
-              originalHeight,
-              displayWidth: width,
-              displayHeight: height,
-            },
-          }
-        }
-      }
-      // Quality reduction alone wasn't enough, fall through to resize
-    }
-
-    // Constrain dimensions if needed
-    if (width > IMAGE_MAX_WIDTH) {
-      height = Math.round((height * IMAGE_MAX_WIDTH) / width)
-      width = IMAGE_MAX_WIDTH
-    }
-
-    if (height > IMAGE_MAX_HEIGHT) {
-      width = Math.round((width * IMAGE_MAX_HEIGHT) / height)
-      height = IMAGE_MAX_HEIGHT
-    }
-
-    // IMPORTANT: Always create fresh sharp(imageBuffer) instances for each operation.
-    // The native image-processor-napi module doesn't properly apply format conversions
-    // when reusing a sharp instance after calling toBuffer(). This caused a bug where
-    // all compression attempts (PNG, JPEG at various qualities) returned identical sizes.
-    logForDebugging(`Resizing to ${width}x${height}`)
-    const resizedImageBuffer = await sharp(imageBuffer)
-      .resize(width, height, {
-        fit: 'inside',
-        withoutEnlargement: true,
-      })
-      .toBuffer()
-
-    // If still too large after resize, try compression
-    if (resizedImageBuffer.length > IMAGE_TARGET_RAW_SIZE) {
-      // For PNGs, try PNG compression first to preserve transparency
-      if (isPng) {
-        const pngCompressed = await sharp(imageBuffer)
-          .resize(width, height, {
-            fit: 'inside',
-            withoutEnlargement: true,
-          })
-          .png({ compressionLevel: 9, palette: true })
-          .toBuffer()
-        if (pngCompressed.length <= IMAGE_TARGET_RAW_SIZE) {
-          return {
-            buffer: pngCompressed,
-            mediaType: 'png',
-            dimensions: {
-              originalWidth,
-              originalHeight,
-              displayWidth: width,
-              displayHeight: height,
-            },
-          }
-        }
-      }
-
-      // Try JPEG with progressively lower quality
-      for (const quality of [80, 60, 40, 20]) {
-        const compressedBuffer = await sharp(imageBuffer)
-          .resize(width, height, {
-            fit: 'inside',
-            withoutEnlargement: true,
-          })
-          .jpeg({ quality })
-          .toBuffer()
-        if (compressedBuffer.length <= IMAGE_TARGET_RAW_SIZE) {
-          return {
-            buffer: compressedBuffer,
-            mediaType: 'jpeg',
-            dimensions: {
-              originalWidth,
-              originalHeight,
-              displayWidth: width,
-              displayHeight: height,
-            },
-          }
-        }
-      }
-      // If still too large, resize smaller and compress aggressively
-      const smallerWidth = Math.min(width, 1000)
-      const smallerHeight = Math.round(
-        (height * smallerWidth) / Math.max(width, 1),
-      )
-      logForDebugging('Still too large, compressing with JPEG')
-      const compressedBuffer = await sharp(imageBuffer)
-        .resize(smallerWidth, smallerHeight, {
-          fit: 'inside',
-          withoutEnlargement: true,
-        })
-        .jpeg({ quality: 20 })
-        .toBuffer()
-      logForDebugging(`JPEG compressed buffer size: ${compressedBuffer.length}`)
-      return {
-        buffer: compressedBuffer,
-        mediaType: 'jpeg',
-        dimensions: {
-          originalWidth,
-          originalHeight,
-          displayWidth: smallerWidth,
-          displayHeight: smallerHeight,
-        },
-      }
-    }
-
-    return {
-      buffer: resizedImageBuffer,
-      mediaType: normalizedMediaType,
-      dimensions: {
-        originalWidth,
-        originalHeight,
-        displayWidth: width,
-        displayHeight: height,
-      },
-    }
-  } catch (error) {
-    // Log the error and emit analytics event
-    logError(error as Error)
-    const errorType = classifyImageError(error)
-    const errorMsg = errorMessage(error)
-
-    // Detect actual format from magic bytes instead of trusting extension
-    const detected = detectImageFormatFromBuffer(imageBuffer)
-    const normalizedExt = detected.slice(6) // Remove 'image/' prefix
-
-    // Calculate the base64 size (API limit is on base64-encoded length)
-    const base64Size = Math.ceil((originalSize * 4) / 3)
-
-    // Size-under-5MB does not imply dimensions-under-cap. Don't return the
-    // raw buffer if the PNG header says it's oversized — fall through to
-    // ImageResizeError instead. PNG sig is 8 bytes, IHDR dims at 16-24.
-    const overDim =
-      imageBuffer.length >= 24 &&
-      imageBuffer[0] === 0x89 &&
-      imageBuffer[1] === 0x50 &&
-      imageBuffer[2] === 0x4e &&
-      imageBuffer[3] === 0x47 &&
-      (imageBuffer.readUInt32BE(16) > IMAGE_MAX_WIDTH ||
-        imageBuffer.readUInt32BE(20) > IMAGE_MAX_HEIGHT)
-
-    // If original image's base64 encoding is within API limit, allow it through uncompressed
-    if (base64Size <= API_IMAGE_MAX_BASE64_SIZE && !overDim) {
-      return { buffer: imageBuffer, mediaType: normalizedExt }
-    }
-
-    // Image is too large and we failed to compress it - fail with user-friendly error
-    throw new ImageResizeError(
-      overDim
-        ? `Unable to resize image — dimensions exceed the ${IMAGE_MAX_WIDTH}x${IMAGE_MAX_HEIGHT}px limit and image processing failed. ` +
-            `Please resize the image to reduce its pixel dimensions.`
-        : `Unable to resize image (${formatFileSize(originalSize)} raw, ${formatFileSize(base64Size)} base64). ` +
-            `The image exceeds the 5MB API limit and compression failed. ` +
-            `Please resize the image manually or use a smaller image.`,
-    )
-  }
-}
-
-export interface ImageBlockWithDimensions {
-  block: ImageBlockParam
-  dimensions?: ImageDimensions
+  return resizeImageToApiLimits(imageBuffer, originalSize)
 }
 
 /**
@@ -444,15 +424,10 @@ export async function maybeResizeAndDownsampleImageBlock(
   const imageBuffer = Buffer.from(imageBlock.source.data, 'base64')
   const originalSize = imageBuffer.length
 
-  // Extract extension from media type
-  const mediaType = imageBlock.source.media_type
-  const ext = mediaType?.split('/')[1] || 'png'
-
   // Resize if needed
   const resized = await maybeResizeAndDownsampleImageBuffer(
     imageBuffer,
     originalSize,
-    ext,
   )
 
   // Return resized image block with dimension info
@@ -473,90 +448,54 @@ export async function maybeResizeAndDownsampleImageBlock(
 /**
  * Compresses an image buffer to fit within a maximum byte size.
  *
- * Uses a multi-strategy fallback approach because simple compression often fails for
- * large screenshots, high-resolution photos, or images with complex gradients. Each
- * strategy is progressively more aggressive to handle edge cases where earlier
- * strategies produce files still exceeding the size limit.
- *
- * Strategy (from FileReadTool):
- * 1. Try to preserve original format (PNG, JPEG, WebP) with progressive resizing
- * 2. For PNG: Use palette optimization and color reduction if needed
- * 3. Last resort: Convert to JPEG with aggressive compression
- *
- * This ensures images fit within context windows while maintaining format when possible.
+ * Uses a multi-strategy fallback approach because simple compression often
+ * fails for large screenshots, high-resolution photos, or images with complex
+ * gradients. Each strategy is progressively more aggressive: preserve the
+ * original format while scaling down, reduce the PNG palette, then convert to
+ * aggressively compressed JPEG. Returns the input untouched when it already
+ * fits, and throws when the buffer cannot be decoded or shrunk.
  */
 export async function compressImageBuffer(
   imageBuffer: Buffer,
   maxBytes: number = IMAGE_TARGET_RAW_SIZE,
-  originalMediaType?: string,
+  _originalMediaType?: string,
 ): Promise<CompressedImageResult> {
-  // Extract format from originalMediaType if provided (e.g., "image/png" -> "png")
-  const fallbackFormat = originalMediaType?.split('/')[1] || 'jpeg'
-  const normalizedFallback = fallbackFormat === 'jpg' ? 'jpeg' : fallbackFormat
+  const jimpResult = await compressImageWithJimp(imageBuffer, maxBytes)
+  if (jimpResult) return jimpResult
 
+  // Compression could not decode or shrink the image; pass it through only if
+  // it is already within the requested limit.
+  if (imageBuffer.length <= maxBytes) {
+    return {
+      base64: imageBuffer.toString('base64'),
+      mediaType: detectImageFormatFromBuffer(imageBuffer),
+      originalSize: imageBuffer.length,
+    }
+  }
+
+  throw new ImageResizeError(
+    `Unable to compress image (${formatFileSize(imageBuffer.length)}) to fit within ${formatFileSize(maxBytes)}. ` +
+      `Please use a smaller image.`,
+  )
+}
+
+/**
+ * Last-resort thumbnail: downscale so the longest edge is `maxEdge` and encode
+ * as low-quality JPEG. Returns null when the image cannot be decoded (WebP).
+ */
+export async function createThumbnailBuffer(
+  imageBuffer: Buffer,
+  maxEdge: number,
+  quality: number = 20,
+): Promise<Buffer | null> {
   try {
-    const sharp = await getImageProcessor()
-    const metadata = await sharp(imageBuffer).metadata()
-    const format = metadata.format || normalizedFallback
-    const originalSize = imageBuffer.length
-
-    const context: ImageCompressionContext = {
-      imageBuffer,
-      metadata,
-      format,
-      maxBytes,
-      originalSize,
-    }
-
-    // If image is already within size limit, return as-is without processing
-    if (originalSize <= maxBytes) {
-      return createCompressedImageResult(imageBuffer, format, originalSize)
-    }
-
-    // Try progressive resizing with format preservation
-    const resizedResult = await tryProgressiveResizing(context, sharp)
-    if (resizedResult) {
-      return resizedResult
-    }
-
-    // For PNG, try palette optimization
-    if (format === 'png') {
-      const palettizedResult = await tryPalettePNG(context, sharp)
-      if (palettizedResult) {
-        return palettizedResult
-      }
-    }
-
-    // Try JPEG conversion with moderate compression
-    const jpegResult = await tryJPEGConversion(context, 50, sharp)
-    if (jpegResult) {
-      return jpegResult
-    }
-
-    // Last resort: ultra-compressed JPEG
-    return await createUltraCompressedJPEG(context, sharp)
+    const { Jimp } = await import('jimp')
+    const image = await Jimp.read(imageBuffer)
+    image.scaleToFit({ w: maxEdge, h: maxEdge })
+    return await image.getBuffer('image/jpeg', { quality })
   } catch (error) {
-    // Log the error and emit analytics event
     logError(error as Error)
-    const errorType = classifyImageError(error)
-    const errorMsg = errorMessage(error)
-
-    // If original image is within the requested limit, allow it through
-    if (imageBuffer.length <= maxBytes) {
-      // Detect actual format from magic bytes instead of trusting the provided media type
-      const detected = detectImageFormatFromBuffer(imageBuffer)
-      return {
-        base64: imageBuffer.toString('base64'),
-        mediaType: detected,
-        originalSize: imageBuffer.length,
-      }
-    }
-
-    // Image is too large and compression failed - throw error
-    throw new ImageResizeError(
-      `Unable to compress image (${formatFileSize(imageBuffer.length)}) to fit within ${formatFileSize(maxBytes)}. ` +
-        `Please use a smaller image.`,
-    )
+    return null
   }
 }
 
@@ -609,140 +548,6 @@ export async function compressImageBlock(
       data: compressed.base64,
     },
   }
-}
-
-// Helper functions for compression pipeline
-
-function createCompressedImageResult(
-  buffer: Buffer,
-  mediaType: string,
-  originalSize: number,
-): CompressedImageResult {
-  const normalizedMediaType = mediaType === 'jpg' ? 'jpeg' : mediaType
-  return {
-    base64: buffer.toString('base64'),
-    mediaType:
-      `image/${normalizedMediaType}` as Base64ImageSource['media_type'],
-    originalSize,
-  }
-}
-
-async function tryProgressiveResizing(
-  context: ImageCompressionContext,
-  sharp: SharpFunction,
-): Promise<CompressedImageResult | null> {
-  const scalingFactors = [1.0, 0.75, 0.5, 0.25]
-
-  for (const scalingFactor of scalingFactors) {
-    const newWidth = Math.round(
-      (context.metadata.width || 2000) * scalingFactor,
-    )
-    const newHeight = Math.round(
-      (context.metadata.height || 2000) * scalingFactor,
-    )
-
-    let resizedImage = sharp(context.imageBuffer).resize(newWidth, newHeight, {
-      fit: 'inside',
-      withoutEnlargement: true,
-    })
-
-    // Apply format-specific optimizations
-    resizedImage = applyFormatOptimizations(resizedImage, context.format)
-
-    const resizedBuffer = await resizedImage.toBuffer()
-
-    if (resizedBuffer.length <= context.maxBytes) {
-      return createCompressedImageResult(
-        resizedBuffer,
-        context.format,
-        context.originalSize,
-      )
-    }
-  }
-
-  return null
-}
-
-function applyFormatOptimizations(
-  image: SharpInstance,
-  format: string,
-): SharpInstance {
-  switch (format) {
-    case 'png':
-      return image.png({
-        compressionLevel: 9,
-        palette: true,
-      })
-    case 'jpeg':
-    case 'jpg':
-      return image.jpeg({ quality: 80 })
-    case 'webp':
-      return image.webp({ quality: 80 })
-    default:
-      return image
-  }
-}
-
-async function tryPalettePNG(
-  context: ImageCompressionContext,
-  sharp: SharpFunction,
-): Promise<CompressedImageResult | null> {
-  const palettePng = await sharp(context.imageBuffer)
-    .resize(800, 800, {
-      fit: 'inside',
-      withoutEnlargement: true,
-    })
-    .png({
-      compressionLevel: 9,
-      palette: true,
-      colors: 64, // Reduce colors to 64 for better compression
-    })
-    .toBuffer()
-
-  if (palettePng.length <= context.maxBytes) {
-    return createCompressedImageResult(palettePng, 'png', context.originalSize)
-  }
-
-  return null
-}
-
-async function tryJPEGConversion(
-  context: ImageCompressionContext,
-  quality: number,
-  sharp: SharpFunction,
-): Promise<CompressedImageResult | null> {
-  const jpegBuffer = await sharp(context.imageBuffer)
-    .resize(600, 600, {
-      fit: 'inside',
-      withoutEnlargement: true,
-    })
-    .jpeg({ quality })
-    .toBuffer()
-
-  if (jpegBuffer.length <= context.maxBytes) {
-    return createCompressedImageResult(jpegBuffer, 'jpeg', context.originalSize)
-  }
-
-  return null
-}
-
-async function createUltraCompressedJPEG(
-  context: ImageCompressionContext,
-  sharp: SharpFunction,
-): Promise<CompressedImageResult> {
-  const ultraCompressedBuffer = await sharp(context.imageBuffer)
-    .resize(400, 400, {
-      fit: 'inside',
-      withoutEnlargement: true,
-    })
-    .jpeg({ quality: 20 })
-    .toBuffer()
-
-  return createCompressedImageResult(
-    ultraCompressedBuffer,
-    'jpeg',
-    context.originalSize,
-  )
 }
 
 /**

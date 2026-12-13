@@ -2282,11 +2282,9 @@ export async function transformResultContent(
     case 'image': {
       // Resize and compress image data, enforcing API dimension limits
       const imageBuffer = Buffer.from(String(resultContent.data), 'base64')
-      const ext = resultContent.mimeType?.split('/')[1] || 'png'
       const resized = await maybeResizeAndDownsampleImageBuffer(
         imageBuffer,
         imageBuffer.length,
-        ext,
       )
       return [
         {
@@ -2317,11 +2315,9 @@ export async function transformResultContent(
         if (isImage) {
           // Resize and compress image blob, enforcing API dimension limits
           const imageBuffer = Buffer.from(resource.blob, 'base64')
-          const ext = resource.mimeType?.split('/')[1] || 'png'
           const resized = await maybeResizeAndDownsampleImageBuffer(
             imageBuffer,
             imageBuffer.length,
-            ext,
           )
           const content: MessageParam['content'] = []
           if (prefix) {

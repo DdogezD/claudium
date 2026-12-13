@@ -121,12 +121,7 @@ export async function resizeShellImageOutput(
   const parsed = parseDataUri(source)
   if (!parsed) return null
   const buf = Buffer.from(parsed.data, 'base64')
-  const ext = parsed.mediaType.split('/')[1] || 'png'
-  const resized = await maybeResizeAndDownsampleImageBuffer(
-    buf,
-    buf.length,
-    ext,
-  )
+  const resized = await maybeResizeAndDownsampleImageBuffer(buf, buf.length)
   return `data:image/${resized.mediaType};base64,${resized.buffer.toString('base64')}`
 }
 

@@ -185,8 +185,8 @@ have meaningful runtime caveats:
   local recording backend. The native audio module is optional; on this machine
   the fallback path asks for `brew install sox`.
 - `NATIVE_CLIPBOARD_IMAGE`
-  Bundles cleanly, but only accelerates macOS clipboard reads when
-  `image-processor-napi` is present.
+  Bundles cleanly, but the native NSPasteboard reader falls back to the
+  osascript path when the optional native module is unavailable.
 - `KAIROS_BRIEF`, `KAIROS_CHANNELS`
   Bundle cleanly, but they do not restore the full missing assistant stack.
   They only expose the brief/channel-specific surfaces that still exist.

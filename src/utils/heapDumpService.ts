@@ -145,7 +145,7 @@ export async function captureMemoryDiagnostics(
   }
   if (nativeMemory > usage.heapUsed) {
     potentialLeaks.push(
-      'Native memory > heap - leak may be in native addons (node-pty, sharp, etc.)',
+      'Native memory > heap - leak may be in native addons (node-pty, etc.)',
     )
   }
   if (mbPerHour > 100) {

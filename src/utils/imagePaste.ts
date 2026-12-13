@@ -1,11 +1,11 @@
 import { randomBytes } from 'crypto'
 import { execa } from 'execa'
-import { basename, extname, isAbsolute, join } from 'path'
-import { getImageProcessor } from '../tools/FileReadTool/imageProcessor.js'
+import { basename, isAbsolute, join } from 'path'
 import { logForDebugging } from './debug.js'
 import { execFileNoThrowWithCwd } from './execFileNoThrow.js'
 import { getFsImplementation } from './fsOperations.js'
 import {
+  convertImageToSupportedFormat,
   detectImageFormatFromBase64,
   type ImageDimensions,
   maybeResizeAndDownsampleImageBuffer,
@@ -124,22 +124,14 @@ export async function getImageFromClipboard(): Promise<ImageWithDimensions | nul
     // Read the image and convert to base64
     let imageBuffer = getFsImplementation().readFileBytesSync(screenshotPath)
 
-    // BMP is not supported by the API — convert to PNG via Sharp.
+    // BMP is not supported by the API — convert to PNG.
     // This handles WSL2 where Windows copies images as BMP by default.
-    if (
-      imageBuffer.length >= 2 &&
-      imageBuffer[0] === 0x42 &&
-      imageBuffer[1] === 0x4d
-    ) {
-      const sharp = await getImageProcessor()
-      imageBuffer = await sharp(imageBuffer).png().toBuffer()
-    }
+    imageBuffer = await convertImageToSupportedFormat(imageBuffer)
 
     // Resize if needed to stay under 5MB API limit
     const resized = await maybeResizeAndDownsampleImageBuffer(
       imageBuffer,
       imageBuffer.length,
-      'png',
     )
     const base64Image = resized.buffer.toString('base64')
 
@@ -308,23 +300,13 @@ export async function tryReadImageFromPath(
     return null
   }
 
-  // BMP is not supported by the API — convert to PNG via Sharp.
-  if (
-    imageBuffer.length >= 2 &&
-    imageBuffer[0] === 0x42 &&
-    imageBuffer[1] === 0x4d
-  ) {
-    const sharp = await getImageProcessor()
-    imageBuffer = await sharp(imageBuffer).png().toBuffer()
-  }
+  // BMP is not supported by the API — convert to PNG.
+  imageBuffer = await convertImageToSupportedFormat(imageBuffer)
 
   // Resize if needed to stay under 5MB API limit
-  // Extract extension from path for format hint
-  const ext = extname(imagePath).slice(1).toLowerCase() || 'png'
   const resized = await maybeResizeAndDownsampleImageBuffer(
     imageBuffer,
     imageBuffer.length,
-    ext,
   )
   const base64Image = resized.buffer.toString('base64')
 

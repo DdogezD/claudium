@@ -37,6 +37,7 @@ import { getFsImplementation } from '../../utils/fsOperations.js'
 import {
   compressImageBufferWithTokenLimit,
   createImageMetadataText,
+  createThumbnailBuffer,
   detectImageFormatFromBuffer,
   type ImageDimensions,
   ImageResizeError,
@@ -874,7 +875,6 @@ async function callInner(
           const resized = await maybeResizeAndDownsampleImageBuffer(
             imgBuffer,
             imgBuffer.length,
-            'jpeg',
           )
           return {
             type: 'image' as const,
@@ -1031,7 +1031,6 @@ export async function readImageWithTokenBudget(
     const resized = await maybeResizeAndDownsampleImageBuffer(
       imageBuffer,
       originalSize,
-      detectedFormat,
     )
     result = createImageResponse(
       resized.buffer,
@@ -1065,29 +1064,12 @@ export async function readImageWithTokenBudget(
       }
     } catch (e) {
       logError(e)
-      // Fallback: heavily compressed version from the SAME buffer
-      try {
-        const sharpModule = await import('sharp')
-        // sharp uses `export =`, so under ESM interop the callable is exposed
-        // either as the module itself or under `.default`.
-        const sharpModuleTyped = sharpModule as unknown as {
-          default?: typeof import('sharp')
-        } & typeof import('sharp')
-        const sharp = sharpModuleTyped.default || sharpModuleTyped
-
-        const fallbackBuffer = await sharp(imageBuffer)
-          .resize(400, 400, {
-            fit: 'inside',
-            withoutEnlargement: true,
-          })
-          .jpeg({ quality: 20 })
-          .toBuffer()
-
+      // Fallback: heavily compressed version from the SAME buffer.
+      const fallbackBuffer = await createThumbnailBuffer(imageBuffer, 400)
+      if (fallbackBuffer) {
         return createImageResponse(fallbackBuffer, 'jpeg', originalSize)
-      } catch (error) {
-        logError(error)
-        return createImageResponse(imageBuffer, detectedFormat, originalSize)
       }
+      return createImageResponse(imageBuffer, detectedFormat, originalSize)
     }
   }
 
