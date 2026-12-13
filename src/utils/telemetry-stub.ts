@@ -61,14 +61,6 @@ export function unregisterAgent(...args: any[]): void {
   // No-op
 }
 
-export function startToolSpan(...args: any[]): any {
-  return { end: () => {} };
-}
-
-export function endToolSpan(...args: any[]): void {
-  // No-op
-}
-
 export function startApiSpan(...args: any[]): any {
   return { end: () => {} };
 }
@@ -78,15 +70,6 @@ export function endApiSpan(...args: any[]): void {
 }
 
 export function recordApiLatency(...args: any[]): void {
-  // No-op
-}
-
-// Perfetto tracing stubs
-export function registerAgent(...args: any[]): void {
-  // No-op
-}
-
-export function unregisterAgent(...args: any[]): void {
   // No-op
 }
 

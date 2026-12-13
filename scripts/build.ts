@@ -7,7 +7,13 @@ const pkg = await Bun.file(new URL('../package.json', import.meta.url)).json() a
 }
 
 const args = process.argv.slice(2)
+// Both `build` and `compile` produce a standalone executable; --compile only
+// selects the dist/ output path, matching the original script's behaviour.
 const compile = args.includes('--compile')
+// React compiler memoization on by default; pass --no-react-compiler to disable
+// (and the feature-constant folding still runs, since Bun.build has no
+// --feature equivalent in its JS API).
+const reactCompiler = !args.includes('--no-react-compiler')
 
 const defaultFeatures = [
   'AGENT_MEMORY_SNAPSHOT',
@@ -51,7 +57,6 @@ for (let i = 0; i < args.length; i += 1) {
     featureSet.add(arg.slice('--feature='.length))
   }
 }
-const features = [...featureSet]
 
 const outfile = compile ? './dist/claudium-cli' : './claudium-cli'
 const buildTime = new Date().toISOString()
@@ -79,46 +84,94 @@ const defines = {
   'MACRO.VERSION_CHANGELOG': JSON.stringify('https://github.com/DdogezD/claudium'),
 } as const
 
-const cmd = [
-  'bun',
-  'build',
-  './src/entrypoints/cli.tsx',
-  '--compile',
-  '--target',
-  'bun',
-  '--format',
-  'esm',
-  '--outfile',
-  outfile,
-  '--minify',
-  '--bytecode',
-  '--packages',
-  'bundle',
-  '--conditions',
-  'bun',
-]
-
-for (const external of externals) {
-  cmd.push('--external', external)
+// Bun.build's JS API (required for the Babel plugin) has no --feature option:
+// `feature()` always folds to false. Fold it to the configured constants here
+// so the same set of features the CLI would enable stays enabled.
+function featureFoldPlugin() {
+  return {
+    visitor: {
+      CallExpression(path: any) {
+        const callee = path.node.callee
+        const arg0 = path.node.arguments?.[0]
+        if (
+          callee?.type === 'Identifier' &&
+          callee.name === 'feature' &&
+          arg0?.type === 'StringLiteral'
+        ) {
+          path.replaceWith({
+            type: 'BooleanLiteral',
+            value: featureSet.has(arg0.value),
+          })
+        }
+      },
+    },
+  }
 }
 
-for (const feature of features) {
-  cmd.push(`--feature=${feature}`)
-}
+// Babel always runs so feature() folding works regardless of the React
+// compiler switch — only the React compiler pass is optional.
+const babel = await import('@babel/core')
+const reactCompilerPlugin = reactCompiler
+  ? (await import('babel-plugin-react-compiler')).default
+  : null
 
-for (const [key, value] of Object.entries(defines)) {
-  cmd.push('--define', `${key}=${value}`)
-}
-
-const proc = Bun.spawnSync({
-  cmd,
-  cwd: process.cwd(),
-  stdout: 'inherit',
-  stderr: 'inherit',
+const result = await Bun.build({
+  entrypoints: ['./src/entrypoints/cli.tsx'],
+  target: 'bun',
+  format: 'esm',
+  minify: true,
+  bytecode: true,
+  packages: 'bundle',
+  conditions: ['bun'],
+  external: externals,
+  define: defines,
+  compile: { outfile },
+  plugins: [
+    {
+      name: 'claudium-transform',
+      setup(build) {
+        // .ts and .tsx both use feature(); fold the constants for every source
+        // file. Only .tsx additionally runs through the React compiler.
+        build.onLoad({ filter: /\.(ts|tsx)$/ }, async args => {
+          // Let Bun handle its own virtual/generated modules untouched.
+          if (args.path.includes('node_modules')) return undefined
+          const source = await Bun.file(args.path).text()
+          const isTsx = args.path.endsWith('.tsx')
+          const loader = isTsx ? 'tsx' : 'ts'
+          const transformed = await babel.transformAsync(source, {
+            filename: args.path,
+            // .ts must not enable jsx or Babel reads generic arrows (`<T>(x)`)
+            // as JSX. The React compiler only applies to JSX components.
+            parserOpts: {
+              plugins: isTsx
+                ? ['jsx', 'typescript', 'decorators-legacy']
+                : ['typescript', 'decorators-legacy'],
+            },
+            plugins: [
+              featureFoldPlugin() as any,
+              ...(isTsx && reactCompiler && reactCompilerPlugin
+                ? [[reactCompilerPlugin, {}] as [any, any]]
+                : []),
+            ],
+            configFile: false,
+            babelrc: false,
+            sourceMaps: false,
+          })
+          return {
+            contents: transformed?.code ?? source,
+            // Babel keeps TS annotations and JSX; let Bun erase types and
+            // lower JSX exactly as it would for an untransformed file.
+            loader,
+          }
+        })
+      },
+    },
+  ],
 })
 
-if (proc.exitCode !== 0) {
-  process.exit(proc.exitCode ?? 1)
+if (!result.success) {
+  for (const log of result.logs) console.error(log)
+  process.exit(1)
 }
 
 if (existsSync(outfile)) {
