@@ -62,13 +62,7 @@ const buildTime = new Date().toISOString()
 
 mkdirSync(dirname(outfile), { recursive: true })
 
-const externals = [
-  '@ant/*',
-  'audio-capture-napi',
-  'image-processor-napi',
-  'modifiers-napi',
-  'url-handler-napi',
-]
+const externals = ['modifiers-napi']
 
 const defines = {
   'process.env.USER_TYPE': JSON.stringify('external'),
