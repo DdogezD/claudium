@@ -9,6 +9,7 @@ import {
   type SSEClientTransportOptions,
 } from '@modelcontextprotocol/sdk/client/sse.js'
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
+import { MCP_STDIO_MAX_FRAME_SIZE } from './stdioLimits.js'
 import {
   StreamableHTTPClientTransport,
   type StreamableHTTPClientTransportOptions,
@@ -836,6 +837,7 @@ export const connectToServer = memoize(
           args: finalArgs,
           env: stdioEnv as Record<string, string>,
           stderr: 'pipe', // prevents error output from the MCP server from printing to the UI
+          maxBufferSize: MCP_STDIO_MAX_FRAME_SIZE,
         })
       } else {
         throw new Error(`Unsupported server type`)

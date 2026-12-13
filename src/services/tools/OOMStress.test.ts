@@ -28,6 +28,7 @@ import type { Tool, ToolUseContext } from '../../Tool.js'
 import { StreamingToolExecutor } from './StreamingToolExecutor.js'
 import { createUserMessage } from '../../utils/messages.js'
 import { ReadBuffer } from '../../../node_modules/@modelcontextprotocol/sdk/dist/esm/shared/stdio.js'
+import { MCP_STDIO_MAX_FRAME_SIZE } from '../mcp/stdioLimits.js'
 import type { AssistantMessage, ToolUseBlock } from '../../types/message.js'
 
 // ---------------------------------------------------------------------------
@@ -204,20 +205,19 @@ test('StreamingToolExecutor: repeated create/discard cycles do not leak', async 
 // ===========================================================================
 test('ReadBuffer: oversized frame detection does not retain buffer', () => {
   const baseline = memSnapshot()
-  const MB64 = 64 * 1024 * 1024
   const CYCLES = 5
 
   for (let i = 0; i < CYCLES; i++) {
-    const buf = new ReadBuffer()
+    const buf = new ReadBuffer({ maxBufferSize: MCP_STDIO_MAX_FRAME_SIZE })
     // Append a chunk that is oversized but with a newline
-    const oversized = Buffer.alloc(MB64 + 1, 'x')
+    const oversized = Buffer.alloc(MCP_STDIO_MAX_FRAME_SIZE + 1, 'x')
     const chunk = Buffer.concat([oversized, Buffer.from('\n')])
     try {
       buf.append(chunk)
       // Should not reach here
       expect(true).toBe(false)
     } catch (e: any) {
-      expect(e.code).toBe('FRAME_TOO_LARGE')
+      expect(e.message).toContain('ReadBuffer exceeded maximum size')
     }
     // Buffer must be cleared
     expect(buf.readMessage()).toBeNull()

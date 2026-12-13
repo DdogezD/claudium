@@ -10,6 +10,7 @@ import {
 import { getDefaultAppState } from 'src/state/AppStateStore.js'
 import review from '../commands/review.js'
 import type { Command } from '../commands.js'
+import { MCP_STDIO_MAX_FRAME_SIZE } from '../services/mcp/stdioLimits.js'
 import {
   findToolByName,
   getEmptyToolPermissionContext,
@@ -190,7 +191,11 @@ export async function startMCPServer(
   )
 
   async function runServer() {
-    const transport = new StdioServerTransport()
+    const transport = new StdioServerTransport(
+      process.stdin,
+      process.stdout,
+      { maxBufferSize: MCP_STDIO_MAX_FRAME_SIZE },
+    )
     await server.connect(transport)
   }
 
