@@ -11,8 +11,6 @@ import type { FooterItem } from 'src/state/AppStateStore.js';
 import { getCwd } from 'src/utils/cwd.js';
 import { isQueuedCommandEditable, popAllEditable } from 'src/utils/messageQueueManager.js';
 import stripAnsi from 'strip-ansi';
-import { companionReservedColumns } from '../../buddy/CompanionSprite.js';
-import { findBuddyTriggerPositions, useBuddyNotification } from '../../buddy/useBuddyNotification.js';
 import { type Command, hasCommand } from '../../commands.js';
 import { useIsModalOverlayActive } from '../../context/overlayContext.js';
 import { useSetPromptOverlayDialog } from '../../context/promptOverlayContext.js';
@@ -76,7 +74,6 @@ import { isInProcessTeammate } from '../../utils/teammateContext.js';
 import { writeToMailbox } from '../../utils/teammateMailbox.js';
 import type { TextHighlight } from '../../utils/textHighlighting.js';
 import type { Theme } from '../../utils/theme.js';
-import { getRainbowColor } from '../../utils/thinking.js';
 import { findTokenBudgetPositions } from '../../utils/tokenBudget.js';
 import { ConfigurableShortcutHint } from '../ConfigurableShortcutHint.js';
 import { getVisibleAgentTasks, useCoordinatorTaskCount } from '../CoordinatorAgentStatus.js';
@@ -150,15 +147,6 @@ type Props = {
   setHelpOpen: React.Dispatch<React.SetStateAction<boolean>>;
   hasSuppressedDialogs?: boolean;
   isLocalJSXCommandActive?: boolean;
-  insertTextRef?: React.MutableRefObject<{
-    insert: (text: string) => void;
-    setInputWithCursor: (value: string, cursor: number) => void;
-    cursorOffset: number;
-  } | null>;
-  voiceInterimRange?: {
-    start: number;
-    end: number;
-  } | null;
 };
 
 // Bottom slot has maxHeight="50%"; reserve lines for footer, border, status.
@@ -202,9 +190,7 @@ function PromptInput({
   helpOpen,
   setHelpOpen,
   hasSuppressedDialogs,
-  isLocalJSXCommandActive = false,
-  insertTextRef,
-  voiceInterimRange
+  isLocalJSXCommandActive = false
 }: Props): React.ReactNode {
   // A local-jsx command (e.g., /mcp while agent is running) renders a full-
   // screen dialog on top of PromptInput via the immediate-command path with
@@ -233,26 +219,6 @@ function PromptInput({
     lastInternalInputRef.current = value;
     onInputChange(value);
   }, [onInputChange]);
-  // Expose an insertText function so callers (e.g. STT) can splice text at the
-  // current cursor position instead of replacing the entire input.
-  if (insertTextRef) {
-    insertTextRef.current = {
-      cursorOffset,
-      insert: (text: string) => {
-        const needsSpace = cursorOffset === input.length && input.length > 0 && !/\s$/.test(input);
-        const insertText = needsSpace ? ' ' + text : text;
-        const newValue = input.slice(0, cursorOffset) + insertText + input.slice(cursorOffset);
-        lastInternalInputRef.current = newValue;
-        onInputChange(newValue);
-        setCursorOffset(cursorOffset + insertText.length);
-      },
-      setInputWithCursor: (value: string, cursor: number) => {
-        lastInternalInputRef.current = value;
-        onInputChange(value);
-        setCursorOffset(cursor);
-      }
-    };
-  }
   const store = useAppStateStore();
   const setAppState = useSetAppState();
   const tasks = useAppState(s => s.tasks);
@@ -265,7 +231,6 @@ function PromptInput({
   const viewingAgentTaskId = useAppState(s => s.viewingAgentTaskId);
   const viewSelectionMode = useAppState(s => s.viewSelectionMode);
   const showSpinnerTree = useAppState(s => s.expandedView) === 'teammates';
-  const companionFooterVisible = false;
   // Brief mode: BriefSpinner/BriefIdleStatus own the 2-row footprint above
   // the input. Dropping marginTop here lets the spinner sit flush against
   // the input bar. viewingAgentTaskId mirrors the gate on both (Spinner.tsx,
@@ -395,14 +360,14 @@ function PromptInput({
   // ─── Footer pill navigation ─────────────────────────────────────────────
   // Which pills render below the input box. Order here IS the nav order
   // (down/right = forward, up/left = back). Selection lives in AppState so
-  // pills rendered outside PromptInput (CompanionSprite) can read focus.
+  // pills rendered outside PromptInput can read focus.
   const runningTaskCount = useMemo(() => count(Object.values(tasks), t => t.status === 'running'), [tasks]);
   // Panel shows retained-completed agents too (getVisibleAgentTasks), so the
   // pill must stay navigable whenever the panel has rows — not just when
   // something is running.
   const tasksFooterVisible = runningTaskCount > 0 && !shouldHideTasksFooter(tasks, showSpinnerTree);
   const teamsFooterVisible = cachedTeams.length > 0;
-  const footerItems = useMemo(() => [tasksFooterVisible && 'tasks', tmuxFooterVisible && 'tmux', bagelFooterVisible && 'bagel', teamsFooterVisible && 'teams', companionFooterVisible && 'companion'].filter(Boolean) as FooterItem[], [tasksFooterVisible, tmuxFooterVisible, bagelFooterVisible, teamsFooterVisible, companionFooterVisible]);
+  const footerItems = useMemo(() => [tasksFooterVisible && 'tasks', tmuxFooterVisible && 'tmux', bagelFooterVisible && 'bagel', teamsFooterVisible && 'teams'].filter(Boolean) as FooterItem[], [tasksFooterVisible, tmuxFooterVisible, bagelFooterVisible, teamsFooterVisible]);
 
   // Effective selection: null if the selected pill stopped rendering.
   // immediately; the useEffect below clears the raw state so it doesn't
@@ -450,7 +415,6 @@ function PromptInput({
 
   const displayedValue = useMemo(() => isSearchingHistory && historyMatch ? getValueFromInput(typeof historyMatch === 'string' ? historyMatch : historyMatch.display) : input, [isSearchingHistory, historyMatch, input]);
   const btwTriggers = useMemo(() => findBtwTriggerPositions(displayedValue), [displayedValue]);
-  const buddyTriggers = useMemo(() => findBuddyTriggerPositions(displayedValue), [displayedValue]);
   const slashCommandTriggers = useMemo(() => {
     const positions = findSlashCommandPositions(displayedValue);
     // Only highlight valid commands
@@ -599,31 +563,8 @@ function PromptInput({
       });
     }
 
-    // Dim interim voice dictation text
-    if (voiceInterimRange) {
-      highlights.push({
-        start: voiceInterimRange.start,
-        end: voiceInterimRange.end,
-        color: undefined,
-        dimColor: true,
-        priority: 1
-      });
-    }
-
-    // Rainbow for /buddy
-    for (const trigger of buddyTriggers) {
-      for (let i = trigger.start; i < trigger.end; i++) {
-        highlights.push({
-          start: i,
-          end: i + 1,
-          color: getRainbowColor(i - trigger.start),
-          shimmerColor: getRainbowColor(i - trigger.start, true),
-          priority: 10
-        });
-      }
-    }
     return highlights;
-  }, [isSearchingHistory, historyQuery, historyMatch, historyFailedMatch, cursorOffset, btwTriggers, imageRefPositions, memberMentionHighlights, slashCommandTriggers, tokenBudgetTriggers, slackChannelTriggers, displayedValue, voiceInterimRange, buddyTriggers]);
+  }, [isSearchingHistory, historyQuery, historyMatch, historyFailedMatch, cursorOffset, btwTriggers, imageRefPositions, memberMentionHighlights, slashCommandTriggers, tokenBudgetTriggers, slackChannelTriggers, displayedValue]);
   const {
     addNotification,
     removeNotification
@@ -1412,8 +1353,6 @@ function PromptInput({
         return;
       }
       switch (footerItemSelected) {
-        case 'companion':
-          break;
         case 'tasks':
           if (isTeammateMode) {
             // Enter switches to the selected agent's view
@@ -1564,13 +1503,11 @@ function PromptInput({
     }
   });
   const swarmBanner = useSwarmBanner();
-  useBuddyNotification();
-  const companionSpeaking = false;
   const {
     columns,
     rows
   } = useTerminalSize();
-  const textInputColumns = columns - 3 - companionReservedColumns(columns, companionSpeaking);
+  const textInputColumns = columns - 3;
 
   // POC: click-to-position-cursor. Mouse tracking is only enabled inside
   // <AlternateScreen>, so this is dormant in the normal main-screen REPL.

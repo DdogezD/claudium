@@ -180,18 +180,6 @@ import { isHumanTurn } from '../utils/messagePredicates.js'
 import { logError } from '../utils/log.js'
 // Dead code elimination: conditional imports
 /* eslint-disable custom-rules/no-process-env-top-level, @typescript-eslint/no-require-imports */
-const useVoiceIntegration: typeof import('../hooks/useVoiceIntegration.js').useVoiceIntegration =
-  feature('VOICE_MODE')
-    ? require('../hooks/useVoiceIntegration.js').useVoiceIntegration
-    : () => ({
-        stripTrailing: () => 0,
-        handleKeyEvent: () => {},
-        resetAnchor: () => {},
-      })
-const VoiceKeybindingHandler: typeof import('../hooks/useVoiceIntegration.js').VoiceKeybindingHandler =
-  feature('VOICE_MODE')
-    ? require('../hooks/useVoiceIntegration.js').VoiceKeybindingHandler
-    : () => null
 // Frustration detection is ant-only (dogfooding). Conditional require so external
 // builds eliminate the module entirely (including its two O(n) useMemos that run
 // on every messages change, plus the GrowthBook fetch).
@@ -472,9 +460,7 @@ import { usePostCompactSurvey } from 'src/components/FeedbackSurvey/usePostCompa
 import { FeedbackSurvey } from 'src/components/FeedbackSurvey/FeedbackSurvey.js'
 import { useInstallMessages } from 'src/hooks/notifs/useInstallMessages.js'
 import { useAwaySummary } from 'src/hooks/useAwaySummary.js'
-import { useChromeExtensionNotification } from 'src/hooks/useChromeExtensionNotification.js'
 import { useOfficialMarketplaceNotification } from 'src/hooks/useOfficialMarketplaceNotification.js'
-import { usePromptsFromClaudeInChrome } from 'src/hooks/usePromptsFromClaudeInChrome.js'
 import {
   getTipToShowOnSpinner,
   recordShownTip,
@@ -1105,7 +1091,6 @@ export function REPL({
   useNpmDeprecationNotification()
   useAntOrgWarningNotification()
   useInstallMessages()
-  useChromeExtensionNotification()
   useOfficialMarketplaceNotification()
   useLspInitializationNotification()
   useTeammateLifecycleNotification()
@@ -1141,13 +1126,6 @@ export function REPL({
     if (isRemoteSession) return
     void performStartupChecks(setAppState)
   }, [setAppState, isRemoteSession])
-
-  // Allow Claude in Chrome MCP to send prompts through MCP notifications
-  // and sync permission mode changes to the Chrome extension
-  usePromptsFromClaudeInChrome(
-    isRemoteSession ? EMPTY_MCP_CLIENTS : mcpClients,
-    toolPermissionContext.mode,
-  )
 
   // Initialize swarm features: teammate hooks and context
   // Handles both fresh spawns and resumed teammate sessions
@@ -1711,9 +1689,6 @@ export function REPL({
         onRepin()
       } else {
         onScrollAway(handle)
-        // Dismiss the companion bubble on scroll — it's absolute-positioned
-        // at bottom-right and covers transcript content. Scrolling = user is
-        // trying to read something under it.
       }
     },
     [onRepin, onScrollAway, maybeLoadOlder, setAppState],
@@ -1749,11 +1724,6 @@ export function REPL({
   const [inputValue, setInputValueRaw] = useState(() => consumeEarlyInput())
   const inputValueRef = useRef(inputValue)
   inputValueRef.current = inputValue
-  const insertTextRef = useRef<{
-    insert: (text: string) => void
-    setInputWithCursor: (value: string, cursor: number) => void
-    cursorOffset: number
-  } | null>(null)
 
   // Wrap setInputValue to co-locate suppression state updates.
   // Both setState calls happen in the same synchronous context so React
@@ -4930,20 +4900,6 @@ export function REPL({
     [onQuery, mainLoopModel, store],
   )
 
-  // Voice input integration (VOICE_MODE builds only)
-  const voice = feature('VOICE_MODE')
-    ? // biome-ignore lint/correctness/useHookAtTopLevel: feature() is a compile-time constant
-      useVoiceIntegration({
-        setInputValueRaw,
-        inputValueRef,
-        insertTextRef,
-      })
-    : {
-        stripTrailing: () => 0,
-        handleKeyEvent: () => {},
-        resetAnchor: () => {},
-        interimRange: null,
-      }
   useInboxPoller({
     enabled: isAgentSwarmsEnabled(),
     isLoading,
@@ -5379,14 +5335,6 @@ export function REPL({
           noPrefix={showStatusInTerminalTab}
         />
         <GlobalKeybindingHandlers {...globalKeybindingProps} />
-        {feature('VOICE_MODE') ? (
-          <VoiceKeybindingHandler
-            voiceHandleKeyEvent={voice.handleKeyEvent}
-            stripTrailing={voice.stripTrailing}
-            resetAnchor={voice.resetAnchor}
-            isActive={!toolJSX?.isLocalJSXCommand}
-          />
-        ) : null}
         <CommandKeybindingHandlers
           onSubmit={onSubmit}
           isActive={!toolJSX?.isLocalJSXCommand}
@@ -5598,14 +5546,6 @@ export function REPL({
         noPrefix={showStatusInTerminalTab}
       />
       <GlobalKeybindingHandlers {...globalKeybindingProps} />
-      {feature('VOICE_MODE') ? (
-        <VoiceKeybindingHandler
-          voiceHandleKeyEvent={voice.handleKeyEvent}
-          stripTrailing={voice.stripTrailing}
-          resetAnchor={voice.resetAnchor}
-          isActive={!toolJSX?.isLocalJSXCommand}
-        />
-      ) : null}
       <CommandKeybindingHandlers
         onSubmit={onSubmit}
         isActive={!toolJSX?.isLocalJSXCommand}
@@ -5649,7 +5589,6 @@ export function REPL({
         <FullscreenLayout
           scrollRef={scrollRef}
           overlay={toolPermissionOverlay}
-          bottomFloat={undefined}
           modal={centeredModal}
           modalScrollRef={modalScrollRef}
           dividerYRef={dividerYRef}
@@ -6177,10 +6116,6 @@ export function REPL({
                         setIsSearchingHistory={setIsSearchingHistory}
                         helpOpen={isHelpOpen}
                         setHelpOpen={setIsHelpOpen}
-                        insertTextRef={
-                          feature('VOICE_MODE') ? insertTextRef : undefined
-                        }
-                        voiceInterimRange={voice.interimRange}
                       />
                       <SessionBackgroundHint
                         onBackgroundSession={handleBackgroundSession}

@@ -1,4 +1,3 @@
-import { feature } from 'bun:bundle'
 import {
   EDITOR_MODES,
   NOTIFICATION_CHANNELS,
@@ -124,7 +123,7 @@ export const SUPPORTED_SETTINGS: Record<string, SettingConfig> = {
     source: 'settings',
     type: 'string',
     description:
-      'Preferred language for assistant responses and voice dictation (e.g., "japanese", "spanish")',
+      'Preferred language for assistant responses (e.g., "japanese", "spanish")',
   },
   teammateMode: {
     source: 'global',
@@ -133,15 +132,6 @@ export const SUPPORTED_SETTINGS: Record<string, SettingConfig> = {
       'How to spawn teammates: "tmux" for traditional tmux, "in-process" for same process, "auto" to choose automatically',
     options: TEAMMATE_MODES,
   },
-  ...(feature('VOICE_MODE')
-    ? {
-        voiceEnabled: {
-          source: 'settings' as const,
-          type: 'boolean' as const,
-          description: 'Enable voice dictation (hold-to-talk)',
-        },
-      }
-    : {}),
 }
 
 export function isSupported(key: string): boolean {

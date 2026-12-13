@@ -186,8 +186,6 @@ export type KeybindingAction =
   | 'settings:search'
   | 'settings:retry'
   | 'settings:close'
-  // voice
-  | 'voice:pushToTalk'
   // scroll / selection (default bindings only)
   | 'scroll:pageUp'
   | 'scroll:pageDown'

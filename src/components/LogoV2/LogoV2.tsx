@@ -29,13 +29,11 @@ import { Clawd } from './Clawd.js'
 import { CondensedLogo } from './CondensedLogo.js'
 import { EmergencyTip } from './EmergencyTip.js'
 import { Opus1mMergeNotice } from './Opus1mMergeNotice.js'
-import { VoiceModeNotice } from './VoiceModeNotice.js'
 
 // Conditional require so ChannelsNotice.tsx tree-shakes when both flags are
 // false. A module-scope helper component inside a feature() ternary does NOT
 // tree-shake (docs/feature-gating.md); the require pattern eliminates the
-// whole file. VoiceModeNotice uses the unsafe helper pattern but VOICE_MODE
-// is external: true so it's moot there.
+// whole file.
 /* eslint-disable @typescript-eslint/no-require-imports */
 const ChannelsNoticeModule = feature('KAIROS_CHANNELS')
   ? require('./ChannelsNotice.js') as typeof import('./ChannelsNotice.js')
@@ -108,7 +106,6 @@ export function LogoV2() {
           agentName={agentName}
         />
       )}
-      <VoiceModeNotice />
       <Opus1mMergeNotice />
       {ChannelsNoticeModule && <ChannelsNoticeModule.ChannelsNotice />}
       {layout !== 'compact' && (

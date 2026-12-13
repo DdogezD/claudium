@@ -200,7 +200,6 @@ const COMMANDS = memoize((): Command[] => [
   vim,
   ...(briefCommand ? [briefCommand] : []),
   // bridge/remoteControlServer removed
-  // voice removed
   thinkback,
   thinkbackPlay,
   permissions,

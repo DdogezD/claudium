@@ -26,7 +26,7 @@ export function renderPlaceholder({
 
   if (placeholder) {
     if (hidePlaceholderText) {
-      // Voice recording: show only the cursor, no placeholder text
+      // Hide the placeholder text: show only the cursor
       renderedPlaceholder =
         showCursor && focus && terminalFocus ? invert(' ') : ''
     } else {

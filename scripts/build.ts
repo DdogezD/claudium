@@ -43,7 +43,6 @@ const defaultFeatures = [
   'TREE_SITTER_BASH_SHADOW',
   'UNATTENDED_RETRY',
   'VERIFICATION_AGENT',
-  'VOICE_MODE',
 ]
 const featureSet = new Set(defaultFeatures)
 for (let i = 0; i < args.length; i += 1) {
