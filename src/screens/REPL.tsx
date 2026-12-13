@@ -247,7 +247,6 @@ import {
   saveGlobalConfig,
   getGlobalConfigWriteCount,
 } from '../utils/config.js'
-import { hasConsoleBillingAccess } from '../utils/billing.js'
 
 import {
   textForResubmit,
@@ -4357,19 +4356,10 @@ export function REPL({
   }, [onSubmit])
 
   // onSubmit is unstable (deps include `messages` which changes every turn).
-  // `handleOpenRateLimitOptions` is prop-drilled to every MessageRow, and each
-  // MessageRow fiber pins the closure (and transitively the entire REPL render
-  // scope, ~1.8KB) at mount time. Using a ref keeps this callback stable so
-  // old REPL scopes can be GC'd — saves ~35MB over a 1000-turn session.
+  // Using a ref keeps callbacks stable so old REPL scopes can be GC'd — saves
+  // ~35MB over a 1000-turn session.
   const onSubmitRef = useRef(onSubmit)
   onSubmitRef.current = onSubmit
-  const handleOpenRateLimitOptions = useCallback(() => {
-    void onSubmitRef.current('/rate-limit-options', {
-      setCursorOffset: () => {},
-      clearBuffer: () => {},
-      resetHistory: () => {},
-    })
-  }, [])
   const handleExit = useCallback(async () => {
     setIsExiting(true)
     const showWorktree = getCurrentWorktreeSession() !== null
@@ -5228,7 +5218,6 @@ export function REPL({
         agentDefinitions={agentDefinitions}
         streamingToolUses={transcriptStreamingToolUses}
         showAllInTranscript={showAllInTranscript}
-        onOpenRateLimitOptions={handleOpenRateLimitOptions}
         isLoading={isLoading}
         hidePastThinking={true}
         streamingThinking={streamingThinking}
@@ -5539,7 +5528,6 @@ export function REPL({
                 streamingToolUses={streamingToolUses}
                 showAllInTranscript={showAllInTranscript}
                 agentDefinitions={agentDefinitions}
-                onOpenRateLimitOptions={handleOpenRateLimitOptions}
                 isLoading={isLoading}
                 streamingText={
                   isLoading && !viewedAgentTask ? visibleStreamingText : null

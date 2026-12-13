@@ -1,7 +1,6 @@
 import type { TextBlockParam } from '@anthropic-ai/sdk/resources/index.mjs'
 import React, { useContext } from 'react'
 import { ERROR_MESSAGE_USER_ABORT } from 'src/services/compact/compact.js'
-import { isRateLimitErrorMessage } from 'src/services/rateLimitMessages.js'
 import { BLACK_CIRCLE } from '../../constants/figures.js'
 import { Box, NoSelect, Text } from '../../ink.js'
 import {
@@ -26,7 +25,6 @@ import { InterruptedByUser } from '../InterruptedByUser.js'
 import { Markdown } from '../Markdown.js'
 import { MessageResponse } from '../MessageResponse.js'
 import { MessageActionsSelectedContext } from '../messageActions.js'
-import { RateLimitMessage } from './RateLimitMessage.js'
 
 const MAX_API_ERROR_CHARS = 1000
 
@@ -36,7 +34,6 @@ type Props = {
   shouldShowDot: boolean
   verbose: boolean
   width?: number | string
-  onOpenRateLimitOptions?: () => void
 }
 
 function InvalidApiKeyMessage(): React.ReactNode {
@@ -61,22 +58,10 @@ export function AssistantTextMessage({
   addMargin,
   shouldShowDot,
   verbose,
-  onOpenRateLimitOptions,
 }: Props): React.ReactNode {
   const isSelected = useContext(MessageActionsSelectedContext)
   if (isEmptyMessageText(text)) {
     return null
-  }
-
-  // Handle all rate limit error messages from getRateLimitErrorMessage
-  // Use the exported function to avoid fragile string coupling
-  if (isRateLimitErrorMessage(text)) {
-    return (
-      <RateLimitMessage
-        text={text}
-        onOpenRateLimitOptions={onOpenRateLimitOptions}
-      />
-    )
   }
 
   switch (text) {

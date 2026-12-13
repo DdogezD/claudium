@@ -7,8 +7,6 @@ import {
   getUsingOverageText,
 } from 'src/services/claudeAiLimits.js'
 import { useClaudeAiLimits } from 'src/services/claudeAiLimitsHook.js'
-import { getSubscriptionType } from 'src/utils/auth.js'
-import { hasClaudeAiBillingAccess } from 'src/utils/billing.js'
 import { getIsRemoteMode } from '../../bootstrap/state.js'
 
 export function useRateLimitWarningNotification(model: string): void {
@@ -25,10 +23,6 @@ export function useRateLimitWarningNotification(model: string): void {
     [claudeAiLimits],
   )
   const shownWarningRef = useRef<string | null>(null)
-  const subscriptionType = getSubscriptionType()
-  const hasBillingAccess = hasClaudeAiBillingAccess()
-  const isTeamOrEnterprise =
-    subscriptionType === 'team' || subscriptionType === 'enterprise'
 
   // Track overage mode transitions
   const [hasShownOverageNotification, setHasShownOverageNotification] =
@@ -39,8 +33,7 @@ export function useRateLimitWarningNotification(model: string): void {
     if (getIsRemoteMode()) return
     if (
       claudeAiLimits.isUsingOverage &&
-      !hasShownOverageNotification &&
-      (!isTeamOrEnterprise || hasBillingAccess)
+      !hasShownOverageNotification
     ) {
       addNotification({
         key: 'limit-reached',
@@ -57,8 +50,6 @@ export function useRateLimitWarningNotification(model: string): void {
     usingOverageText,
     hasShownOverageNotification,
     addNotification,
-    hasBillingAccess,
-    isTeamOrEnterprise,
   ])
 
   // Show warning notification for approaching limits
