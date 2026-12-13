@@ -30,7 +30,6 @@ import {
   isOfficialMarketplaceName,
   parsePluginIdentifier,
 } from 'src/utils/plugins/pluginIdentifier.js'
-import { buildPluginCommandTelemetryFields } from '../../utils/telemetry-stub.js'
 import { z } from 'zod/v4'
 import {
   clearInvokedSkillsForAgent,

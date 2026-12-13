@@ -3,7 +3,6 @@
 // which fans out to analytics events and OTel telemetry.
 import { feature } from 'bun:bundle'
 import type { Tool as ToolType, ToolUseContext } from '../../Tool.js'
-import { logOTelEvent } from '../../utils/telemetry-stub.js'
 import type {
   PermissionApprovalSource,
   PermissionRejectionSource,
@@ -135,12 +134,6 @@ function logPermissionDecision(
     source: sourceString,
     decision,
     timestamp: Date.now(),
-  })
-
-  void logOTelEvent('tool_decision', {
-    decision,
-    source: sourceString,
-    tool_name: tool.name,
   })
 }
 

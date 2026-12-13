@@ -15,10 +15,6 @@ import { parsePluginIdentifier } from '../../utils/plugins/pluginIdentifier.js'
 import type { PluginScope } from '../../utils/plugins/schemas.js'
 import { writeToStdout } from '../../utils/process.js'
 import {
-  buildPluginTelemetryFields,
-  classifyPluginCommandError,
-} from '../../utils/telemetry-stub.js'
-import {
   disableAllPluginsOp,
   disablePluginOp,
   enablePluginOp,
