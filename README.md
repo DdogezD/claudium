@@ -32,7 +32,7 @@ bun run compile          # ./dist/claudium-cli
 bun run dev              # 从源码运行
 ```
 
-在此快照基础上修复的实验性 feature 可通过 `--feature=NAME` 临时追加；完整审计见 [FEATURES.md](FEATURES.md)。
+在此快照基础上修复的实验性 feature 可通过 `--feature=NAME` 临时追加。
 
 ## API 配置
 
