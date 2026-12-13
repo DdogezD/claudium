@@ -88,10 +88,6 @@ import {
   isToolSearchEnabled,
 } from '../../utils/toolSearch.js'
 import {
-  type AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
-
-} from '../analytics-stub.js'
-import {
   getMaxOutputTokensForModel,
   queryModelWithStreaming,
 } from '../api/claude.js'
@@ -762,13 +758,6 @@ export async function partialCompactConversation(
     const summaryRequest = createUserMessage({
       content: compactPrompt,
     })
-
-    const failureMetadata = {
-      preCompactTokenCount,
-      direction:
-        direction as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
-      messagesSummarized: messagesToSummarize.length,
-    }
 
     // 'up_to' prefix hits cache directly; 'from' sends all (tail wouldn't cache).
     // PTL retry breaks the cache prefix but unblocks the user (CC-1180).

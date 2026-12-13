@@ -1,8 +1,4 @@
 import { useState } from 'react'
-import {
-  type AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
-
-} from '../../services/analytics-stub.js'
 import { useSetAppState } from '../../state/AppState.js'
 import type { ToolUseConfirm } from './PermissionRequest.js'
 import { logUnaryPermissionEvent } from './utils.js'
@@ -50,11 +46,6 @@ export function useShellPermissionFeedback({
   function handleInputModeToggle(option: string) {
     // Notify that user is interacting with the dialog
     toolUseConfirm.onUserInteraction()
-    const analyticsProps = {
-      toolName:
-        toolUseConfirm.tool.name as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
-      isMcp: toolUseConfirm.tool.isMcp ?? false,
-    }
 
     if (option === 'yes') {
       if (yesInputMode) {

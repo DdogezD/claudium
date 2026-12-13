@@ -99,17 +99,12 @@ import {
   persistToolResult,
 } from '../../utils/toolResultStorage.js'
 import {
-  type AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
-
-} from '../analytics-stub.js'
-import {
   type ElicitationWaitingState,
   runElicitationHooks,
   runElicitationResultHooks,
 } from './elicitationHandler.js'
 import { buildMcpToolName } from './mcpStringUtils.js'
 import { normalizeNameForMCP } from './normalization.js'
-import { getLoggingSafeMcpBaseUrl } from './utils.js'
 
 const SAFE_MCP_DEBUG_HEADERS = new Set(['accept', 'content-type', 'user-agent'])
 
@@ -293,23 +288,6 @@ export function clearMcpAuthCache(): void {
   void unlink(getMcpAuthCachePath()).catch(() => {
     // Cache file may not exist
   })
-}
-
-/**
- * Spread-ready analytics field for the server's base URL. Calls
- * getLoggingSafeMcpBaseUrl once (not twice like the inline ternary it replaces).
- * Typed as AnalyticsMetadata since the URL is query-stripped and safe to log.
- */
-function mcpBaseUrlAnalytics(serverRef: ScopedMcpServerConfig): {
-  mcpServerBaseUrl?: AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS
-} {
-  const url = getLoggingSafeMcpBaseUrl(serverRef)
-  return url
-    ? {
-        mcpServerBaseUrl:
-          url as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
-      }
-    : {}
 }
 
 /**

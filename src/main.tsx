@@ -68,7 +68,6 @@ const getTeammateModeSnapshot = () => require('./utils/swarm/backends/teammateMo
 const coordinatorModeModule = null;
 /* eslint-enable @typescript-eslint/no-require-imports */
 import { resolve } from 'path';
-import { type AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS } from './services/analytics-stub.js';
 import { getIsGit, getWorktreeCount } from './utils/git.js';
 import { launchInvalidSettingsDialog, launchResumeChooser, launchSnapshotUpdateDialog } from './dialogLaunchers.js';
 import { getCommands } from './commands.js';
@@ -1201,18 +1200,6 @@ async function run(): Promise<CommanderCommand> {
         if (rawDev && rawDev.length > 0) {
           devChannels = parseChannelEntries(rawDev, '--dangerously-load-development-channels');
         }
-      }
-      // Flag-usage telemetry. Plugin identifiers are logged (same tier as
-      // tengu_plugin_installed — public-registry-style names); server-kind
-      // names are not (MCP-server-name tier, opt-in-only elsewhere).
-      // Per-server gate outcomes land in tengu_mcp_channel_gate once
-      // servers connect. Dev entries go through a confirmation dialog after
-      // this — dev_plugins captures what was typed, not what was accepted.
-      if (channelEntries.length > 0 || (devChannels?.length ?? 0) > 0) {
-        const joinPluginIds = (entries: ChannelEntry[]) => {
-          const ids = entries.flatMap(e => e.kind === 'plugin' ? [`${e.name}@${e.marketplace}`] : []);
-          return ids.length > 0 ? ids.sort().join(',') as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS : undefined;
-        };
       }
     }
 

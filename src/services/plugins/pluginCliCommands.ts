@@ -19,11 +19,6 @@ import {
   classifyPluginCommandError,
 } from '../../utils/telemetry-stub.js'
 import {
-  type AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
-  type AnalyticsMetadata_I_VERIFIED_THIS_IS_PII_TAGGED,
-
-} from '../analytics-stub.js'
-import {
   disableAllPluginsOp,
   disablePluginOp,
   enablePluginOp,
@@ -65,24 +60,6 @@ function handlePluginCommandError(
   console.error(
     `${figures.cross} Failed to ${operation}: ${errorMessage(error)}`,
   )
-  const telemetryFields = plugin
-    ? (() => {
-        const { name, marketplace } = parsePluginIdentifier(plugin)
-        return {
-          _PROTO_plugin_name:
-            name as AnalyticsMetadata_I_VERIFIED_THIS_IS_PII_TAGGED,
-          ...(marketplace && {
-            _PROTO_marketplace_name:
-              marketplace as AnalyticsMetadata_I_VERIFIED_THIS_IS_PII_TAGGED,
-          }),
-          ...buildPluginTelemetryFields(
-            name,
-            marketplace,
-            getManagedPluginNames(),
-          ),
-        }
-      })()
-    : {}
   // eslint-disable-next-line custom-rules/no-process-exit
   process.exit(1)
 }

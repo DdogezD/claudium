@@ -11,7 +11,6 @@ import {
   getCLISyspromptPrefix,
 } from '../constants/system.js'
 
-import type { AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS } from '../services/analytics-stub.js'
 import { NO_MODEL_CONFIGURED_MESSAGE } from '../services/api/errors.js'
 import { getAPIMetadata } from '../services/api/claude.js'
 import { getAnthropicClient } from '../services/api/client.js'

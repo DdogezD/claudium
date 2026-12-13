@@ -9,7 +9,6 @@ import {
   setNeedsPlanModeExitAttachment,
 } from '../../bootstrap/state.js'
 
-import type { AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS } from '../../services/analytics-stub.js'
 import {
   buildTool,
   type Tool,

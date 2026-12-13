@@ -43,10 +43,6 @@ import {
 import omit from 'lodash-es/omit.js'
 import reject from 'lodash-es/reject.js'
 import {
-  type AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
-
-} from '../analytics-stub.js'
-import {
   dedupClaudeAiMcpServers,
   doesEnterpriseMcpConfigExist,
   filterMcpServersByPolicy,
@@ -484,7 +480,7 @@ export function useManageMCPConnections(
             // stay unlogged here. is_dev/entry_kind segment the rest.
             const pluginId =
               entry?.kind === 'plugin'
-                ? (`${entry.name}@${entry.marketplace}` as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS)
+                ? `${entry.name}@${entry.marketplace}`
                 : undefined
             // Skip capability-miss — every non-channel MCP server trips it.
             switch (gate.action) {

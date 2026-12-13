@@ -29,10 +29,6 @@ type ReactiveCompactModule = {
   }): Promise<CompactionResult | null>
 }
 const reactiveCompact: ReactiveCompactModule | null = null
-import {
-
-  type AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
-} from './services/analytics-stub.js'
 import { ImageSizeError } from './utils/imageValidation.js'
 import { ImageResizeError } from './utils/imageResizer.js'
 import { getAdvisorModel } from './utils/advisor.js'
@@ -354,9 +350,6 @@ async function* queryLoop(
           chainId: deps.uuid(),
           depth: 0,
         }
-
-    const queryChainIdForAnalytics =
-      queryTracking.chainId as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS
 
     toolUseContext = {
       ...toolUseContext,

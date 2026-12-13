@@ -2,12 +2,7 @@
 // All permission approve/reject events flow through logPermissionDecision(),
 // which fans out to analytics events and OTel telemetry.
 import { feature } from 'bun:bundle'
-import {
-  type AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
-
-} from '../../services/analytics-stub.js'
 import type { Tool as ToolType, ToolUseContext } from '../../Tool.js'
-import { SandboxManager } from '../../utils/sandbox/sandbox-adapter.js'
 import { logOTelEvent } from '../../utils/telemetry-stub.js'
 import type {
   PermissionApprovalSource,
@@ -54,21 +49,6 @@ function sourceToString(
       return 'user_reject'
     default:
       return 'unknown'
-  }
-}
-
-function baseMetadata(
-  messageId: string,
-  toolName: string,
-  waitMs: number | undefined,
-): { [key: string]: string | boolean | number | undefined } {
-  return {
-    messageID:
-      messageId as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
-    toolName: toolName,
-    sandboxEnabled: SandboxManager.isSandboxingEnabled(),
-    // Only include wait time when the user was actually prompted (not auto-approved)
-    ...(waitMs !== undefined && { waiting_for_user_permission_ms: waitMs }),
   }
 }
 

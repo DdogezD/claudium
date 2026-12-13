@@ -9,10 +9,6 @@ const teamMemPaths = feature('TEAMMEM')
 
 import { getOriginalCwd } from '../bootstrap/state.js'
 /* eslint-enable @typescript-eslint/no-require-imports */
-import {
-  type AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
-
-} from '../services/analytics-stub.js'
 import { GREP_TOOL_NAME } from '../tools/GrepTool/prompt.js'
 import { isReplModeEnabled } from '../tools/REPLTool/constants.js'
 import { logForDebugging } from '../utils/debug.js'
@@ -150,12 +146,7 @@ export async function ensureMemoryDirExists(memoryDir: string): Promise<void> {
  */
 function logMemoryDirCounts(
   memoryDir: string,
-  baseMetadata: Record<
-    string,
-    | number
-    | boolean
-    | AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS
-  >,
+  baseMetadata: Record<string, number | boolean | string>,
 ): void {
   const fs = getFsImplementation()
   void fs.readdir(memoryDir).then(
@@ -292,8 +283,7 @@ export function buildMemoryPrompt(params: {
       line_count: t.lineCount,
       was_truncated: t.wasLineTruncated,
       was_byte_truncated: t.wasByteTruncated,
-      memory_type:
-        memoryType as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
+      memory_type: memoryType,
     })
     lines.push(`## ${ENTRYPOINT_NAME}`, '', t.content)
   } else {
@@ -380,12 +370,10 @@ export async function loadMemoryPrompt(): Promise<string | null> {
       // for autoDir here.
       await ensureMemoryDirExists(teamDir)
       logMemoryDirCounts(autoDir, {
-        memory_type:
-          'auto' as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
+        memory_type: 'auto',
       })
       logMemoryDirCounts(teamDir, {
-        memory_type:
-          'team' as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
+        memory_type: 'team',
       })
       return teamMemPrompts!.buildCombinedMemoryPrompt(
         extraGuidelines,
@@ -400,8 +388,7 @@ export async function loadMemoryPrompt(): Promise<string | null> {
     // checking. The prompt text reflects this ("already exists").
     await ensureMemoryDirExists(autoDir)
     logMemoryDirCounts(autoDir, {
-      memory_type:
-        'auto' as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
+      memory_type: 'auto',
     })
     return buildMemoryLines(
       'auto memory',

@@ -1,10 +1,6 @@
 import { useCallback, useMemo, useState } from 'react'
 import { useAppState } from 'src/state/AppState.js'
 import { useKeybindings } from '../../../keybindings/useKeybinding.js'
-import {
-  type AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
-
-} from '../../../services/analytics-stub.js'
 import type { PermissionUpdate } from '../../../utils/permissions/PermissionUpdateSchema.js'
 import type { CompletionType } from '../../../utils/unaryLogging.js'
 import type { ToolUseConfirm } from '../PermissionRequest.js'
@@ -167,12 +163,6 @@ export function useFilePermissionDialog<T extends ToolInput>({
   // Handle Tab key toggling input mode for Yes/No options
   const handleInputModeToggle = useCallback(
     (value: string) => {
-      const analyticsProps = {
-        toolName:
-          toolUseConfirm.tool.name as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
-        isMcp: toolUseConfirm.tool.isMcp ?? false,
-      }
-
       if (value === 'yes') {
         if (yesInputMode) {
           setYesInputMode(false)
