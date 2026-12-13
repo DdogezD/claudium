@@ -1,5 +1,5 @@
 import { dirname, isAbsolute, sep } from 'path'
-import { logEvent } from '../../services/analytics-stub.js'
+
 import { getFeatureValue_CACHED_MAY_BE_STALE } from '../../services/analytics-stub.js'
 import { diagnosticTracker } from '../../services/diagnosticTracking.js'
 import { syncLspFileAfterWrite } from '../../services/lsp/manager.js'
@@ -496,7 +496,6 @@ export const FileEditTool = buildTool({
 
     // 7. Log events
     if (absoluteFilePath.endsWith(`${sep}CLAUDE.md`)) {
-      logEvent('tengu_write_claudemd', {})
     }
     countLinesChanged(patch)
 
@@ -506,11 +505,6 @@ export const FileEditTool = buildTool({
       filePath: absoluteFilePath,
     })
 
-    logEvent('tengu_edit_string_lengths', {
-      oldStringBytes: Buffer.byteLength(old_string, 'utf8'),
-      newStringBytes: Buffer.byteLength(new_string, 'utf8'),
-      replaceAll: replace_all,
-    })
 
     await lspDone
 

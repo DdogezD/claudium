@@ -35,10 +35,7 @@ import {
 } from '../../utils/permissions/PermissionMode.js'
 import { transitionPlanAutoMode } from '../../utils/permissions/permissionSetup.js'
 import { logError } from '../../utils/log.js'
-import {
-  logEvent,
-  type AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
-} from '../../services/analytics-stub.js'
+
 import { ThemePicker } from '../ThemePicker.js'
 import {
   useAppState,
@@ -410,12 +407,6 @@ export function Config({
     hasExternalClaudeMdIncludes(memoryFiles)
   function onChangeMainModelConfig(value: string | null): void {
     const previousModel = mainLoopModel
-    logEvent('tengu_config_model_changed', {
-      from_model:
-        previousModel as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
-      to_model:
-        value as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
-    })
     setAppState(prev => ({
       ...prev,
       mainLoopModel: value,
@@ -460,9 +451,6 @@ export function Config({
       onChange(autoCompactEnabled: boolean) {
         saveGlobalConfig(current => ({ ...current, autoCompactEnabled }))
         setGlobalConfig({ ...getGlobalConfig(), autoCompactEnabled })
-        logEvent('tengu_auto_compact_setting_changed', {
-          enabled: autoCompactEnabled,
-        })
       },
     },
     {
@@ -474,9 +462,6 @@ export function Config({
         updateSettingsForSource('localSettings', { spinnerTipsEnabled })
         // Update local state to reflect the change immediately
         setSettingsData(prev => ({ ...prev, spinnerTipsEnabled }))
-        logEvent('tengu_tips_setting_changed', {
-          enabled: spinnerTipsEnabled,
-        })
       },
     },
     {
@@ -495,9 +480,6 @@ export function Config({
             prefersReducedMotion,
           },
         }))
-        logEvent('tengu_reduce_motion_setting_changed', {
-          enabled: prefersReducedMotion,
-        })
       },
     },
     {
@@ -512,9 +494,6 @@ export function Config({
         }))
         updateSettingsForSource('userSettings', {
           alwaysThinkingEnabled: enabled ? undefined : false,
-        })
-        logEvent('tengu_thinking_toggled', {
-          enabled,
         })
       },
     },
@@ -557,9 +536,6 @@ export function Config({
                 ...getGlobalConfig(),
                 fileCheckpointingEnabled: enabled,
               })
-              logEvent('tengu_file_history_snapshots_setting_changed', {
-                enabled,
-              })
             },
           },
         ]
@@ -585,9 +561,6 @@ export function Config({
           ...getGlobalConfig(),
           terminalProgressBarEnabled,
         })
-        logEvent('tengu_terminal_progress_bar_setting_changed', {
-          enabled: terminalProgressBarEnabled,
-        })
       },
     },
     ...(getFeatureValue_CACHED_MAY_BE_STALE('tengu_terminal_sidebar', false)
@@ -606,9 +579,6 @@ export function Config({
                 ...getGlobalConfig(),
                 showStatusInTerminalTab,
               })
-              logEvent('tengu_terminal_tab_status_setting_changed', {
-                enabled: showStatusInTerminalTab,
-              })
             },
           },
         ]
@@ -623,9 +593,6 @@ export function Config({
         setGlobalConfig({
           ...getGlobalConfig(),
           showTurnDuration,
-        })
-        logEvent('tengu_show_turn_duration_setting_changed', {
-          enabled: showTurnDuration,
         })
       },
     },
@@ -682,12 +649,6 @@ export function Config({
           ...prev,
           defaultPermissionMode: mode,
         }))
-        logEvent('tengu_config_changed', {
-          setting:
-            'defaultPermissionMode' as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
-          value:
-            mode as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
-        })
       },
     },
     {
@@ -698,9 +659,6 @@ export function Config({
       onChange(respectGitignore: boolean) {
         saveGlobalConfig(current => ({ ...current, respectGitignore }))
         setGlobalConfig({ ...getGlobalConfig(), respectGitignore })
-        logEvent('tengu_respect_gitignore_setting_changed', {
-          enabled: respectGitignore,
-        })
       },
     },
     {
@@ -711,12 +669,6 @@ export function Config({
       onChange(copyFullResponse: boolean) {
         saveGlobalConfig(current => ({ ...current, copyFullResponse }))
         setGlobalConfig({ ...getGlobalConfig(), copyFullResponse })
-        logEvent('tengu_config_changed', {
-          setting:
-            'copyFullResponse' as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
-          value:
-            String(copyFullResponse) as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
-        })
       },
     },
     // Copy-on-select is only meaningful with in-app selection (fullscreen
@@ -731,12 +683,6 @@ export function Config({
             onChange(copyOnSelect: boolean) {
               saveGlobalConfig(current => ({ ...current, copyOnSelect }))
               setGlobalConfig({ ...getGlobalConfig(), copyOnSelect })
-              logEvent('tengu_config_changed', {
-                setting:
-                  'copyOnSelect' as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
-                value:
-                  String(copyOnSelect) as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
-              })
             },
           },
         ]
@@ -860,10 +806,6 @@ export function Config({
                 ...prev,
                 'Default view': selected,
               }))
-              logEvent('tengu_default_view_setting_changed', {
-                value:
-                  (defaultView ?? 'unset') as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
-              })
             },
           },
         ]
@@ -893,11 +835,6 @@ export function Config({
         setGlobalConfig({
           ...getGlobalConfig(),
           editorMode: value as GlobalConfig['editorMode'],
-        })
-        logEvent('tengu_editor_mode_changed', {
-          mode: value as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
-          source:
-            'config_panel' as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
         })
       },
     },
@@ -951,10 +888,6 @@ export function Config({
                   teammateMode: mode,
                 }))
                 setGlobalConfig({ ...getGlobalConfig(), teammateMode: mode })
-                logEvent('tengu_teammate_mode_changed', {
-                  mode:
-                    mode as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
-                })
               },
             },
             {
@@ -1056,11 +989,6 @@ export function Config({
     // TODO: Make these proper messages
     const formattedChanges: string[] = Object.entries(changes).map(
       ([key, value]) => {
-        logEvent('tengu_config_changed', {
-          key: key as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
-          value:
-            value as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
-        })
         // Advisor Model toggles use Enabled/Disabled like boolean settings
         if (
           key === 'Advisor Model' &&
@@ -1751,10 +1679,6 @@ export function Config({
                 ...prev,
                 teammateDefaultModel: teammateModelDisplayString(model),
               }))
-              logEvent('tengu_teammate_default_model_changed', {
-                model:
-                  model as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
-              })
             }}
             onCancel={() => {
               setShowSubmenu(null)
@@ -1807,14 +1731,6 @@ export function Config({
               // Save to local settings
               updateSettingsForSource('localSettings', {
                 outputStyle: style,
-              })
-              void logEvent('tengu_output_style_changed', {
-                style:
-                  (style ?? DEFAULT_OUTPUT_STYLE_NAME) as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
-                source:
-                  'config_panel' as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
-                settings_source:
-                  'localSettings' as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
               })
             }}
             onCancel={() => {
@@ -1926,12 +1842,6 @@ export function Config({
               // Save to user settings
               updateSettingsForSource('userSettings', {
                 language,
-              })
-              void logEvent('tengu_language_changed', {
-                language:
-                  (language ?? 'default') as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
-                source:
-                  'config_panel' as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
               })
             }}
             onCancel={() => {

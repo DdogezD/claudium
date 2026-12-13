@@ -1,4 +1,4 @@
-import { logEvent } from '../services/analytics-stub.js'
+
 import { getGlobalConfig, saveGlobalConfig } from '../utils/config.js'
 import { logError } from '../utils/log.js'
 import {
@@ -35,10 +35,6 @@ export function migrateAutoUpdatesToSettings(): void {
       },
     })
 
-    logEvent('tengu_migrate_autoupdates_to_settings', {
-      was_user_preference: true,
-      already_had_env_var: !!userSettings.env?.DISABLE_AUTOUPDATER,
-    })
 
     // explicitly set, so this takes effect immediately
     process.env.DISABLE_AUTOUPDATER = '1'
@@ -54,8 +50,5 @@ export function migrateAutoUpdatesToSettings(): void {
     })
   } catch (error) {
     logError(new Error(`Failed to migrate auto-updates: ${error}`))
-    logEvent('tengu_migrate_autoupdates_error', {
-      has_error: true,
-    })
   }
 }

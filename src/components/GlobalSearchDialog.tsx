@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useRegisterOverlay } from '../context/overlayContext.js'
 import { useTerminalSize } from '../hooks/useTerminalSize.js'
 import { Text } from '../ink.js'
-import { logEvent } from '../services/analytics-stub.js'
+
 import { getCwd } from '../utils/cwd.js'
 import { openFileInExternalEditor } from '../utils/editor.js'
 import { truncatePathMiddle, truncateToWidth } from '../utils/format.js'
@@ -224,19 +224,11 @@ export function GlobalSearchDialog({
       resolvePath(getCwd(), m.file),
       m.line,
     )
-    logEvent('tengu_global_search_select', {
-      result_count: matches.length,
-      opened_editor: opened,
-    })
     onDone()
   }
 
   const handleInsert = (m: Match, mention: boolean) => {
     onInsert(mention ? `@${m.file}#L${m.line} ` : `${m.file}:${m.line} `)
-    logEvent('tengu_global_search_insert', {
-      result_count: matches.length,
-      mention,
-    })
     onDone()
   }
 

@@ -2,10 +2,7 @@ import React from 'react'
 import { PRODUCT_NAME } from '../../../constants/product.js'
 import { handlePlanModeTransition } from '../../../bootstrap/state.js'
 import { Box, Text } from '../../../ink.js'
-import {
-  type AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
-  logEvent,
-} from '../../../services/analytics-stub.js'
+
 import { useAppState } from '../../../state/AppState.js'
 import { isPlanModeInterviewPhaseEnabled } from '../../../utils/planModeV2.js'
 import { Select } from '../../CustomSelect/index.js'
@@ -24,11 +21,6 @@ export function EnterPlanModePermissionRequest({
 
   function handleResponse(value: 'yes' | 'no'): void {
     if (value === 'yes') {
-      logEvent('tengu_plan_enter', {
-        interviewPhaseEnabled: isPlanModeInterviewPhaseEnabled(),
-        entryMethod:
-          'tool' as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
-      })
       handlePlanModeTransition(toolPermissionContextMode, 'plan')
       onDone()
       toolUseConfirm.onAllow({}, [

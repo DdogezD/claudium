@@ -13,10 +13,7 @@
  */
 
 import { getIsNonInteractiveSession } from '../bootstrap/state.js'
-import {
-  type AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
-  logEvent,
-} from '../services/analytics-stub.js'
+
 import { logForDebugging } from './debug.js'
 import { isEnvTruthy } from './envUtils.js'
 import { getPerformance } from './profilerBase.js'
@@ -160,13 +157,6 @@ export function logHeadlessProfilerTurn(): void {
   }
 
   // Log to Statsig if sampled
-  if (STATSIG_LOGGING_SAMPLED) {
-    logEvent(
-      'tengu_headless_latency',
-      metadata as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
-    )
-  }
-
   // Log detailed output if CLAUDE_CODE_PROFILE_STARTUP=1
   if (DETAILED_PROFILING) {
     logForDebugging(

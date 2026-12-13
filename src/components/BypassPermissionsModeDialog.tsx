@@ -1,5 +1,5 @@
 import React, { useCallback } from 'react'
-import { logEvent } from '../services/analytics-stub.js'
+
 import { Box, Link, Newline, Text } from '../ink.js'
 import { gracefulShutdownSync } from '../utils/gracefulShutdown.js'
 import { updateSettingsForSource } from '../utils/settings/settings.js'
@@ -14,13 +14,11 @@ export function BypassPermissionsModeDialog({
   onAccept,
 }: Props): React.ReactNode {
   React.useEffect(() => {
-    logEvent('tengu_bypass_permissions_mode_dialog_shown', {})
   }, [])
 
   function onChange(value: 'accept' | 'decline') {
     switch (value) {
       case 'accept': {
-        logEvent('tengu_bypass_permissions_mode_dialog_accept', {})
 
         updateSettingsForSource('userSettings', {
           skipDangerousModePermissionPrompt: true,

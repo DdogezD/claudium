@@ -1,5 +1,5 @@
 import React, { useCallback, useState } from 'react'
-import { type AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS, logEvent } from '../services/analytics-stub.js'
+
 import { useExitOnCtrlCDWithKeybindings } from '../hooks/useExitOnCtrlCDWithKeybindings.js'
 import { Box, Link, Newline, Text, useInput, useTerminalFocus } from '../ink.js'
 import { useKeybindings } from '../keybindings/useKeybinding.js'
@@ -34,9 +34,6 @@ export function Onboarding({ onDone }: Props): React.ReactNode {
   const lastIndex = 2
 
   const handleThemeSelection = useCallback(() => {
-    logEvent('tengu_onboarding_step', {
-      stepId: 'model' as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
-    })
     setStep('model')
   }, [])
 
@@ -61,16 +58,10 @@ export function Onboarding({ onDone }: Props): React.ReactNode {
       }
     }
 
-    logEvent('tengu_onboarding_step', {
-      stepId: 'security' as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
-    })
     setStep('security')
   }, [model, contextStr, effort])
 
   const skipModel = useCallback(() => {
-    logEvent('tengu_onboarding_step', {
-      stepId: 'security' as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
-    })
     setStep('security')
   }, [])
 

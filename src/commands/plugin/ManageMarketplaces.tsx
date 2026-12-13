@@ -1,10 +1,7 @@
 import figures from 'figures'
 import * as React from 'react'
 import { useEffect, useRef, useState } from 'react'
-import {
-  type AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
-  logEvent,
-} from '../../services/analytics-stub.js'
+
 import { ConfigurableShortcutHint } from '../../components/ConfigurableShortcutHint.js'
 import { Byline } from '../../components/design-system/Byline.js'
 import { KeyboardShortcutHint } from '../../components/design-system/KeyboardShortcutHint.js'
@@ -250,11 +247,6 @@ export function ManageMarketplaces({
           await removeMarketplaceSource(state.name)
           removedCount++
 
-          logEvent('tengu_marketplace_removed', {
-            marketplace_name:
-              state.name as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
-            plugins_uninstalled: state.installedPlugins?.length || 0,
-          })
           continue
         }
 
@@ -267,10 +259,6 @@ export function ManageMarketplaces({
           updatedCount++
           refreshedMarketplaces.add(state.name.toLowerCase())
 
-          logEvent('tengu_marketplace_updated', {
-            marketplace_name:
-              state.name as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
-          })
         }
       }
 

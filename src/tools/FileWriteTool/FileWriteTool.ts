@@ -1,5 +1,5 @@
 import { dirname, sep } from 'path'
-import { logEvent } from '../../services/analytics-stub.js'
+
 import { z } from 'zod/v4'
 import { diagnosticTracker } from '../../services/diagnosticTracking.js'
 import { syncLspFileAfterWrite } from '../../services/lsp/manager.js'
@@ -301,7 +301,6 @@ export const FileWriteTool = buildTool({
 
     // Log when writing to CLAUDE.md
     if (fullFilePath.endsWith(`${sep}CLAUDE.md`)) {
-      logEvent('tengu_write_claudemd', {})
     }
 
     await lspDone

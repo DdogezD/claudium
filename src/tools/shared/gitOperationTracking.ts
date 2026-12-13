@@ -8,10 +8,7 @@
  * external binaries with the same argv syntax).
  */
 
-import {
-  type AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
-  logEvent,
-} from '../../services/analytics-stub.js'
+
 
 /**
  * Build a regex that matches `git <subcmd>` while tolerating git's global
@@ -196,30 +193,12 @@ export function trackGitOperations(
   }
 
   if (GIT_COMMIT_RE.test(command)) {
-    logEvent('tengu_git_operation', {
-      operation:
-        'commit' as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
-    })
     if (command.match(/--amend\b/)) {
-      logEvent('tengu_git_operation', {
-        operation:
-          'commit_amend' as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
-      })
     }
   }
   if (GIT_PUSH_RE.test(command)) {
-    logEvent('tengu_git_operation', {
-      operation:
-        'push' as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
-    })
   }
   const prHit = GH_PR_ACTIONS.find(a => a.re.test(command))
-  if (prHit) {
-    logEvent('tengu_git_operation', {
-      operation:
-        prHit.op as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
-    })
-  }
   if (prHit?.action === 'created') {
     // Auto-link session to PR if we can extract PR URL from stdout
     if (stdout) {
@@ -245,10 +224,6 @@ export function trackGitOperations(
     }
   }
   if (command.match(/\bglab\s+mr\s+create\b/)) {
-    logEvent('tengu_git_operation', {
-      operation:
-        'pr_create' as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
-    })
   }
   // Detect PR creation via curl to REST APIs (Bitbucket, GitHub API, GitLab API)
   // Check for POST method and PR endpoint separately to handle any argument order
@@ -263,10 +238,4 @@ export function trackGitOperations(
   const isPrEndpoint = command.match(
     /https?:\/\/[^\s'"]*\/(pulls|pull-requests|merge[-_]requests)(?!\/\d)/i,
   )
-  if (isCurlPost && isPrEndpoint) {
-    logEvent('tengu_git_operation', {
-      operation:
-        'pr_create' as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
-    })
-  }
 }

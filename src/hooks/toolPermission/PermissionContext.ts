@@ -1,9 +1,6 @@
 import { feature } from 'bun:bundle'
 import type { ContentBlockParam } from '@anthropic-ai/sdk/resources/messages.mjs'
-import {
-  type AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
-  logEvent,
-} from '../../services/analytics-stub.js'
+
 import { sanitizeToolNameForAnalytics } from '../../services/analytics-stub.js'
 import type { ToolUseConfirm } from '../../components/permissions/PermissionRequest.js'
 import type {
@@ -129,11 +126,6 @@ function createPermissionContext(
       )
     },
     logCancelled() {
-      logEvent('tengu_tool_use_cancelled', {
-        messageID:
-          messageId as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
-        toolName: sanitizeToolNameForAnalytics(tool.name),
-      })
     },
     async persistPermissions(updates: PermissionUpdate[]) {
       if (updates.length === 0) return false

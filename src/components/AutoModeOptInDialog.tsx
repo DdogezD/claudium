@@ -3,7 +3,7 @@ import type {
   ExternalPermissionMode,
   PermissionMode,
 } from '../types/permissions.js'
-import { logEvent } from '../services/analytics-stub.js'
+
 import { Box, Link, Text } from '../ink.js'
 import { updateSettingsForSource } from '../utils/settings/settings.js'
 import { Select } from './CustomSelect/index.js'
@@ -26,13 +26,11 @@ export function AutoModeOptInDialog({
   declineExits,
 }: Props): React.ReactNode {
   React.useEffect(() => {
-    logEvent('tengu_auto_mode_opt_in_dialog_shown', {})
   }, [])
 
   function onChange(value: 'accept' | 'accept-default' | 'decline') {
     switch (value) {
       case 'accept': {
-        logEvent('tengu_auto_mode_opt_in_dialog_accept', {})
         updateSettingsForSource('userSettings', {
           skipAutoPermissionPrompt: true,
         })
@@ -40,7 +38,6 @@ export function AutoModeOptInDialog({
         break
       }
       case 'accept-default': {
-        logEvent('tengu_auto_mode_opt_in_dialog_accept_default', {})
         updateSettingsForSource('userSettings', {
           skipAutoPermissionPrompt: true,
           // 'auto' is an internal PermissionMode persisted to settings.json
@@ -54,7 +51,6 @@ export function AutoModeOptInDialog({
         break
       }
       case 'decline': {
-        logEvent('tengu_auto_mode_opt_in_dialog_decline', {})
         onDecline()
         break
       }

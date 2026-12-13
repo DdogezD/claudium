@@ -250,10 +250,7 @@ import {
   getGlobalConfigWriteCount,
 } from '../utils/config.js'
 import { hasConsoleBillingAccess } from '../utils/billing.js'
-import {
-  logEvent,
-  type AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
-} from '../services/analytics-stub.js'
+
 import { getFeatureValue_CACHED_MAY_BE_STALE } from '../services/analytics-stub.js'
 import {
   textForResubmit,
@@ -2332,18 +2329,7 @@ export function REPL({
 
         // Clear input to ensure no residual state
         setInputValue('')
-        logEvent('tengu_session_resumed', {
-          entrypoint:
-            entrypoint as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
-          success: true,
-          resume_duration_ms: Math.round(performance.now() - resumeStart),
-        })
       } catch (error) {
-        logEvent('tengu_session_resumed', {
-          entrypoint:
-            entrypoint as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
-          success: false,
-        })
         throw error
       }
     },
@@ -3490,7 +3476,6 @@ export function REPL({
       // Returns null if already running — no separate check-then-set.
       const thisGeneration = queryGuard.tryStart()
       if (thisGeneration === null) {
-        logEvent('tengu_concurrent_onquery_detected', {})
 
         // Extract and enqueue user message text, skipping meta messages
         // (e.g. expanded skill content, tick prompts) that should not be
@@ -3504,9 +3489,6 @@ export function REPL({
               value: msg,
               mode: 'prompt',
             })
-            if (i === 0) {
-              logEvent('tengu_concurrent_onquery_enqueued', {})
-            }
           })
         return
       }
@@ -3884,17 +3866,6 @@ export function REPL({
               getCommandName(cmd) === commandName),
         )
         if (matchingCommand?.name === 'clear' && idleHintShownRef.current) {
-          logEvent('tengu_idle_return_action', {
-            action:
-              'hint_converted' as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
-            variant:
-              idleHintShownRef.current as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
-            idleMinutes: Math.round(
-              (Date.now() - lastQueryCompletionTimeRef.current) / 60_000,
-            ),
-            messageCount: messagesRef.current.length,
-            totalInputTokens: getTotalInputTokens(),
-          })
           idleHintShownRef.current = false
         }
         const shouldTreatAsImmediate =
@@ -3922,15 +3893,6 @@ export function REPL({
             (sum, r) => sum + (pastedContents[r.id]?.content.length ?? 0),
             0,
           )
-          logEvent('tengu_paste_text', {
-            pastedTextCount,
-            pastedTextBytes,
-          })
-          logEvent('tengu_immediate_command_executed', {
-            commandName:
-              matchingCommand.name as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
-            fromKeybinding: options?.fromKeybinding ?? false,
-          })
 
           // Execute the command directly
           const executeImmediateCommand = async (): Promise<void> => {
@@ -4473,12 +4435,6 @@ export function REPL({
       const prev = messagesRef.current
       const messageIndex = prev.lastIndexOf(message)
       if (messageIndex === -1) return
-      logEvent('tengu_conversation_rewind', {
-        preRewindMessageCount: prev.length,
-        postRewindMessageCount: messageIndex,
-        messagesRemoved: prev.length - messageIndex,
-        rewindToMessageIndex: messageIndex,
-      })
       setMessages(prev.slice(0, messageIndex))
       // Careful, this has to happen after setMessages
       setConversationId(randomUUID())
@@ -4839,15 +4795,6 @@ export function REPL({
           timeoutMs: 0x7fffffff,
         })
         hintRef.current = mode
-        logEvent('tengu_idle_return_action', {
-          action:
-            'hint_shown' as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
-          variant:
-            mode as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
-          idleMinutes: Math.round(idleMinutes),
-          messageCount: msgsRef.current.length,
-          totalInputTokens: totalTokens,
-        })
       },
       Math.max(0, remaining),
       lastQueryCompletionTime,
@@ -5917,13 +5864,6 @@ export function REPL({
                     onDone={async action => {
                       const pending = idleReturnPending
                       setIdleReturnPending(null)
-                      logEvent('tengu_idle_return_action', {
-                        action:
-                          action as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
-                        idleMinutes: Math.round(pending.idleMinutes),
-                        messageCount: messagesRef.current.length,
-                        totalInputTokens: getTotalInputTokens(),
-                      })
                       if (action === 'dismiss') {
                         setInputValue(pending.input)
                         return

@@ -5,7 +5,7 @@ import { execFileNoThrowWithCwd } from '../../utils/execFileNoThrow.js'
 import { logError, logMCPDebug, logMCPError } from '../../utils/log.js'
 import { subprocessEnv } from '../../utils/subprocessEnv.js'
 import { jsonParse } from '../../utils/slowOperations.js'
-import { logEvent } from '../analytics-stub.js'
+
 import type {
   McpHTTPServerConfig,
   McpSSEServerConfig,
@@ -47,7 +47,6 @@ export async function getMcpHeadersFromHelper(
     // Check if trust has been established for this project
     const hasTrust = checkHasTrustDialogAccepted()
     if (!hasTrust) {
-      logEvent('tengu_mcp_headersHelper_missing_trust', {})
       return null
     }
   }

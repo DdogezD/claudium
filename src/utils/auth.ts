@@ -1,10 +1,7 @@
 import chalk from 'chalk'
 import { execa } from 'execa'
 import memoize from 'lodash-es/memoize.js'
-import {
-  type AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
-  logEvent,
-} from '../services/analytics-stub.js'
+
 import {
   getIsNonInteractiveSession,
   preferThirdPartyAuthentication,
@@ -244,7 +241,6 @@ async function _executeApiKeyHelper(
   if (isApiKeyHelperFromProjectOrLocalSettings()) {
     const hasTrust = checkHasTrustDialogAccepted()
     if (!hasTrust && !isNonInteractiveSession) {
-      logEvent('tengu_apiKeyHelper_missing_trust11', {})
       return null
     }
   }
@@ -371,19 +367,11 @@ export async function saveApiKey(apiKey: string): Promise<void> {
         env: subprocessEnv(),
       })
 
-      logEvent('tengu_api_key_saved_to_keychain', {})
       savedToKeychain = true
     } catch (e) {
       logError(e)
-      logEvent('tengu_api_key_keychain_error', {
-        error: errorMessage(
-          e,
-        ) as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
-      })
-      logEvent('tengu_api_key_saved_to_config', {})
     }
   } else {
-    logEvent('tengu_api_key_saved_to_config', {})
   }
 
   const normalizedKey = normalizeApiKeyForConfig(apiKey)

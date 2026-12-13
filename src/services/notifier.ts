@@ -4,10 +4,7 @@ import { env } from '../utils/env.js'
 import { execFileNoThrow } from '../utils/execFileNoThrow.js'
 import { executeNotificationHooks } from '../utils/hooks.js'
 import { logError } from '../utils/log.js'
-import {
-  type AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
-  logEvent,
-} from './analytics-stub.js'
+
 
 export type NotificationOptions = {
   message: string
@@ -26,13 +23,6 @@ export async function sendNotification(
 
   const methodUsed = await sendToChannel(channel, notif, terminal)
 
-  logEvent('tengu_notification_method_used', {
-    configured_channel:
-      channel as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
-    method_used:
-      methodUsed as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
-    term: env.terminal as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
-  })
 }
 
 const DEFAULT_TITLE = 'Claudium'

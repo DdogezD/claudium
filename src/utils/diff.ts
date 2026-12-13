@@ -1,5 +1,5 @@
 import { type StructuredPatchHunk, structuredPatch } from 'diff'
-import { logEvent } from '../services/analytics-stub.js'
+
 import { addToTotalLinesChanged } from '../cost-tracker.js'
 import type { FileEdit } from '../tools/FileEditTool/types.js'
 import { count } from './array.js'
@@ -68,10 +68,6 @@ export function countLinesChanged(
 
   addToTotalLinesChanged(numAdditions, numRemovals)
 
-  logEvent('tengu_file_changed', {
-    lines_added: numAdditions,
-    lines_removed: numRemovals,
-  })
 }
 
 export function getPatchFromContents({

@@ -26,10 +26,7 @@ import {
   setHasUnknownModelCost,
 } from './bootstrap/state.js'
 import type { ModelUsage } from './entrypoints/agentSdkTypes.js'
-import {
-  type AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
-  logEvent,
-} from './services/analytics-stub.js'
+
 import {
   getCurrentProjectConfig,
   saveCurrentProjectConfig,

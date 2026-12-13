@@ -2,10 +2,7 @@ import { feature } from 'bun:bundle'
 import { APIUserAbortError } from '@anthropic-ai/sdk'
 import * as React from 'react'
 import { useCallback } from 'react'
-import {
-  type AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
-  logEvent,
-} from '../services/analytics-stub.js'
+
 import { sanitizeToolNameForAnalytics } from '../services/analytics-stub.js'
 import type { ToolUseConfirm } from '../components/permissions/PermissionRequest.js'
 import type {
@@ -93,21 +90,6 @@ function useCanUseTool(
             // [ANT-ONLY] Log all tool permission decisions with tool name and args.
             // Widened to string so the constant-false check keeps compiling.
             const userType: string = 'external'
-            if (userType === 'ant') {
-              logEvent('tengu_internal_tool_permission_decision', {
-                toolName: sanitizeToolNameForAnalytics(tool.name),
-                behavior:
-                  result.behavior as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
-                // Note: input contains code/filepaths, only log for ants
-                input: jsonStringify(
-                  input,
-                ) as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
-                messageID:
-                  ctx.messageId as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
-                isMcp: tool.isMcp ?? false,
-              })
-            }
-
             // Has permissions to use tool, granted in config
             if (result.behavior === 'allow') {
               if (ctx.resolveIfAborted(resolve)) return
