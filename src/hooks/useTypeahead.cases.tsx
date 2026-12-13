@@ -45,7 +45,6 @@ stubModule('../ink.js', {
   Text: () => null,
   useInput: (handler: typeof inputHandler) => { inputHandler = handler },
 })
-stubModule('../services/analytics-stub.js', { logEvent: noop })
 mock.module('usehooks-ts', () => ({
   useDebounceCallback: (callback: (...args: unknown[]) => unknown) => React.useMemo(
     () => Object.assign(callback, { cancel: noop, flush: noop, isPending: () => false }),

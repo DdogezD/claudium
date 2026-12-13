@@ -12,9 +12,6 @@ import { hasBinaryExtension } from '../../constants/files.js'
 import { memoryFreshnessNote } from '../../memdir/memoryAge.js'
 
 import {
-  getFileExtensionForAnalytics,
-} from '../../services/analytics-stub.js'
-import {
   countTokensWithAPI,
   roughTokenCountEstimationForFileType,
 } from '../../services/tokenEstimation.js'
@@ -184,42 +181,6 @@ export class MaxFileReadTokenExceededError extends Error {
 // Common image extensions
 const IMAGE_EXTENSIONS = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp'])
 
-/**
- * Detects if a file path is a session-related file for analytics logging.
- * Only matches files within the Claude config directory (e.g., ~/.claude).
- * Returns the type of session file or null if not a session file.
- */
-function detectSessionFileType(
-  filePath: string,
-): 'session_memory' | 'session_transcript' | null {
-  const configDir = getClaudeConfigHomeDir()
-
-  // Only match files within the Claude config directory
-  if (!filePath.startsWith(configDir)) {
-    return null
-  }
-
-  // Normalize path to use forward slashes for consistent matching across platforms
-  const normalizedPath = filePath.split(win32.sep).join(posix.sep)
-
-  // Session memory files: ~/.claude/session-memory/*.md (including summary.md)
-  if (
-    normalizedPath.includes('/session-memory/') &&
-    normalizedPath.endsWith('.md')
-  ) {
-    return 'session_memory'
-  }
-
-  // Session JSONL transcript files: ~/.claude/projects/*/*.jsonl
-  if (
-    normalizedPath.includes('/projects/') &&
-    normalizedPath.endsWith('.jsonl')
-  ) {
-    return 'session_transcript'
-  }
-
-  return null
-}
 
 const inputSchema = lazySchema(() =>
   z.strictObject({
@@ -556,7 +517,6 @@ export const FileReadTool = buildTool({
         try {
           const mtimeMs = await getFileModificationTimeAsync(fullFilePath)
           if (mtimeMs === existingState.timestamp) {
-            const analyticsExt = getFileExtensionForAnalytics(fullFilePath)
             return {
               data: {
                 type: 'file_unchanged' as const,
@@ -1033,9 +993,6 @@ async function callInner(
     relationalNotes.set(data, relationalNote)
   }
 
-
-  const sessionFileType = detectSessionFileType(fullFilePath)
-  const analyticsExt = getFileExtensionForAnalytics(fullFilePath)
 
   return { data }
 }
