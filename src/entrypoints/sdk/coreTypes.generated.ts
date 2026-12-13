@@ -1,8 +1,17 @@
+import type { MessageParam } from '@anthropic-ai/sdk/resources/messages/messages.mjs'
+import type { PermissionUpdate } from '../../types/permissions.js'
+import type { UUID } from 'crypto'
+
 export type PermissionMode =
   | 'default'
   | 'acceptEdits'
   | 'bypassPermissions'
   | 'plan'
+
+export type PermissionDecisionClassification =
+  | 'user_temporary'
+  | 'user_permanent'
+  | 'user_reject'
 
 export type ExitReason =
   | 'clear'
@@ -70,9 +79,14 @@ export type SDKAssistantMessageError = SDKBaseMessage & {
   message?: string
 }
 
+// Mirrors SDKPartialAssistantMessageSchema (coreSchemas.ts): a raw streaming
+// event from the model, emitted as `stream_event`.
 export type SDKPartialAssistantMessage = SDKBaseMessage & {
-  type: 'assistant_partial'
-  delta?: string
+  type: 'stream_event'
+  event?: unknown
+  parent_tool_use_id?: string | null
+  uuid?: string
+  session_id?: string
 }
 
 export type SDKResultMessage = SDKBaseMessage & {
@@ -95,6 +109,15 @@ export type SDKSystemMessage = SDKBaseMessage & {
 
 export type SDKCompactBoundaryMessage = SDKSystemMessage & {
   subtype: 'compact_boundary' | 'microcompact_boundary'
+  compact_metadata: {
+    trigger: 'manual' | 'auto'
+    pre_tokens: number
+    preserved_segment?: {
+      head_uuid: UUID
+      anchor_uuid: UUID
+      tail_uuid: UUID
+    }
+  }
 }
 
 export type SDKStreamResetMessage = {
@@ -113,24 +136,72 @@ export type SDKToolProgressMessage = SDKBaseMessage & {
   data?: Record<string, unknown>
 }
 
-export type SDKPermissionDenial = SDKBaseMessage & {
-  type: 'permission_denial'
-  mode?: PermissionMode
-  toolName?: string
+// Mirrors SDKPermissionDenialSchema (coreSchemas.ts): a record embedded in
+// result messages' `permission_denials` array — not a standalone SDKMessage.
+export type SDKPermissionDenial = {
+  tool_name: string
+  tool_use_id: string
+  tool_input: Record<string, unknown>
 }
 
+// Mirrors SDKToolUseSummaryMessageSchema (coreSchemas.ts).
+export type SDKToolUseSummaryMessage = SDKBaseMessage & {
+  type: 'tool_use_summary'
+  summary: string
+  preceding_tool_use_ids: string[]
+  uuid?: string
+  session_id?: string
+}
+
+// Mirrors SDKRateLimitInfoSchema (coreSchemas.ts). Kept loose (string unions
+// widened) so both header-derived and stubbed values assign cleanly.
 export type SDKRateLimitInfo = {
-  remaining?: number
-  resetAt?: string
+  status?: 'allowed' | 'allowed_warning' | 'rejected'
+  resetsAt?: number
+  rateLimitType?: string
+  utilization?: number
+  overageStatus?: string
+  overageResetsAt?: number
+  overageDisabledReason?: string
+  isUsingOverage?: boolean
+  surpassedThreshold?: number
 }
 
+// Mirrors SDKAuthStatusMessageSchema (coreSchemas.ts).
+export type SDKAuthStatusMessage = SDKBaseMessage & {
+  type: 'auth_status'
+  isAuthenticating: boolean
+  output: string[]
+  error?: string
+  uuid?: string
+  session_id?: string
+}
+
+// Mirrors SDKRateLimitEventSchema (coreSchemas.ts).
+export type SDKRateLimitEvent = SDKBaseMessage & {
+  type: 'rate_limit_event'
+  rate_limit_info: SDKRateLimitInfo
+  uuid?: string
+  session_id?: string
+}
+
+// Mirrors SDKUserMessageSchema (coreSchemas.ts) + SDKUserMessageContentSchema:
+// `message` is an API MessageParam; uuid/session_id/priority/timestamp are
+// present on the wire and read by the CLI's streaming input path.
 export type SDKUserMessage = SDKBaseMessage & {
   type: 'user'
-  message?: { content?: unknown }
+  message: MessageParam
+  parent_tool_use_id: string | null
+  uuid?: UUID
+  session_id?: string
+  isSynthetic?: boolean
+  tool_use_result?: unknown
+  priority?: 'now' | 'next' | 'later'
+  timestamp?: string
 }
 
 export type SDKUserMessageReplay = SDKUserMessage & {
-  isReplay?: boolean
+  isReplay: true
 }
 
 export type SDKSessionInfo = {
@@ -142,9 +213,26 @@ export type SDKSessionInfo = {
 }
 
 export type PermissionResult =
-  | { behavior: 'allow'; updatedInput?: Record<string, unknown> }
-  | { behavior: 'deny'; message?: string }
-  | { behavior: 'ask'; updatedInput?: Record<string, unknown>; message?: string }
+  | {
+      behavior: 'allow'
+      updatedInput?: Record<string, unknown>
+      updatedPermissions?: PermissionUpdate[]
+      toolUseID?: string
+      decisionClassification?: PermissionDecisionClassification
+    }
+  | {
+      behavior: 'deny'
+      message: string
+      interrupt?: boolean
+      toolUseID?: string
+      decisionClassification?: PermissionDecisionClassification
+    }
+  | {
+      behavior: 'ask'
+      updatedInput?: Record<string, unknown>
+      message?: string
+      toolUseID?: string
+    }
 
 export type HookInput = {
   session_id?: string
@@ -171,11 +259,13 @@ export type SDKMessage =
   | SDKAssistantMessageError
   | SDKCompactBoundaryMessage
   | SDKPartialAssistantMessage
-  | SDKPermissionDenial
   | SDKResultMessage
   | SDKStatusMessage
   | SDKSystemMessage
   | SDKStreamResetMessage
   | SDKToolProgressMessage
+  | SDKToolUseSummaryMessage
   | SDKUserMessage
   | SDKUserMessageReplay
+  | SDKAuthStatusMessage
+  | SDKRateLimitEvent

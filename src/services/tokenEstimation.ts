@@ -322,6 +322,11 @@ function roughTokenCountEstimationForContent(
     | string
     | Array<Anthropic.ContentBlock>
     | Array<Anthropic.ContentBlockParam>
+    // tool_result content may carry tool_reference blocks that aren't part of
+    // the top-level ContentBlockParam union.
+    | Array<Anthropic.ToolReferenceBlockParam>
+    // Narrowest match for tool_result.content (excludes thinking blocks).
+    | Anthropic.ToolResultBlockParam['content']
     | undefined,
 ): number {
   if (!content) {
@@ -338,7 +343,11 @@ function roughTokenCountEstimationForContent(
 }
 
 function roughTokenCountEstimationForBlock(
-  block: string | Anthropic.ContentBlock | Anthropic.ContentBlockParam,
+  block:
+    | string
+    | Anthropic.ContentBlock
+    | Anthropic.ContentBlockParam
+    | Anthropic.ToolReferenceBlockParam,
 ): number {
   if (typeof block === 'string') {
     return roughTokenCountEstimation(block)

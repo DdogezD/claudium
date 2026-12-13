@@ -267,13 +267,24 @@ export async function* handleOrphanedPermission(
     input: finalInput,
   }
 
-  const canUseTool: CanUseToolFn = async () => ({
-    ...permissionResult,
-    decisionReason: {
-      type: 'mode',
-      mode: 'default' as const,
-    },
-  })
+  const canUseTool: CanUseToolFn = async () => {
+    const decisionReason = { type: 'mode' as const, mode: 'default' as const }
+    if (permissionResult.behavior === 'allow') {
+      return { ...permissionResult, decisionReason }
+    }
+    if (permissionResult.behavior === 'deny') {
+      return { ...permissionResult, decisionReason }
+    }
+    // An orphaned control response is always a terminal allow/deny; a stray
+    // 'ask' can't be replayed, so deny defensively.
+    return {
+      behavior: 'deny',
+      message:
+        permissionResult.message ??
+        'Permission request is no longer valid',
+      decisionReason,
+    }
+  }
 
   // Add the assistant message with tool_use to messages BEFORE executing
   // so the conversation history is complete (tool_use -> tool_result).

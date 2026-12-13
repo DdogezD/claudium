@@ -101,7 +101,7 @@ function createConversationLogTool(entries: ConversationEntry[], prebuiltIndex?:
     let totalChars = 0
     const results: string[] = []
 
-    function appendLine(line: string, onTruncated?: (consumed: number) => void): AppendResult {
+    function appendLine(line: string, onTruncated?: (consumed: number) => number): AppendResult {
       const separatorCost = results.length > 0 ? SEPARATOR.length : 0
       const cost = line.length + separatorCost
       if (totalChars + cost > effectiveCap) {

@@ -1433,10 +1433,9 @@ function runHeadlessStreaming(
           url: connection.config.url,
           id: connection.config.id,
         }
-      } else if (
-        connection.config.type === 'stdio' ||
-        connection.config.type === undefined
-      ) {
+      } else if ('command' in connection.config) {
+        // `type` is optional on the stdio variant, so `!type || type==='stdio'`
+        // doesn't narrow in TS 6.0; the `in` guard does.
         config = {
           type: 'stdio' as const,
           command: connection.config.command,
@@ -1560,15 +1559,16 @@ function runHeadlessStreaming(
     const supportedConfigs: Record<string, McpServerConfigForProcessTransport> =
       {}
     for (const [name, config] of Object.entries(newConfigs)) {
-      const type = config.type
-      if (
-        type === undefined ||
-        type === 'stdio' ||
-        type === 'sse' ||
-        type === 'http' ||
-        type === 'sdk'
-      ) {
-        supportedConfigs[name] = config
+      // A switch (rather than a hoisted `const type =` predicate) is required
+      // for control-flow narrowing on the ScopedMcpServerConfig union; the
+      // aliased local does not narrow `config` in TS 6.0.
+      switch (config.type) {
+        case undefined:
+        case 'stdio':
+        case 'sse':
+        case 'http':
+        case 'sdk':
+          supportedConfigs[name] = config
       }
     }
     for (const [name, config] of Object.entries(sdkMcpConfigs)) {

@@ -132,9 +132,10 @@ export function buildSettingSourcesProperties(): Property[] {
       if (origin === null) {
         return null; // Skip - no policy settings exist
       }
+      // For policySettings, distinguish between the managed origins (or skip
+      // if none exists). `'remote'` was removed with the remote-managed-settings
+      // feature; `getPolicySettingsOrigin` no longer returns it.
       switch (origin) {
-        case 'remote':
-          return 'Enterprise managed settings (remote)';
         case 'plist':
           return 'Enterprise managed settings (plist)';
         case 'hklm':

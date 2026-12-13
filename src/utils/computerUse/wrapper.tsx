@@ -16,7 +16,8 @@
  * GrowthBook gate `tengu_malort_pedway` (see gates.ts).
  */
 
-import { bindSessionContext, type ComputerUseSessionContext, type CuCallToolResult, type CuPermissionRequest, type CuPermissionResponse, DEFAULT_GRANT_FLAGS, type ScreenshotDims } from '@ant/computer-use-mcp';
+import { bindSessionContext, type ComputerUseSessionContext, type CuCallToolResult, DEFAULT_GRANT_FLAGS, type ScreenshotDims } from '@ant/computer-use-mcp';
+import type { CuPermissionRequest, CuPermissionResponse } from '@ant/computer-use-mcp/types';
 import * as React from 'react';
 import { PRODUCT_NAME } from '../../constants/product.js';
 import { getSessionId } from '../../bootstrap/state.js';

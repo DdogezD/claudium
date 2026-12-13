@@ -495,7 +495,10 @@ export const AgentTool = buildTool({
     const earlyAgentId = createAgentId();
 
     const effectiveIsolation = isolation ?? selectedAgent.isolation;
-    if (effectiveIsolation === 'remote') {
+    // Widened to string so the constant-false legacy 'remote' check keeps
+    // compiling; remote isolation was removed in favour of worktree.
+    const effectiveIsolationWide: string | undefined = effectiveIsolation;
+    if (effectiveIsolationWide === 'remote') {
       throw new Error('Remote agent isolation is not supported. Use isolation: "worktree" instead.');
     }
     if (effectiveIsolation === 'worktree' && cwd) {
@@ -970,6 +973,10 @@ export const AgentTool = buildTool({
             } = raceResult;
             if (result.done) break;
             const message = result.value;
+            // IteratorResult<Message, void> types `value` as `void | Message`
+            // even after the `done` check. Messages are always objects, so a
+            // falsy value means the iterator closed without a result.
+            if (!message) break;
             agentMessages.push(message);
 
             // Emit task_progress for the VS Code subagent panel
@@ -1010,6 +1017,9 @@ export const AgentTool = buildTool({
             }
             const normalizedNew = normalizeMessages([message]);
             for (const m of normalizedNew) {
+              if (m.type !== 'assistant' && m.type !== 'user') {
+                continue;
+              }
               for (const content of m.message.content) {
                 if (content.type !== 'tool_use' && content.type !== 'tool_result') {
                   continue;

@@ -902,7 +902,9 @@ function isPathAllowed(
       resolvedPath,
       precomputedPathsToCheck,
     )
-    if (!safetyCheck.safe) {
+    // `=== false` (rather than `!safe`) narrows the discriminated union in
+    // TS 6.0, exposing `message`/`classifierApprovable`.
+    if (safetyCheck.safe === false) {
       return {
         allowed: false,
         decisionReason: {

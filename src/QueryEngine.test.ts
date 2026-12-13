@@ -42,7 +42,7 @@ async function runFixture(
         options.onQueryEvent?.(event)
         yield event
       }
-    }) as QueryEngineConfig['queryGenerator'],
+    }) as unknown as QueryEngineConfig['queryGenerator'],
   })
   try {
     const output = []

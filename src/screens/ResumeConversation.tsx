@@ -225,7 +225,7 @@ export function ResumeConversation({
       worktreePaths,
     )
     if (crossProjectCheck.isCrossProject) {
-      if (!crossProjectCheck.isSameRepoWorktree) {
+      if (crossProjectCheck.isSameRepoWorktree === false) {
         const raw = await setClipboard(crossProjectCheck.command)
         if (raw) process.stdout.write(raw)
         setCrossProjectCommand(crossProjectCheck.command)

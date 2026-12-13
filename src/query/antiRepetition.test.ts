@@ -170,7 +170,7 @@ describe('AntiRep in the existing Query Loop', () => {
         (usage.input_tokens + usage.output_tokens + (usage.cache_read_input_tokens ?? 0)) / 1_000_000)
       const result = await drain(query(params))
       calculateCost.mockRestore()
-      expect(result.terminal.code).toBe('REASONING_LOOP')
+      expect('code' in result.terminal && result.terminal.code).toBe('REASONING_LOOP')
       expect(getModelUsage()['test-model']).toMatchObject({ inputTokens: 12, outputTokens: 0 })
       expect(getTotalCost()).toBeGreaterThan(0)
       expect(fetches).toBe(1)
@@ -212,7 +212,7 @@ describe('AntiRep in the existing Query Loop', () => {
       const { params } = setup(async function* () { calls++; yield* repetition() } as any, settings)
       const { terminal } = await drain(query(params))
       expect(calls).toBe(1)
-      expect(terminal.code).toBe('REASONING_LOOP')
+      expect('code' in terminal && terminal.code).toBe('REASONING_LOOP')
     }
   })
 
@@ -221,7 +221,7 @@ describe('AntiRep in the existing Query Loop', () => {
     const { params, controller } = setup(async function* () { calls++; yield* repetition() } as any)
     const stream = query(params)
     let next = await stream.next()
-    while (!next.done && !(next.value.type === 'system' && next.value.level === 'warning')) next = await stream.next()
+    while (next.done !== true && !(next.value.type === 'system' && next.value.level === 'warning')) next = await stream.next()
     expect(next.done).toBe(false)
     controller.abort('interrupt')
     const result = await drain(stream)
@@ -303,7 +303,7 @@ describe('AntiRep in the existing Query Loop', () => {
     const result = await drain(query(params))
     expect(calls).toBe(4)
     expect(result.output.filter(m => m.type === 'stream_reset')).toHaveLength(3)
-    expect(result.terminal.code).toBe('REASONING_LOOP')
+    expect('code' in result.terminal && result.terminal.code).toBe('REASONING_LOOP')
   })
 
   test('streaming fallback resets detection once without forgetting tool risk', async () => {
@@ -447,7 +447,7 @@ describe('AntiRep in the existing Query Loop', () => {
       try {
         const result = await drain(query(params))
         expect(calls).toBe(isError ? 4 : 5)
-        expect(result.terminal.code).toBe('REASONING_LOOP')
+        expect('code' in result.terminal && result.terminal.code).toBe('REASONING_LOOP')
       } finally {
         if (old === undefined) delete process.env.CLAUDE_CODE_DISABLE_ATTACHMENTS
         else process.env.CLAUDE_CODE_DISABLE_ATTACHMENTS = old
@@ -482,7 +482,7 @@ describe('AntiRep in the existing Query Loop', () => {
     looping.context.agentId = 'looping-agent'
     healthy.context.agentId = 'healthy-agent'
     const [bad, good] = await Promise.all([drain(query(looping.params)), drain(query(healthy.params))])
-    expect(bad.terminal.code).toBe('REASONING_LOOP')
+    expect('code' in bad.terminal && bad.terminal.code).toBe('REASONING_LOOP')
     expect(good.terminal.reason).toBe('completed')
     expect(good.output.some(m => m.type === 'stream_reset')).toBe(false)
   })

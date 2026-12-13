@@ -12,6 +12,12 @@ import {
 import type { Message } from '../../types/message.js'
 import type { ConversationEntry } from './types.js'
 
+// Tools receive the parsed (defaults-applied) schema output at runtime; the
+// tests pass partial raw input, so run it through the schema first.
+function logInput(raw: unknown) {
+  return conversationLogInputSchema.parse(raw)
+}
+
 // ---------------------------------------------------------------------------
 // Smoke: module imports without init-order crash
 // ---------------------------------------------------------------------------
@@ -154,7 +160,7 @@ describe('ConversationLogTool index', () => {
   it('returns "No conversation history available" for empty entries', async () => {
     const index = buildSearchIndex([])
     const { tool } = createConversationLogTool([], index)
-    const result = await tool.call({ action: 'index' })
+    const result = await tool.call(logInput({ action: 'index' }))
     expect(result.data).toContain('No conversation history available.')
   })
 
@@ -162,7 +168,7 @@ describe('ConversationLogTool index', () => {
     const entries = makeEntries(10)
     const index = buildSearchIndex(entries)
     const { tool } = createConversationLogTool(entries, index)
-    const result = await tool.call({ action: 'index', limit: 5 })
+    const result = await tool.call(logInput({ action: 'index', limit: 5 }))
     expect(typeof result.data).toBe('string')
     expect(result.data).toContain('Conversation log manifest')
     expect(result.data).toContain('[10]')
@@ -181,7 +187,7 @@ describe('ConversationLogTool index', () => {
     const entries = makeEntries(5)
     const index = buildSearchIndex(entries)
     const { tool } = createConversationLogTool(entries, index)
-    const result = await tool.call({ action: 'index', offset: 100 })
+    const result = await tool.call(logInput({ action: 'index', offset: 100 }))
     expect(result.data).toContain('is beyond')
   })
 
@@ -189,7 +195,7 @@ describe('ConversationLogTool index', () => {
     const entries = makeEntries(500)
     const index = buildSearchIndex(entries)
     const { tool } = createConversationLogTool(entries, index)
-    const result = await tool.call({ action: 'index', limit: 500 })
+    const result = await tool.call(logInput({ action: 'index', limit: 500 }))
     expect(typeof result.data).toBe('string')
     // Must not exceed the declared budget
     expect((result.data).length).toBeLessThanOrEqual(60_000)
@@ -212,7 +218,7 @@ describe('ConversationLogTool search', () => {
     }]
     const index = buildSearchIndex(entries)
     const { tool } = createConversationLogTool(entries, index)
-    const result = await tool.call({ action: 'search', query: 'zzzmissing', top_k: 5 })
+    const result = await tool.call(logInput({ action: 'search', query: 'zzzmissing', top_k: 5 }))
     expect(result.data).toContain('No conversation messages matched')
   })
 
@@ -220,7 +226,7 @@ describe('ConversationLogTool search', () => {
     const index = buildSearchIndex([])
     const { tool } = createConversationLogTool([], index)
     const longQuery = Array.from({ length: 65 }, (_, i) => `word${i}`).join(' ')
-    const result = await tool.call({ action: 'search', query: longQuery, top_k: 5 })
+    const result = await tool.call(logInput({ action: 'search', query: longQuery, top_k: 5 }))
     expect(result.data).toContain('max 64')
   })
 
@@ -232,7 +238,7 @@ describe('ConversationLogTool search', () => {
     ]
     const index = buildSearchIndex(entries)
     const { tool } = createConversationLogTool(entries, index)
-    const result = await tool.call({ action: 'search', query: 'query reply result', top_k: 10, roles: ['user'] })
+    const result = await tool.call(logInput({ action: 'search', query: 'query reply result', top_k: 10, roles: ['user'] }))
     expect(result.data).toContain('[1]')
     expect(result.data).not.toContain('[2]')
     expect(result.data).not.toContain('[3]')
@@ -250,7 +256,7 @@ describe('ConversationLogTool search', () => {
     }))
     const index = buildSearchIndex(entries)
     const { tool } = createConversationLogTool(entries, index)
-    const result = await tool.call({ action: 'search', query: 'entry', top_k: 50 })
+    const result = await tool.call(logInput({ action: 'search', query: 'entry', top_k: 50 }))
     expect(typeof result.data).toBe('string')
     expect((result.data).length).toBeLessThanOrEqual(60_000)
   })
@@ -282,11 +288,11 @@ describe('ConversationLogTool output contract', () => {
   it('returns schema-valid strings for every action, including error text', async () => {
     const { tool } = createConversationLogTool(entries, buildSearchIndex(entries))
     const results = await Promise.all([
-      tool.call({ action: 'index', offset: 0, limit: 1 }),
-      tool.call({ action: 'search', query: 'cache', top_k: 10, match_mode: 'or' }),
-      tool.call({ action: 'read', message_ids: [1], char_offset: 0 }),
-      tool.call({ action: 'around', message_id: 1, before: 0, after: 0 }),
-      tool.call({ action: 'around', message_id: 99, before: 0, after: 0 }),
+      tool.call(logInput({ action: 'index', offset: 0, limit: 1 })),
+      tool.call(logInput({ action: 'search', query: 'cache', top_k: 10, match_mode: 'or' })),
+      tool.call(logInput({ action: 'read', message_ids: [1], char_offset: 0 })),
+      tool.call(logInput({ action: 'around', message_id: 1, before: 0, after: 0 })),
+      tool.call(logInput({ action: 'around', message_id: 99, before: 0, after: 0 })),
     ])
 
     for (const result of results) {
@@ -320,7 +326,7 @@ describe('ConversationLogTool read', () => {
     const entries = makeEntries(10)
     const index = buildSearchIndex(entries)
     const { tool, getUniqueReadCount } = createConversationLogTool(entries, index)
-    const result = await tool.call({ action: 'read', message_ids: [1, 3, 5] })
+    const result = await tool.call(logInput({ action: 'read', message_ids: [1, 3, 5] }))
     expect(result.data).toContain('[1]')
     expect(result.data).toContain('[3]')
     expect(result.data).toContain('[5]')
@@ -332,7 +338,7 @@ describe('ConversationLogTool read', () => {
     const entries = makeEntries(5)
     const index = buildSearchIndex(entries)
     const { tool } = createConversationLogTool(entries, index)
-    const result = await tool.call({ action: 'read', message_ids: [999] })
+    const result = await tool.call(logInput({ action: 'read', message_ids: [999] }))
     expect(result.data).toContain('NOT FOUND')
   })
 
@@ -340,7 +346,7 @@ describe('ConversationLogTool read', () => {
     const entries = makeEntries(10)
     const index = buildSearchIndex(entries)
     const { tool, getUniqueReadCount } = createConversationLogTool(entries, index)
-    await tool.call({ action: 'read', message_ids: [1, 1, 1] })
+    await tool.call(logInput({ action: 'read', message_ids: [1, 1, 1] }))
     expect(getUniqueReadCount()).toBe(1)
   })
 })
@@ -453,7 +459,7 @@ describe('ConversationLogTool around', () => {
   it('reads context around a message', async () => {
     const index = buildSearchIndex(entries)
     const { tool } = createConversationLogTool(entries, index)
-    const result = await tool.call({ action: 'around', message_id: 5, before: 2, after: 2 })
+    const result = await tool.call(logInput({ action: 'around', message_id: 5, before: 2, after: 2 }))
     expect(result.data).toContain('[3]')
     expect(result.data).toContain('[4]')
     expect(result.data).toContain('[5]')
@@ -467,7 +473,7 @@ describe('ConversationLogTool around', () => {
   it('clamps around range at boundaries', async () => {
     const index = buildSearchIndex(entries)
     const { tool } = createConversationLogTool(entries, index)
-    const result = await tool.call({ action: 'around', message_id: 1, before: 5, after: 2 })
+    const result = await tool.call(logInput({ action: 'around', message_id: 1, before: 5, after: 2 }))
     expect(result.data).toContain('[1]')
     expect(result.data).toContain('[3]')
     expect(result.data).not.toContain('[0]')
@@ -476,7 +482,7 @@ describe('ConversationLogTool around', () => {
   it('reports not found for missing ID', async () => {
     const index = buildSearchIndex(entries)
     const { tool } = createConversationLogTool(entries, index)
-    const result = await tool.call({ action: 'around', message_id: 999 })
+    const result = await tool.call(logInput({ action: 'around', message_id: 999 }))
     expect(result.data).toContain('not found')
   })
 })
@@ -499,8 +505,8 @@ describe('ConversationLogTool read continuation', () => {
   it('reads from char_offset', async () => {
     const index = buildSearchIndex(entries)
     const { tool } = createConversationLogTool(entries, index)
-    const result1 = await tool.call({ action: 'read', message_ids: [1] })
-    const result2 = await tool.call({ action: 'read', message_ids: [1], char_offset: 500 })
+    const result1 = await tool.call(logInput({ action: 'read', message_ids: [1] }))
+    const result2 = await tool.call(logInput({ action: 'read', message_ids: [1], char_offset: 500 }))
 
     // First read should contain A...A content
     expect(result1.data).toContain('AAA')
@@ -512,7 +518,7 @@ describe('ConversationLogTool read continuation', () => {
   it('truncation includes next_offset, counts the partial read, and stays within char_limit', async () => {
     const index = buildSearchIndex(entries)
     const { tool, getUniqueReadCount } = createConversationLogTool(entries, index)
-    const result = await tool.call({ action: 'read', message_ids: [1], char_limit: 300 })
+    const result = await tool.call(logInput({ action: 'read', message_ids: [1], char_limit: 300 }))
     expect(result.data).toContain('next_offset=')
     expect(result.data).toContain('output truncated')
     // Strict: output must not exceed the declared limit
@@ -527,7 +533,7 @@ describe('ConversationLogTool read continuation', () => {
   it('continuation read does not show content before offset', async () => {
     const index = buildSearchIndex(entries)
     const { tool } = createConversationLogTool(entries, index)
-    const result = await tool.call({ action: 'read', message_ids: [1], char_offset: 500 })
+    const result = await tool.call(logInput({ action: 'read', message_ids: [1], char_offset: 500 }))
     // Continuation should NOT show 'AAA' prefix
     expect(result.data).not.toContain('AAA')
     expect(result.data).toContain('BBB')
@@ -545,7 +551,7 @@ describe('ConversationLogTool read continuation', () => {
     }]
     const index = buildSearchIndex(footerOnly)
     const { tool } = createConversationLogTool(footerOnly, index)
-    const result = await tool.call({ action: 'read', message_ids: [1], char_limit: 300 })
+    const result = await tool.call(logInput({ action: 'read', message_ids: [1], char_limit: 300 }))
     expect(result.data).toContain('[1] assistant')
     expect(result.data).not.toContain('next_offset=')
     expect(result.data).not.toContain('tool inputs for search')
@@ -592,7 +598,7 @@ describe('ConversationLogTool search filtering', () => {
 
     // Integration: tool call with role filter
     const { tool } = createConversationLogTool(entries, index)
-    const result = await tool.call({ action: 'search', query: 'match', top_k: 5, roles: ['user'] })
+    const result = await tool.call(logInput({ action: 'search', query: 'match', top_k: 5, roles: ['user'] }))
     expect(result.data).toContain('[99]')
   })
 
@@ -604,7 +610,7 @@ describe('ConversationLogTool search filtering', () => {
     ]
     const index = buildSearchIndex(entries)
     const { tool } = createConversationLogTool(entries, index)
-    const result = await tool.call({ action: 'search', query: 'match', top_k: 10, after_id: 3 })
+    const result = await tool.call(logInput({ action: 'search', query: 'match', top_k: 10, after_id: 3 }))
     expect(result.data).toContain('[5]')
     expect(result.data).toContain('[10]')
     expect(result.data).not.toContain('[1]')

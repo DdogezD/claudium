@@ -196,6 +196,15 @@ export type SDKControlRewindFilesRequest = {
   dry_run?: boolean
 }
 
+/** Matches `SDKControlRewindFilesResponseSchema`. */
+export type RewindFilesResult = {
+  canRewind: boolean
+  error?: string
+  filesChanged?: string[]
+  insertions?: number
+  deletions?: number
+}
+
 export type SDKControlCancelAsyncMessageRequest = {
   subtype: 'cancel_async_message'
   message_uuid: string

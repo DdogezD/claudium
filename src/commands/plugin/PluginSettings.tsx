@@ -68,7 +68,9 @@ function MarketplaceList({
 }
 
 function McpRedirectBanner(): React.ReactNode {
-  if ("external" !== 'ant') {
+  // Widened to string so the constant-false check keeps compiling.
+  const userType: string = 'external'
+  if (userType !== 'ant') {
     return null
   }
 

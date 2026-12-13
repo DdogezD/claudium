@@ -16,13 +16,15 @@
  * extreme system load.  Run with --timeout for headroom.
  */
 import { afterEach, beforeAll, expect, test } from 'bun:test'
+import { randomUUID } from 'crypto'
 import { createAbortController } from '../../utils/abortController.js'
 import {
   getLastCacheSafeParams,
   saveCacheSafeParams,
   type CacheSafeParams,
 } from '../../utils/forkedAgent.js'
-import type { CanUseToolFn, Tool, ToolUseContext } from '../../Tool.js'
+import type { CanUseToolFn } from '../../hooks/useCanUseTool.js'
+import type { Tool, ToolUseContext } from '../../Tool.js'
 import { StreamingToolExecutor } from './StreamingToolExecutor.js'
 import { createUserMessage } from '../../utils/messages.js'
 import { ReadBuffer } from '../../../node_modules/@modelcontextprotocol/sdk/dist/esm/shared/stdio.js'
@@ -43,7 +45,7 @@ function fakeTool(def: Partial<Tool> = {}): Tool {
         message: createUserMessage({
           content: [{ type: 'tool_result' as const, content: 'ok', tool_use_id: 'tid' }],
           toolUseResult: 'ok',
-          sourceToolAssistantUUID: 'uuid',
+          sourceToolAssistantUUID: randomUUID(),
         }),
       }
     },
@@ -173,7 +175,7 @@ test('StreamingToolExecutor: repeated create/discard cycles do not leak', async 
     const ctx = makeContext()
     const executor = new StreamingToolExecutor(
       [fakeTool()],
-      (() => true) as CanUseToolFn,
+      (async () => ({ behavior: 'allow' })) as CanUseToolFn,
       ctx,
     )
     // Queue a few tools
@@ -268,7 +270,7 @@ test('mixed stress: long-session simulation does not grow unboundedly', async ()
     const ctx = makeContext()
     const executor = new StreamingToolExecutor(
       [fakeTool()],
-      (() => true) as CanUseToolFn,
+      (async () => ({ behavior: 'allow' })) as CanUseToolFn,
       ctx,
     )
     for (let t = 0; t < 10; t++) {
@@ -318,7 +320,7 @@ test('trend test: memory growth per cycle is sub-linear', async () => {
     const ctx = makeContext()
     const executor = new StreamingToolExecutor(
       [fakeTool()],
-      (() => true) as CanUseToolFn,
+      (async () => ({ behavior: 'allow' })) as CanUseToolFn,
       ctx,
     )
     executor.addTool(makeBlock(`trend-${i}`), makeAssistantMessage())

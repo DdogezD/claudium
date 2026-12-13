@@ -1,5 +1,6 @@
 import type { CallToolResult, ToolAnnotations } from '@modelcontextprotocol/sdk/types.js'
 import type { ZodTypeAny } from 'zod/v4'
+import type { SDKAssistantMessage, SDKUserMessage } from './coreTypes.js'
 
 export type EffortLevel = 'low' | 'medium' | 'high' | 'max'
 
@@ -57,3 +58,11 @@ export type ForkSessionResult = {
 export type SDKSession = {
   id: string
 }
+
+/**
+ * A conversation message read back from a session transcript by
+ * `getSessionMessages`. Transcriptions are user/assistant turns in
+ * chronological order; system messages may appear only when
+ * `includeSystemMessages` is requested.
+ */
+export type SessionMessage = SDKUserMessage | SDKAssistantMessage

@@ -26,12 +26,18 @@ import { YOLO_CLASSIFIER_TOOL_NAME } from './yoloClassifier.js'
 /* eslint-disable @typescript-eslint/no-require-imports */
 const TERMINAL_CAPTURE_TOOL_NAME = false
   ? (
-      require('../../tools/TerminalCaptureTool/prompt.js') as typeof import('../../tools/TerminalCaptureTool/prompt.js')
+      // Module trimmed from this snapshot; this branch is compiled out.
+      require('../../tools/TerminalCaptureTool/prompt.js') as {
+        TERMINAL_CAPTURE_TOOL_NAME: string
+      }
     ).TERMINAL_CAPTURE_TOOL_NAME
   : null
 const OVERFLOW_TEST_TOOL_NAME = false
   ? (
-      require('../../tools/OverflowTestTool/OverflowTestTool.js') as typeof import('../../tools/OverflowTestTool/OverflowTestTool.js')
+      // Module trimmed from this snapshot; this branch is compiled out.
+      require('../../tools/OverflowTestTool/OverflowTestTool.js') as {
+        OVERFLOW_TEST_TOOL_NAME: string
+      }
     ).OVERFLOW_TEST_TOOL_NAME
   : null
 const WORKFLOW_TOOL_NAME = false

@@ -160,14 +160,15 @@ function ComputerUseAppListPanel({
       ),
   )
 
-  type FlagKey = keyof typeof DEFAULT_GRANT_FLAGS
-  const ALL_FLAG_KEYS: FlagKey[] = [
+  const ALL_FLAG_KEYS = [
     'clipboardRead',
     'clipboardWrite',
     'systemKeyCombos',
-  ]
+  ] as const
+  type FlagKey = (typeof ALL_FLAG_KEYS)[number]
   const requestedFlagKeys = useMemo(
-    (): FlagKey[] => ALL_FLAG_KEYS.filter(k => request.requestedFlags[k]),
+    (): FlagKey[] =>
+      ALL_FLAG_KEYS.filter(k => request.requestedFlags[k]) as FlagKey[],
     [request.requestedFlags],
   )
 

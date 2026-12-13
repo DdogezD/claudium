@@ -1,5 +1,8 @@
-import { buildTool, type Tool, type ToolDef, type ToolUseContext } from '../../Tool.js'
-import type { Message } from '../../types/message.js'
+import { buildTool, type Tool, type ToolDef, type ToolUseContext, type Progress } from '../../Tool.js'
+import type { z } from 'zod/v4'
+import type { Message, ProgressMessage } from '../../types/message.js'
+import type { Command } from '../../commands.js'
+import type { ThemeName } from '../../utils/theme.js'
 import {
   getAdvisorModel,
   isAdvisorEnabled,
@@ -80,7 +83,7 @@ function selectAdvisorHistory(
   if (messages.length === 0) {
     return { messages: [], actualCount: 0 }
   }
-  const afterBoundary = getMessagesAfterCompactBoundary(messages)
+  const afterBoundary = getMessagesAfterCompactBoundary([...messages])
   const filtered = afterBoundary.filter(
     m => m.type === 'user' || m.type === 'assistant',
   )
@@ -118,6 +121,8 @@ export const AdvisorTool = buildTool({
     return input.question
   },
 
+  maxResultSizeChars: 100_000,
+
   async description() {
     const model = getAdvisorModel() || 'advisor'
     return `Consult a stronger advisor model (${model}) for strategic guidance. Use when facing architectural choices, debugging dead-ends, high-stakes changes, or security reviews.`
@@ -151,18 +156,33 @@ export const AdvisorTool = buildTool({
   },
 
   renderToolUseMessage(
-    input: Partial<InputSchema>,
-    options?: { verbose?: boolean },
+    input: Partial<z.infer<InputSchema>>,
+    options: { theme: ThemeName; verbose: boolean; commands?: Command[] },
   ) {
     return renderAdvisorToolUseMessage(input, options)
   },
 
   renderToolResultMessage(
     content: Output,
-    _progressMessages?: unknown,
-    options?: { verbose?: boolean; input?: Record<string, unknown>; isTranscriptMode?: boolean },
+    _progressMessages: ProgressMessage<Progress>[],
+    options: {
+      style?: 'condensed'
+      theme: ThemeName
+      tools: readonly Tool[]
+      verbose: boolean
+      isTranscriptMode?: boolean
+      isBriefOnly?: boolean
+      input?: unknown
+    },
   ) {
-    return renderAdvisorToolResultMessage(content, options)
+    return renderAdvisorToolResultMessage(content, {
+      verbose: options.verbose,
+      isTranscriptMode: options.isTranscriptMode,
+      input:
+        options.input && typeof options.input === 'object'
+          ? (options.input as Record<string, unknown>)
+          : undefined,
+    })
   },
 
   async call({ question }, context) {
@@ -299,7 +319,7 @@ async function runAdvisorQuery(
       // security boundary. Uses the same read-only classifier as BashTool.
       if ((tool as Tool).name === 'Bash') {
         const bashPolicy = validateAdvisorBashInput(input)
-        if (!bashPolicy.allowed) {
+        if (bashPolicy.allowed === false) {
           const malformed = bashPolicy.command === null
           return {
             behavior: 'deny' as const,
@@ -335,7 +355,7 @@ async function runAdvisorQuery(
   try {
     while (true) {
       const next = await iterator.next()
-      if (next.done) {
+      if (next.done === true) {
         terminalResult = next.value as { reason: string } | undefined
         break
       }
@@ -380,7 +400,7 @@ async function runAdvisorQuery(
       let timeoutId: ReturnType<typeof setTimeout> | undefined
       try {
         await Promise.race([
-          iterator.return(),
+          iterator.return(undefined),
           new Promise<never>((_, reject) => {
             timeoutId = setTimeout(() => reject(new Error('cleanup timeout')), 5000)
           }),

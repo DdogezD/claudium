@@ -282,7 +282,15 @@ export const PermissionUpdateSchema = lazySchema(() =>
     }),
     z.object({
       type: z.literal('setMode'),
-      mode: z.lazy(() => PermissionModeSchema()),
+      // Inlined (rather than PermissionModeSchema(), declared below) to avoid a
+      // forward reference; z.lazy would infer `mode` as optional and break the
+      // IsEqual assertion against the local PermissionUpdate type.
+      mode: z.enum([
+        'default',
+        'acceptEdits',
+        'bypassPermissions',
+        'plan',
+      ]),
       destination: PermissionUpdateDestinationSchema(),
     }),
     z.object({

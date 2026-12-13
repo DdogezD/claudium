@@ -195,21 +195,39 @@ const VoiceKeybindingHandler: typeof import('../hooks/useVoiceIntegration.js').V
 // Frustration detection is ant-only (dogfooding). Conditional require so external
 // builds eliminate the module entirely (including its two O(n) useMemos that run
 // on every messages change, plus the GrowthBook fetch).
-const useFrustrationDetection: typeof import('../components/FeedbackSurvey/useFrustrationDetection.js').useFrustrationDetection =
-  false
-    ? require('../components/FeedbackSurvey/useFrustrationDetection.js')
-        .useFrustrationDetection
-    : () => ({
-        state: 'closed',
-        handleTranscriptSelect: () => {},
-      })
+type FrustrationDetectionResult = {
+  state: 'closed' | 'open' | 'thanks' | 'transcript_prompt' | 'submitting' | 'submitted'
+  handleTranscriptSelect: (selected: 'yes' | 'no' | 'dont_ask_again') => void
+}
+type UseFrustrationDetection = (
+  messages: readonly MessageType[],
+  isLoading: boolean,
+  hasActivePrompt: boolean,
+  surveyActive: boolean,
+) => FrustrationDetectionResult
+// The ant-only frustration-detection module is trimmed from this snapshot;
+// the false branch below is the only reachable path in external builds.
+const useFrustrationDetection: UseFrustrationDetection = false
+  ? (
+      // Module trimmed from this snapshot; this branch is compiled out.
+      require('../components/FeedbackSurvey/useFrustrationDetection.js') as {
+        useFrustrationDetection: UseFrustrationDetection
+      }
+    ).useFrustrationDetection
+  : () => ({
+      state: 'closed',
+      handleTranscriptSelect: () => {},
+    })
 // Ant-only org warning. Conditional require so the org UUID list is
 // eliminated from external builds (one UUID is on excluded-strings).
-const useAntOrgWarningNotification: typeof import('../hooks/notifs/useAntOrgWarningNotification.js').useAntOrgWarningNotification =
-  false
-    ? require('../hooks/notifs/useAntOrgWarningNotification.js')
-        .useAntOrgWarningNotification
-    : () => {}
+const useAntOrgWarningNotification: () => void = false
+  ? (
+      // Module trimmed from this snapshot; this branch is compiled out.
+      require('../hooks/notifs/useAntOrgWarningNotification.js') as {
+        useAntOrgWarningNotification: () => void
+      }
+    ).useAntOrgWarningNotification
+  : () => {}
 // Dead code elimination: conditional import for coordinator mode
 const getCoordinatorUserContext: (
   mcpClients: ReadonlyArray<{
@@ -5704,7 +5722,6 @@ export function REPL({
                   mode={streamMode}
                   spinnerTip={spinnerTip}
                   responseLengthRef={responseLengthRef}
-                  apiMetricsRef={apiMetricsRef}
                   overrideMessage={spinnerMessage}
                   spinnerSuffix={stopHookSpinnerSuffix}
                   verbose={verbose}
@@ -6121,7 +6138,6 @@ export function REPL({
                         ideSelection={ideSelection}
                         hasSuppressedDialogs={!!hasSuppressedDialogs}
                         isLocalJSXCommandActive={isShowingLocalJSXCommand}
-                        getToolUseContext={getToolUseContext}
                         toolPermissionContext={toolPermissionContext}
                         setToolPermissionContext={setToolPermissionContext}
                         apiKeyStatus={apiKeyStatus}

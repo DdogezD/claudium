@@ -248,7 +248,7 @@ export function GlobalSearchDialog({
       : ' '
 
   return (
-    <FuzzyPicker
+    <FuzzyPicker<Match>
       title="Global Search"
       placeholder="Type to search…"
       items={matches}

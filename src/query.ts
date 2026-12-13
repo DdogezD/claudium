@@ -12,8 +12,23 @@ import {
   type AutoCompactTrackingState,
 } from './services/compact/autoCompact.js'
 import { buildPostCompactMessages } from './services/compact/compact.js'
-const reactiveCompact: typeof import('./services/compact/reactiveCompact.js') | null =
-  null
+import type { CompactionResult } from './services/compact/compact.js'
+// reactive-compact is trimmed from this build; the const is always null so the
+// optional-chained call sites below never execute. Keep a structural type so
+// the dead branches still type-check against real input/output shapes.
+type ReactiveCompactModule = {
+  isReactiveCompactEnabled(): boolean
+  isWithheldPromptTooLong(message: Message | StreamEvent): boolean
+  isWithheldMediaSizeError(message: Message | StreamEvent): boolean
+  tryReactiveCompact(params: {
+    hasAttempted: boolean
+    querySource: QuerySource
+    aborted: boolean
+    messages: Message[]
+    cacheSafeParams: import('./utils/forkedAgent.js').CacheSafeParams
+  }): Promise<CompactionResult | null>
+}
+const reactiveCompact: ReactiveCompactModule | null = null
 import {
   logEvent,
   type AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,

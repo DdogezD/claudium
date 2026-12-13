@@ -17,6 +17,7 @@ import type {
   BetaToolUseBlock,
 } from '@anthropic-ai/sdk/resources/beta/messages/messages.mjs'
 import type { PermissionMode } from './permissions.js'
+import type { HookProgress } from './hooks.js'
 import type { Progress } from '../Tool.js'
 import type { Attachment } from '../utils/attachments.js'
 
@@ -372,7 +373,9 @@ export type NormalizedMessage =
   | SystemMessage
 
 /** Messages produced by hook execution: attachments plus progress updates. */
-export type HookResultMessage = AttachmentMessage | ProgressMessage
+export type HookResultMessage =
+  | AttachmentMessage
+  | ProgressMessage<HookProgress>
 
 // ---------------------------------------------------------------------------
 // Renderable (grouped / collapsed) messages

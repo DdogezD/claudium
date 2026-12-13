@@ -34,7 +34,7 @@ export function getFeatureValue_CACHED_MAY_BE_STALE<T = any>(key: string, defaul
   return defaultValue as T;
 }
 
-export function getFeatureValue_CACHED_WITH_REFRESH<T = any>(key: string, defaultValue?: T): T {
+export function getFeatureValue_CACHED_WITH_REFRESH<T = any>(key: string, defaultValue?: T, refreshMs?: number): T {
   return defaultValue as T;
 }
 

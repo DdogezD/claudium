@@ -101,7 +101,7 @@ export function useClaudeCodeHintRecommendation(): UseClaudeCodeHintRecommendati
                 scope: 'user',
                 trigger: 'hint',
               })
-              if (!result.success) {
+              if (result.success === false) {
                 throw new Error(result.error)
               }
             },

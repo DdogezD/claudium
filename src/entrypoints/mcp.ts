@@ -142,7 +142,9 @@ export async function startMCPServer(
           (args as never) ?? {},
           toolUseContext,
         )
-        if (validationResult && !validationResult.result) {
+        // `result === false` narrows the ValidationResult union in TS 6.0;
+        // `!result` does not, leaving `.message` inaccessible.
+        if (validationResult && validationResult.result === false) {
           throw new Error(
             `Tool ${name} input is invalid: ${validationResult.message}`,
           )

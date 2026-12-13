@@ -1275,10 +1275,12 @@ async function checkPermissionsAndCallTool(
         )
       } else if (tool.name === BASH_TOOL_NAME && 'command' in processedInput) {
         const bashInput = processedInput as BashToolInput
+        // The bash path can yield several extensions; the analytics field is a
+        // single string, so join them.
         fileExtension = getFileExtensionsFromBashCommand(
           bashInput.command,
           bashInput._simulatedSedEdit?.filePath,
-        )
+        ).join(',')
       }
     }
 

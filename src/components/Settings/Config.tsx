@@ -1855,12 +1855,13 @@ export function Config({
                 options={ADVISOR_PREFERENCE_OPTIONS}
                 onChange={(value: string) => {
                   isDirty.current = true
-                  setCurrentAdvisorPreference(value as AdvisorPreference)
+                  const preference = value as AdvisorPreference
+                  setCurrentAdvisorPreference(preference)
                   setShowSubmenu(null)
                   setTabsHidden(false)
                   // Save to global user settings.
                   updateSettingsForSource('userSettings', {
-                    advisorPreference: value,
+                    advisorPreference: preference,
                   })
                 }}
                 visibleOptionCount={3}

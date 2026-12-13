@@ -143,8 +143,8 @@ function ResumeCommand({
       showAllProjects,
       worktreePaths,
     )
-    if (crossProjectCheck.isCrossProject) {
-      if (crossProjectCheck.isSameRepoWorktree) {
+    if (crossProjectCheck.isCrossProject === true) {
+      if (crossProjectCheck.isSameRepoWorktree === true) {
         // Same repo worktree - can resume directly
         setResuming(true)
         void onResume(sessionId, fullLog, 'slash_command_picker')

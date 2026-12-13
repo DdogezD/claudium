@@ -5,7 +5,8 @@ import type {
   AssistantMessage,
   ToolUseBlock,
 } from '../../types/message.js'
-import type { CanUseToolFn, Tool, ToolUseContext } from '../../Tool.js'
+import type { CanUseToolFn } from '../../hooks/useCanUseTool.js'
+import type { Tool, ToolUseContext } from '../../Tool.js'
 import { createUserMessage } from '../../utils/messages.js'
 
 function fakeTool(def: Partial<Tool> = {}): Tool {
@@ -21,7 +22,7 @@ function fakeTool(def: Partial<Tool> = {}): Tool {
         message: createUserMessage({
           content: [{ type: 'tool_result', content: 'done', tool_use_id: 'tid1' }],
           toolUseResult: 'done',
-          sourceToolAssistantUUID: 'msguuid',
+          sourceToolAssistantUUID: '00000000-0000-0000-0000-000000000000',
         }),
       }
     },
@@ -64,7 +65,6 @@ function makeContext(): ToolUseContext & { _ids: Set<string>; _interruptible: bo
     messages: [],
     readFileState: new Map() as any,
     _ids: ids,
-    _interruptible: false,
     setInProgressToolUseIDs: (fn: any) => {
       const next = fn(ids)
       ids.clear()
@@ -89,7 +89,7 @@ test('discard is idempotent', () => {
   const ctx = makeContext()
   const executor = new StreamingToolExecutor(
     [fakeTool()],
-    (() => true) as CanUseToolFn,
+    (async () => ({ behavior: 'allow' })) as CanUseToolFn,
     ctx,
   )
   executor.discard()
@@ -101,7 +101,7 @@ test('discard aborts sibling controller with streaming_fallback reason', () => {
   const ctx = makeContext()
   const executor = new StreamingToolExecutor(
     [fakeTool()],
-    (() => true) as CanUseToolFn,
+    (async () => ({ behavior: 'allow' })) as CanUseToolFn,
     ctx,
   )
   const block = makeBlock()
@@ -121,7 +121,7 @@ test('discard does not abort parent query controller', () => {
   const ctx = makeContext()
   const executor = new StreamingToolExecutor(
     [fakeTool()],
-    (() => true) as CanUseToolFn,
+    (async () => ({ behavior: 'allow' })) as CanUseToolFn,
     ctx,
   )
   executor.discard()
@@ -139,7 +139,7 @@ test('discard removes in-progress tool IDs and clears interruptible flag', () =>
 
   const executor = new StreamingToolExecutor(
     [fakeTool()],
-    (() => true) as CanUseToolFn,
+    (async () => ({ behavior: 'allow' })) as CanUseToolFn,
     ctx,
   )
   executor.addTool(block, makeAssistantMessage())
@@ -160,7 +160,7 @@ test('discard resolves progress waiter so iterator exits', async () => {
   const ctx = makeContext()
   const executor = new StreamingToolExecutor(
     [fakeTool()],
-    (() => true) as CanUseToolFn,
+    (async () => ({ behavior: 'allow' })) as CanUseToolFn,
     ctx,
   )
   // Start the iterator but don't await yet
@@ -179,21 +179,15 @@ test('discard prevents queued tools from starting', () => {
   const ctx = makeContext()
   let started = false
   const tool = fakeTool({
-    async *call(_input, _context) {
+    async call(_input, _context) {
       started = true
-      yield {
-        message: createUserMessage({
-          content: [{ type: 'tool_result', content: 'done', tool_use_id: 'tid1' }],
-          toolUseResult: 'done',
-          sourceToolAssistantUUID: 'msguuid',
-        }),
-      }
+      return { data: 'done' }
     },
   })
 
   const executor = new StreamingToolExecutor(
     [tool],
-    (() => true) as CanUseToolFn,
+    (async () => ({ behavior: 'allow' })) as CanUseToolFn,
     ctx,
   )
   // Add tool then immediately discard

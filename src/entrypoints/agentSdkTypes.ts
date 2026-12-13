@@ -20,15 +20,31 @@ export type {
   SDKControlRequest,
   SDKControlResponse,
 } from './sdk/controlTypes.js'
+// Shared control-protocol shapes consumed by the CLI and SDK hosts.
+// These live in controlTypes.ts (hand-written mirrors of controlSchemas.ts)
+// but are re-exported here so CLI call sites have a single import surface.
+export type {
+  McpServerConfigForProcessTransport,
+  McpServerStatus,
+  ModelInfo,
+  RewindFilesResult,
+} from './sdk/controlTypes.js'
 // Re-export core types (common serializable types)
 export * from './sdk/coreTypes.js'
 // Re-export runtime types (callbacks, interfaces with methods)
 export * from './sdk/runtimeTypes.js'
 
-// Re-export settings types (generated from settings JSON schema)
-export type { Settings } from './sdk/settingsTypes.generated.js'
+// Re-export settings types. The generated `settingsTypes.generated.ts` is not
+// part of this snapshot, so derive `Settings` from the source-of-truth Zod
+// schema in utils/settings/types.ts (type-only import; no runtime cycle).
+export type { SettingsJson as Settings } from '../utils/settings/types.js'
 // Re-export tool types (all marked @internal until SDK API stabilizes)
 export * from './sdk/toolTypes.js'
+
+// API key source taxonomy (e.g. 'ANTHROPIC_API_KEY', 'apiKeyHelper').
+// Defined alongside the key-resolution logic in utils/auth.ts; re-exported
+// here (type-only, erased at runtime) for the system/init message builder.
+export type { ApiKeySource } from '../utils/auth.js'
 
 // ============================================================================
 // Functions

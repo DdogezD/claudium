@@ -1,4 +1,4 @@
-import { type Options as ExecaOptions, execaSync } from 'execa'
+import { type SyncOptions, execaSync } from 'execa'
 import { getCwd } from '../utils/cwd.js'
 import { subprocessEnv } from './subprocessEnv.js'
 import { slowLogging } from './slowOperations.js'
@@ -10,7 +10,9 @@ type ExecSyncOptions = {
   abortSignal?: AbortSignal
   timeout?: number
   input?: string
-  stdio?: ExecaOptions['stdio']
+  // Use the sync variant: `execaSync` rejects the async stdio-only values
+  // (e.g. 'overlapped') that appear in `Options['stdio']`.
+  stdio?: SyncOptions['stdio']
 }
 
 /**
@@ -80,7 +82,10 @@ export function execSyncWithDefaults_DEPRECATED(
       reject: false, // Don't throw on non-zero exit codes
       input,
     })
-    if (!result.stdout) {
+    // With the default `pipe` stdio, stdout is a string. If a caller passes a
+    // non-pipe stdio array, execa types stdout as `unknown[]`, which has no
+    // textual result to return.
+    if (typeof result.stdout !== 'string' || !result.stdout) {
       return null
     }
     return result.stdout.trim() || null

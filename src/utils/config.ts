@@ -236,6 +236,11 @@ export type GlobalConfig = {
   queuedCommandUpHintCount?: number // Counter for how many times the user has seen the queued command up hint
   diffTool?: DiffTool // Which tool to use for displaying diffs (terminal or vscode)
 
+  // Run Remote Control at startup (migrated from the removed replBridgeEnabled
+  // key; unused now that the remote-control server was stripped, but kept so
+  // the one-shot migration can read/write it).
+  remoteControlAtStartup?: boolean
+
   // Terminal setup state tracking
   iterm2SetupInProgress?: boolean
   iterm2BackupPath?: string // Path to the backup file for iTerm2 preferences

@@ -730,10 +730,11 @@ function ModelsTab({
 
 type ModelEntryProps = {
   model: string
+  // These mirror the SDK ModelUsage fields, which are all optional.
   usage: {
-    inputTokens: number
-    outputTokens: number
-    cacheReadInputTokens: number
+    inputTokens?: number
+    outputTokens?: number
+    cacheReadInputTokens?: number
   }
   totalTokens: number
 }
@@ -743,7 +744,9 @@ function ModelEntry({
   usage,
   totalTokens,
 }: ModelEntryProps): React.ReactNode {
-  const modelTokens = usage.inputTokens + usage.outputTokens
+  const inputTokens = usage.inputTokens ?? 0
+  const outputTokens = usage.outputTokens ?? 0
+  const modelTokens = inputTokens + outputTokens
   const percentage = ((modelTokens / totalTokens) * 100).toFixed(1)
 
   return (
@@ -753,8 +756,8 @@ function ModelEntry({
         <Text color="subtle">({percentage}%)</Text>
       </Text>
       <Text color="subtle">
-        {'  '}In: {formatNumber(usage.inputTokens)} · Out:{' '}
-        {formatNumber(usage.outputTokens)}
+        {'  '}In: {formatNumber(inputTokens)} · Out:{' '}
+        {formatNumber(outputTokens)}
       </Text>
     </Box>
   )

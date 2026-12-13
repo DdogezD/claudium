@@ -450,6 +450,13 @@ export const SettingsSchema = lazySchema(() =>
         .describe(
           'Per-scope model configuration for main loop, subagents, and advisor',
         ),
+      effortLevel: z
+        .enum(['low', 'medium', 'high', 'max'])
+        .optional()
+        .describe(
+          'Default reasoning effort level written by /model and /effort. ' +
+            'Session-only values (e.g. --effort flag) live in AppState.effortValue, not here.',
+        ),
       // Enterprise allowlist of models
       availableModels: z
         .array(z.string())

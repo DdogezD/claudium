@@ -112,7 +112,10 @@ export function renderAdvisorToolErrorMessage(
   if (!options?.verbose && typeof content === 'string' && extractTag(content, 'tool_use_error')) {
     return <MessageResponse><Text color="error">Error calling advisor</Text></MessageResponse>
   }
-  return <FallbackToolUseErrorMessage result={content} verbose={options?.verbose ?? false} />
+  // `FallbackToolUseErrorMessage.result` only accepts string/block-array
+  // content; non-string error payloads render the generic failure text.
+  const result = typeof content === 'string' ? content : 'Tool execution failed'
+  return <FallbackToolUseErrorMessage result={result} verbose={options?.verbose ?? false} />
 }
 
 export function renderAdvisorToolResultMessage(

@@ -2,7 +2,7 @@ export function shouldProcessRateLimits(_isSubscriber?: boolean) {
   return false
 }
 
-export function isMockRateLimitError() {
+export function isMockRateLimitError(_error?: unknown) {
   return false
 }
 

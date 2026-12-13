@@ -37,6 +37,7 @@ import type { McpSdkServerConfig, McpServerConfig, ScopedMcpServerConfig } from 
 import { isPolicyAllowed, loadPolicyLimits, refreshPolicyLimits, waitForPolicyLimitsToLoad } from './services/policyLimits/index.js';
 import type { ToolInputJSONSchema } from './Tool.js';
 import { createSyntheticOutputTool, isSyntheticOutputToolEnabled } from './tools/SyntheticOutputTool/SyntheticOutputTool.js';
+import type { Tool } from './Tool.js';
 import { getTools } from './tools.js';
 
 import { isAgentSwarmsEnabled } from './utils/agentSwarmsEnabled.js';
@@ -1411,9 +1412,9 @@ async function run(): Promise<CommanderCommand> {
     // (which returns isProactiveActive()) passes and Sleep is included.
     // The later REPL-path maybeActivateProactive() calls are idempotent.
     maybeActivateProactive(options);
-    let tools: any[] = [];
+    let tools: Tool[] = [];
     try {
-      tools = getTools(toolPermissionContext);
+      tools = [...getTools(toolPermissionContext)];
     } catch (e) {
       // Tool construction may fail if model is not configured
     }

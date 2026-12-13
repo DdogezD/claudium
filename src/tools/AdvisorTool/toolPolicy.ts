@@ -1,8 +1,11 @@
 import { commandHasAnyCd } from '../BashTool/bashPermissions.js'
-import { BashTool } from '../BashTool/BashTool.js'
+import { BashTool, type BashToolInput } from '../BashTool/BashTool.js'
 import { checkReadOnlyConstraints } from '../BashTool/readOnlyValidation.js'
 
-type BashInput = ReturnType<typeof BashTool.inputSchema.parse>
+// Use BashToolInput (the full schema type) rather than the model-facing
+// `BashTool.inputSchema` parse type — the latter omits `run_in_background`
+// when background tasks are disabled, but the advisor policy must handle it.
+type BashInput = BashToolInput
 
 export type AdvisorBashPolicyResult =
   | { allowed: true; input: BashInput }

@@ -90,8 +90,10 @@ function useCanUseTool(
 
         return decisionPromise
           .then(async result => {
-            // [ANT-ONLY] Log all tool permission decisions with tool name and args
-            if ("external" === 'ant') {
+            // [ANT-ONLY] Log all tool permission decisions with tool name and args.
+            // Widened to string so the constant-false check keeps compiling.
+            const userType: string = 'external'
+            if (userType === 'ant') {
               logEvent('tengu_internal_tool_permission_decision', {
                 toolName: sanitizeToolNameForAnalytics(tool.name),
                 behavior:

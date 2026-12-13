@@ -28,5 +28,14 @@ export type RepetitionSseEvent = {
   type: string
   index?: number
   content_block?: { type: string }
-  delta?: { type: string; thinking?: string }
+  // Structurally widened so the SDK's `BetaRawMessageStreamEvent` unions are
+  // assignable: content-block deltas carry `type`/`thinking`/`text`, while
+  // message deltas carry `stop_reason` (plus container/stop_sequence). The
+  // detector only ever reads `type`/`thinking`/`text`.
+  delta?: {
+    type?: string
+    thinking?: string
+    text?: string
+    stop_reason?: unknown
+  }
 }

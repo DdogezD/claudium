@@ -1,4 +1,8 @@
 import React from 'react'
+import type {
+  ExternalPermissionMode,
+  PermissionMode,
+} from '../types/permissions.js'
 import { logEvent } from '../services/analytics-stub.js'
 import { Box, Link, Text } from '../ink.js'
 import { updateSettingsForSource } from '../utils/settings/settings.js'
@@ -39,7 +43,12 @@ export function AutoModeOptInDialog({
         logEvent('tengu_auto_mode_opt_in_dialog_accept_default', {})
         updateSettingsForSource('userSettings', {
           skipAutoPermissionPrompt: true,
-          permissions: { defaultMode: 'auto' },
+          // 'auto' is an internal PermissionMode persisted to settings.json
+          // even though the settings schema types defaultMode as the external
+          // set; permissionSetup.ts reads it back as a PermissionMode.
+          permissions: {
+            defaultMode: 'auto' as PermissionMode as ExternalPermissionMode,
+          },
         })
         onAccept()
         break

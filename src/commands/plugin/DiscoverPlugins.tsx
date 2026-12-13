@@ -299,14 +299,14 @@ export function DiscoverPlugins({
         scope: 'user',
       })
 
-      if (result.success) {
-        successCount++
-      } else {
+      if ('error' in result) {
         failureCount++
         newFailedPlugins.push({
           name: plugin.entry.name,
           reason: result.error,
         })
+      } else {
+        successCount++
       }
     }
 
@@ -356,7 +356,10 @@ export function DiscoverPlugins({
       scope,
     })
 
-    if (result.success) {
+    if ('error' in result) {
+      setIsInstalling(false)
+      setInstallError(result.error)
+    } else {
       const loaded = await findPluginOptionsTarget(plugin.pluginId)
       if (loaded) {
         setIsInstalling(false)
@@ -372,9 +375,6 @@ export function DiscoverPlugins({
         await onInstallComplete()
       }
       setParentViewState({ type: 'menu' })
-    } else {
-      setIsInstalling(false)
-      setInstallError(result.error)
     }
   }
 

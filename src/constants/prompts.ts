@@ -77,7 +77,10 @@ const DISCOVER_SKILLS_TOOL_NAME: string | null = feature(
   'EXPERIMENTAL_SKILL_SEARCH',
 )
   ? (
-      require('../tools/DiscoverSkillsTool/prompt.js') as typeof import('../tools/DiscoverSkillsTool/prompt.js')
+      // Module trimmed from this snapshot; only reached behind the disabled gate.
+      require('../tools/DiscoverSkillsTool/prompt.js') as {
+        DISCOVER_SKILLS_TOOL_NAME: string
+      }
     ).DISCOVER_SKILLS_TOOL_NAME
   : null
 /* eslint-enable @typescript-eslint/no-require-imports */

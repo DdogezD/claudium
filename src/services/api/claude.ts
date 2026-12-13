@@ -17,7 +17,10 @@ import type {
   BetaUsage,
   BetaMessageParam as MessageParam,
 } from '@anthropic-ai/sdk/resources/beta/messages/messages.mjs'
-import type { TextBlockParam } from '@anthropic-ai/sdk/resources/index.mjs'
+import type {
+  ContentBlockParam,
+  TextBlockParam,
+} from '@anthropic-ai/sdk/resources/index.mjs'
 import type { Stream } from '@anthropic-ai/sdk/streaming.mjs'
 import { randomUUID } from 'crypto'
 import { NO_MODEL_CONFIGURED_MESSAGE } from './errors.js'
@@ -144,7 +147,11 @@ import { CHROME_TOOL_SEARCH_INSTRUCTIONS } from 'src/utils/claudeInChrome/prompt
 import { getMaxThinkingTokensForModel } from 'src/utils/context.js'
 import { logForDebugging } from 'src/utils/debug.js'
 import { logForDiagnosticsNoPII } from 'src/utils/diagLogs.js'
-import { type EffortValue, modelSupportsEffort } from 'src/utils/effort.js'
+import {
+  type EffortValue,
+  isEffortLevel,
+  modelSupportsEffort,
+} from 'src/utils/effort.js'
 import { returnValue } from 'src/utils/generators.js'
 import { headlessProfilerCheckpoint } from 'src/utils/headlessProfiler.js'
 import { isMcpInstructionsDeltaEnabled } from 'src/utils/mcpInstructionsDelta.js'
@@ -398,8 +405,9 @@ function configureEffortParams(
 
   if (effortValue === undefined) {
     betas.push(EFFORT_BETA_HEADER)
-  } else if (typeof effortValue === 'string') {
-    // Send string effort level as is
+  } else if (typeof effortValue === 'string' && isEffortLevel(effortValue)) {
+    // Send string effort level as is. Guarded so the wire enum only receives
+    // the API's accepted literals; other strings are never forwarded.
     outputConfig.effort = effortValue
     betas.push(EFFORT_BETA_HEADER)
   }
@@ -909,14 +917,17 @@ function shouldUseSearxngWebSearch(
   )
 }
 
+// Content blocks flow through both beta and non-beta unions, and tool-result
+// nesting admits `ToolReferenceBlockParam` (absent from the top-level unions).
+// Both helpers only inspect `type`, so accept the minimal structural shape.
 function isMedia(
-  block: BetaContentBlockParam,
+  block: { type: string },
 ): block is BetaImageBlockParam | BetaRequestDocumentBlock {
   return block.type === 'image' || block.type === 'document'
 }
 
 function isToolResult(
-  block: BetaContentBlockParam,
+  block: { type: string },
 ): block is BetaToolResultBlockParam {
   return block.type === 'tool_result'
 }

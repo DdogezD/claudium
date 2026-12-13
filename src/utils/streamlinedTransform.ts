@@ -115,9 +115,9 @@ function accumulateToolUses(
     return
   }
 
-  for (const block of content) {
-    if (block.type === 'tool_use' && 'name' in block) {
-      const category = categorizeToolName(block.name as string)
+  for (const block of content as Array<Record<string, unknown>>) {
+    if (block.type === 'tool_use' && typeof block.name === 'string') {
+      const category = categorizeToolName(block.name)
       counts[category]++
     }
   }
@@ -139,7 +139,10 @@ export function createStreamlinedTransformer(): (
       case 'assistant': {
         const content = message.message.content
         const text = Array.isArray(content)
-          ? extractTextContent(content, '\n').trim()
+          ? extractTextContent(
+              content as ReadonlyArray<{ type: string }>,
+              '\n',
+            ).trim()
           : ''
 
         // Accumulate tool counts from this message

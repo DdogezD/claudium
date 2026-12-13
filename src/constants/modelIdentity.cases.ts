@@ -23,6 +23,7 @@ const { getCLISyspromptPrefix, CLI_SYSPROMPT_PREFIXES } = await import('./system
 const { getSystemPrompt, SYSTEM_PROMPT_DYNAMIC_BOUNDARY } = await import('./prompts.js')
 const { clearSystemPromptSections } = await import('./systemPromptSections.js')
 const { splitSysPromptPrefix } = await import('../utils/api.js')
+const { asSystemPrompt } = await import('../utils/systemPromptType.js')
 const { setIsInteractive, resetModelStringsForTestingOnly } = await import('../bootstrap/state.js')
 const { setSessionSettingsCache } = await import('../utils/settings/settingsCache.js')
 const { SettingsSchema } = await import('../utils/settings/types.js')
@@ -166,13 +167,13 @@ test('neutral prefixes preserve attribution and org/global cache boundaries', ()
   const header = 'x-anthropic-billing-header: test'
   for (const prefix of CLI_SYSPROMPT_PREFIXES) {
     process.env.CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS = '1'
-    expect(splitSysPromptPrefix([header, prefix, 'Static instructions', 'Session context'])).toEqual([
+    expect(splitSysPromptPrefix(asSystemPrompt([header, prefix, 'Static instructions', 'Session context']))).toEqual([
       { text: header, cacheScope: null },
       { text: prefix, cacheScope: 'org' },
       { text: 'Static instructions\n\nSession context', cacheScope: 'org' },
     ])
     delete process.env.CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS
-    const prompt = [header, prefix, 'Static instructions', SYSTEM_PROMPT_DYNAMIC_BOUNDARY, 'Session context']
+    const prompt = asSystemPrompt([header, prefix, 'Static instructions', SYSTEM_PROMPT_DYNAMIC_BOUNDARY, 'Session context'])
     expect(splitSysPromptPrefix(prompt)).toEqual([
       { text: header, cacheScope: null },
       { text: prefix, cacheScope: null },

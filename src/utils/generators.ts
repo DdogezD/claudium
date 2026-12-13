@@ -22,8 +22,7 @@ export async function returnValue<A>(
 }
 
 type QueuedGenerator<A> = {
-  done: boolean | void
-  value: A | void
+  result: IteratorResult<A, void>
   generator: AsyncGenerator<A, void>
   promise: Promise<QueuedGenerator<A>>
 }
@@ -36,9 +35,8 @@ export async function* all<A>(
   const next = (generator: AsyncGenerator<A, void>) => {
     const promise: Promise<QueuedGenerator<A>> = generator
       .next()
-      .then(({ done, value }) => ({
-        done,
-        value,
+      .then(result => ({
+        result,
         generator,
         promise,
       }))
@@ -54,14 +52,14 @@ export async function* all<A>(
   }
 
   while (promises.size > 0) {
-    const { done, value, generator, promise } = await Promise.race(promises)
+    const { result, generator, promise } = await Promise.race(promises)
     promises.delete(promise)
 
-    if (!done) {
+    if (result.done === false) {
       promises.add(next(generator))
       // TODO: Clean this up
-      if (value !== undefined) {
-        yield value
+      if (result.value !== undefined) {
+        yield result.value
       }
     } else if (waiting.length > 0) {
       // Start a new generator when one finishes

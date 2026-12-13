@@ -8,11 +8,11 @@ export async function fetchClaudeAIMcpConfigsIfEligible(): Promise<Record<string
   return {}
 }
 
-export function markClaudeAiMcpConnected(): void {}
+export function markClaudeAiMcpConnected(_name?: string): void {}
 
 export function clearClaudeAIMcpConfigsCache(): void {}
 
-export function hasClaudeAiMcpEverConnected(): boolean {
+export function hasClaudeAiMcpEverConnected(_name: string): boolean {
   return false
 }
 

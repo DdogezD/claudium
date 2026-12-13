@@ -1339,9 +1339,12 @@ export function parseMcpConfig(params: {
     }
 
     // Check for Windows-specific npx usage without cmd wrapper
+    // `'command' in configToCheck` discriminates the stdio config from the
+    // other union members; `!type || type === 'stdio'` does not narrow here
+    // because `type` is optional on the stdio variant.
     if (
       getPlatform() === 'windows' &&
-      (!configToCheck.type || configToCheck.type === 'stdio') &&
+      'command' in configToCheck &&
       (configToCheck.command === 'npx' ||
         configToCheck.command.endsWith('\\npx') ||
         configToCheck.command.endsWith('/npx'))

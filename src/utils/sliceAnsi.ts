@@ -42,8 +42,15 @@ export default function sliceAnsi(
     // advanced position past `end` early and truncated the slice. Callers
     // pass start/end in display cells (via stringWidth), so position must
     // track the same units.
+    // ANSI and control sequences are zero-width; only `char` tokens carry
+    // display width. (The tokenizer distinguishes one-shot control codes —
+    // e.g. OSC window-title sequences — from re-enterable ANSI style codes.)
     const width =
-      token.type === 'ansi' ? 0 : token.fullWidth ? 2 : stringWidth(token.value)
+      token.type === 'char'
+        ? token.fullWidth
+          ? 2
+          : stringWidth(token.value)
+        : 0
 
     // Break AFTER trailing zero-width marks — a combining mark attaches to
     // the preceding base char, so "भा" (भ + ा, 1 display cell) sliced at
@@ -61,6 +68,12 @@ export default function sliceAnsi(
       activeCodes.push(token)
       if (include) {
         // Emit all ANSI codes during the slice
+        result += token.code
+      }
+    } else if (token.type === 'control') {
+      // Control sequences are one-shot (no endCode), so they never need an
+      // "undo" — just forward them verbatim when the slice covers them.
+      if (include) {
         result += token.code
       }
     } else {

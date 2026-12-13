@@ -51,7 +51,9 @@ export function toInternalMessages(
       case 'system':
         // Handle compact boundary messages
         if (message.subtype === 'compact_boundary') {
-          const compactMsg = message
+          // SDKSystemMessage (index-signature base) stays in the union after
+          // narrowing by subtype, so assert the concrete boundary member.
+          const compactMsg = message as SDKCompactBoundaryMessage
           return [
             {
               type: 'system',
@@ -63,7 +65,7 @@ export function toInternalMessages(
               ),
               uuid: message.uuid,
               timestamp: new Date().toISOString(),
-            },
+            } as Message,
           ]
         }
         return []

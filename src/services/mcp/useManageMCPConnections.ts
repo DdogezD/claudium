@@ -20,12 +20,18 @@ import type {
 /* eslint-disable @typescript-eslint/no-require-imports */
 const fetchMcpSkillsForClient = false
   ? (
-      require('../../skills/mcpSkills.js') as typeof import('../../skills/mcpSkills.js')
+      // Module trimmed from this snapshot; this branch is compiled out.
+      require('../../skills/mcpSkills.js') as {
+        fetchMcpSkillsForClient: (client: MCPServerConnection) => Promise<Command[]>
+      }
     ).fetchMcpSkillsForClient
   : null
 const clearSkillIndexCache = false
   ? (
-      require('../skillSearch/localSearch.js') as typeof import('../skillSearch/localSearch.js')
+      // Module trimmed from this snapshot; this branch is compiled out.
+      require('../skillSearch/localSearch.js') as {
+        clearSkillIndexCache: () => void
+      }
     ).clearSkillIndexCache
   : null
 
@@ -158,9 +164,7 @@ export function useManageMCPConnections(
   // Dedup the --channels blocked warning per skip kind so that a user who
   // sees "run /login" (auth skip), logs in, then hits the policy gate
   // gets a second toast.
-  const channelWarnedKindsRef = useRef<
-    Set<'disabled' | 'auth' | 'policy' | 'marketplace' | 'allowlist'>
-  >(new Set())
+  const channelWarnedKindsRef = useRef<Set<'source'>>(new Set())
   // Channel permission callbacks — constructed once, stable ref. Stored in
   // AppState so interactiveHandler can subscribe. The pending Map lives inside
   // the closure (not module-level, not AppState — functions-in-state is brittle).
@@ -585,7 +589,7 @@ export function useManageMCPConnections(
                   addNotification({
                     key: `channels-blocked-${gate.kind}`,
                     priority: 'high',
-                    text,
+                    text: gate.reason,
                     color: 'warning',
                     timeoutMs: 12000,
                   })

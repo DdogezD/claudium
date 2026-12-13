@@ -853,7 +853,7 @@ function PromptInput({
       const directMessage = parseDirectMemberMessage(inputParam);
       if (directMessage) {
         const result = await sendDirectMemberMessage(directMessage.recipientName, directMessage.message, teamContext, writeToMailbox);
-        if (result.success) {
+        if (result.success === true) {
           addNotification({
             key: 'direct-message-sent',
             text: `Sent to @${result.recipientName}`,

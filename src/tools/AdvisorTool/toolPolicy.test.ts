@@ -7,7 +7,7 @@ describe('validateAdvisorBashInput', () => {
     input => {
       const result = validateAdvisorBashInput(input)
       expect(result.allowed).toBe(false)
-      if (!result.allowed) expect(result.command).toBeNull()
+      if (result.allowed === false) expect(result.command).toBeNull()
     },
   )
 
@@ -28,6 +28,6 @@ describe('validateAdvisorBashInput', () => {
   it('denies a mutating command', () => {
     const result = validateAdvisorBashInput({ command: 'touch should-not-exist' })
     expect(result.allowed).toBe(false)
-    if (!result.allowed) expect(result.command).toBe('touch should-not-exist')
+    if (result.allowed === false) expect(result.command).toBe('touch should-not-exist')
   })
 })

@@ -574,7 +574,8 @@ export async function getDoctorDiagnostic(): Promise<DiagnosticInfo> {
   let hasUpdatePermissions: boolean | null = null
   if (installationType === 'npm-global') {
     const permCheck = await checkGlobalInstallPermissions()
-    hasUpdatePermissions = permCheck.hasPermissions
+    // The stubbed updater reports writability as `canInstall`.
+    hasUpdatePermissions = permCheck.canInstall
 
     // Add warning if no permissions
     if (!hasUpdatePermissions && !getAutoUpdaterDisabledReason()) {

@@ -226,7 +226,7 @@ function handleInteractivePermission(
       client =>
         gateChannelServer(
           client.name,
-          client.capabilities,
+          'capabilities' in client ? client.capabilities : undefined,
           client.config.pluginSource,
         ).action === 'register',
     )

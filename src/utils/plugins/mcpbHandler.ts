@@ -1,7 +1,4 @@
-import type {
-  McpbManifest,
-  McpbUserConfigurationOption,
-} from '@anthropic-ai/mcpb'
+import type { McpbManifestAny } from '@anthropic-ai/mcpb'
 import axios from 'axios'
 import { createHash } from 'crypto'
 import { chmod, writeFile } from 'fs/promises'
@@ -30,6 +27,14 @@ export type UserConfigValues = Record<
 >
 
 /**
+ * A single user_config field from a validated MCPB manifest. Derived from the
+ * package's own (version-union) manifest type so it tracks schema changes.
+ */
+export type McpbUserConfigurationOption = NonNullable<
+  McpbManifestAny['user_config']
+>[string]
+
+/**
  * User configuration schema from DXT manifest
  */
 export type UserConfigSchema = Record<string, McpbUserConfigurationOption>
@@ -38,7 +43,7 @@ export type UserConfigSchema = Record<string, McpbUserConfigurationOption>
  * Result of loading an MCPB file (success case)
  */
 export type McpbLoadResult = {
-  manifest: McpbManifest
+  manifest: McpbManifestAny
   mcpConfig: McpServerConfig
   extractedPath: string
   contentHash: string
@@ -49,7 +54,7 @@ export type McpbLoadResult = {
  */
 export type McpbNeedsConfigResult = {
   status: 'needs-config'
-  manifest: McpbManifest
+  manifest: McpbManifestAny
   extractedPath: string
   contentHash: string
   configSchema: UserConfigSchema
@@ -411,7 +416,7 @@ export function validateUserConfig(
  * Generate MCP server configuration from DXT manifest
  */
 async function generateMcpConfig(
-  manifest: McpbManifest,
+  manifest: McpbManifestAny,
   extractedPath: string,
   userConfig: UserConfigValues = {},
 ): Promise<McpServerConfig> {

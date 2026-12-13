@@ -402,9 +402,9 @@ export function DomainRulesDialog({
           switch (row.type) {
             case 'header':
               return (
-                <Text key="header" dimColor marginTop={1}>
-                  Exceptions
-                </Text>
+                <Box key="header" marginTop={1}>
+                  <Text dimColor>Exceptions</Text>
+                </Box>
               )
             case 'entry':
             case 'exception': {

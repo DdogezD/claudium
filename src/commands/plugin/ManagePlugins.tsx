@@ -1166,8 +1166,9 @@ export function ManagePlugins({
       const currentPending = pendingToggles.get(pluginId_4);
       const isEnabled_0 = mergedSettings_0?.enabledPlugins?.[pluginId_4] !== false;
       const pluginScope_0 = item_7.scope;
-      const isBuiltin_0 = pluginScope_0 === 'builtin';
-      if (isBuiltin_0 || isInstallableScope(pluginScope_0)) {
+      // Direct comparison (not a boolean alias) so the `||` short-circuit
+      // narrows pluginScope_0 to PluginScope for isInstallableScope.
+      if (pluginScope_0 === 'builtin' || isInstallableScope(pluginScope_0)) {
         const newPending = new Map(pendingToggles);
         // Omit scope — see handleSingleOperation's enable/disable comment.
         if (currentPending) {

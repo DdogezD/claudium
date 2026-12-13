@@ -5,6 +5,7 @@
 
 import type { MCPServerConnection } from '../../services/mcp/types.js'
 import type { LoadedPlugin, PluginError } from '../../types/plugin.js'
+import type { PersistablePluginScope } from '../../utils/plugins/pluginIdentifier.js'
 
 /** Status of an MCP server as rendered in the installed list. */
 export type UnifiedMcpStatus =
@@ -33,7 +34,9 @@ export type UnifiedPluginItem = {
   name: string
   description?: string
   marketplace: string
-  scope: UnifiedItemScope
+  // Loaded plugins come from installed_plugins.json / V2 data, so their
+  // scope is always one of these (never the MCP-only or display-only labels).
+  scope: 'user' | 'project' | 'local' | 'managed' | 'builtin'
   isEnabled: boolean
   errorCount: number
   errors: PluginError[]
@@ -50,7 +53,8 @@ export type UnifiedFailedPluginItem = {
   id: string
   name: string
   marketplace: string
-  scope: UnifiedItemScope
+  // Derived from getPluginEditableScopes(), which only yields persisted scopes.
+  scope: PersistablePluginScope
   errorCount: number
   errors: PluginError[]
 }

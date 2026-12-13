@@ -62,7 +62,7 @@ function baseMetadata(
   messageId: string,
   toolName: string,
   waitMs: number | undefined,
-): { [key: string]: boolean | number | undefined } {
+): { [key: string]: string | boolean | number | undefined } {
   return {
     messageID:
       messageId as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,

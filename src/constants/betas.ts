@@ -15,3 +15,7 @@ export const TOKEN_EFFICIENT_TOOLS_BETA_HEADER =
 export const SUMMARIZE_CONNECTOR_TEXT_BETA_HEADER = ''
 export const AFK_MODE_BETA_HEADER = ''
 export const CLI_INTERNAL_BETA_HEADER = ''
+// Ant-only cached-microcompact beta. Stripped from external builds; kept as an
+// empty placeholder to match the other ant-only headers above. The
+// `feature('CACHED_MICROCOMPACT')` gate in claude.ts is false for this build.
+export const CACHE_EDITING_BETA_HEADER = ''

@@ -303,7 +303,20 @@ export function renderToolResultMessage(
 
   const finalAssistantMessage = createAssistantMessage({
     content: completionMessage,
-    usage: { ...usage, inference_geo: null, iterations: null, speed: null },
+    // The output schema's usage is `z.input` — its nullable fields surface as
+    // optional. BetaUsage requires them present (nullable). Fill the gaps so
+    // the shape matches the SDK type.
+    usage: {
+      ...usage,
+      cache_creation: usage.cache_creation ?? null,
+      cache_creation_input_tokens: usage.cache_creation_input_tokens ?? null,
+      cache_read_input_tokens: usage.cache_read_input_tokens ?? null,
+      server_tool_use: usage.server_tool_use ?? null,
+      service_tier: usage.service_tier ?? null,
+      inference_geo: null,
+      iterations: null,
+      speed: null,
+    },
   })
 
   return (

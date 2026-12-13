@@ -5,6 +5,8 @@
  * and degrade gracefully.
  */
 
+import type { APIError } from '@anthropic-ai/sdk'
+
 export type OverageDisabledReason =
   | 'out_of_credits'
   | 'overage_not_provisioned'
@@ -26,9 +28,11 @@ export interface ClaudeAiLimits {
   isUsingOverage: boolean
   resetsAt?: number
   rateLimitType?: string
+  utilization?: number
   overageStatus?: string
   overageResetsAt?: number
   overageDisabledReason?: OverageDisabledReason
+  surpassedThreshold?: number
 }
 
 export function useClaudeAiLimits(): ClaudeAiLimits {
@@ -44,18 +48,28 @@ export function getRateLimitErrorMessage(..._args: unknown[]): string {
 export function isExtraUsageAllowed(): boolean {
   return false
 }
-export function getRawUtilization(): Record<string, unknown> {
+export interface RawUtilizationWindow {
+  utilization: number
+  resets_at: number
+}
+
+export interface RawUtilization {
+  five_hour?: RawUtilizationWindow
+  seven_day?: RawUtilizationWindow
+}
+
+export function getRawUtilization(): RawUtilization {
   return {}
 }
 export const currentLimits: { isUsingOverage: boolean } = {
   isUsingOverage: false,
 }
-export function extractQuotaStatusFromError(): null {
-  return null
-}
-export function extractQuotaStatusFromHeaders(): null {
-  return null
-}
+// Parameter signatures mirror the real implementation so header/error call
+// sites in claude.ts compile; the stubs never inspect their arguments.
+export function extractQuotaStatusFromError(_error: APIError): void {}
+export function extractQuotaStatusFromHeaders(
+  _headers: globalThis.Headers,
+): void {}
 export function getClaudeAiLimits(): ClaudeAiLimits {
   return {
     status: 'allowed',
@@ -63,10 +77,13 @@ export function getClaudeAiLimits(): ClaudeAiLimits {
     isUsingOverage: false,
   }
 }
-export function getRateLimitWarning(): null {
+export function getRateLimitWarning(
+  _limits: ClaudeAiLimits,
+  _model: string,
+): string | null {
   return null
 }
-export function getUsingOverageText(): null {
+export function getUsingOverageText(_limits: ClaudeAiLimits): string | null {
   return null
 }
 export const statusListeners: Set<(limits: ClaudeAiLimits) => void> = new Set()

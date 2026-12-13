@@ -24,7 +24,10 @@ export type ResolvedSeccompPaths = {
 }
 
 function vendorArch(): string | null {
-  switch (process.arch) {
+  // Bun's `process.arch` is typed as the narrow Architecture union, but at
+  // runtime it can also report the kernel-style names ('x86_64'/'aarch64')
+  // depending on the platform, so widen to string before matching.
+  switch (process.arch as string) {
     case 'x64':
     case 'x86_64':
       return 'x64'

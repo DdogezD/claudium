@@ -143,6 +143,17 @@ export function startHookSpan(...args: any[]): any {
   return { end: () => {}, setAttribute: () => {} };
 }
 
+/**
+ * Context attached to an LLM request span. Real telemetry builds populate this
+ * only when beta tracing is enabled; the stub keeps the type so callers
+ * (claude.ts) type-check against the real shape.
+ */
+export type LLMRequestNewContext = {
+  systemPrompt: string
+  querySource: string
+  tools: string
+}
+
 export function startLLMRequestSpan(...args: any[]): any {
   return { end: () => {}, setAttribute: () => {} };
 }

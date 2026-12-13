@@ -17,6 +17,7 @@ import {
   normalizeApiKeyForConfig,
 } from './authPortable.js'
 import {
+  type AccountInfo,
   checkHasTrustDialogAccepted,
   getGlobalConfig,
   saveGlobalConfig,
@@ -481,8 +482,19 @@ export function getAuthTokenSource(): { source: string; hasToken: boolean } {
 
 /**
  * Stub: OAuth has been stripped. Returns null.
+ *
+ * The return shape mirrors the upstream OAuth token set so callers that read
+ * `.accessToken` after a null check keep a real (if unreachable) type. All
+ * such paths throw "No claude.ai OAuth token available" before use.
  */
-export function getClaudeAIOAuthTokens(): null {
+export type ClaudeAIOAuthTokens = {
+  accessToken: string
+  refreshToken: string | null
+  expiresAt: number | null
+  scopes: string[]
+}
+
+export function getClaudeAIOAuthTokens(): ClaudeAIOAuthTokens | null {
   return null
 }
 
@@ -516,9 +528,11 @@ export function hasOpusAccess(): boolean {
 }
 
 /**
- * Stub: OAuth has been stripped. Returns undefined account info.
+ * Stub: OAuth has been stripped. Returns undefined account info. The type
+ * still reports `AccountInfo | undefined` (its real shape) so callers' optional
+ * chaining is typed correctly even though this build never populates it.
  */
-export function getOauthAccountInfo(): undefined {
+export function getOauthAccountInfo(): AccountInfo | undefined {
   return undefined
 }
 

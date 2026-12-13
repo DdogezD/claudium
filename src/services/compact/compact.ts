@@ -1326,7 +1326,9 @@ async function streamCompactSummary({
       const streamIter = streamingGen[Symbol.asyncIterator]()
       let next = await streamIter.next()
 
-      while (!next.done) {
+      // `done !== true` (not `!done`) lets TS narrow `next.value` away from
+      // the `void` done-result in this `strict: false` project.
+      while (next.done !== true) {
         const event = next.value
 
         if (

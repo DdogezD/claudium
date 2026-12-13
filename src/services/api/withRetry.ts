@@ -41,7 +41,7 @@ export const BASE_DELAY_MS = 500
 // bails immediately: during a capacity cascade each retry is 3-10× gateway
 // amplification, and the user never sees those fail anyway. New sources
 // default to no-retry — add here only if the user is waiting on the result.
-const FOREGROUND_529_RETRY_SOURCES = new Set<QuerySource>([
+const foreground529RetrySources: QuerySource[] = [
   'repl_main_thread',
   'repl_main_thread:outputStyle:custom',
   'repl_main_thread:outputStyle:Explanatory',
@@ -49,7 +49,6 @@ const FOREGROUND_529_RETRY_SOURCES = new Set<QuerySource>([
   'sdk',
   'agent:custom',
   'agent:default',
-  'agent:builtin',
   'compact',
   'hook_agent',
   'hook_prompt',
@@ -60,8 +59,14 @@ const FOREGROUND_529_RETRY_SOURCES = new Set<QuerySource>([
   // type-only). bash_classifier is ant-only; feature-gate so the string
   // tree-shakes out of external builds (excluded-strings.txt).
   'auto_mode',
-  ...(feature('BASH_CLASSIFIER') ? (['bash_classifier'] as const) : []),
-])
+]
+if (feature('BASH_CLASSIFIER')) {
+  foreground529RetrySources.push('bash_classifier')
+}
+
+const FOREGROUND_529_RETRY_SOURCES = new Set<QuerySource>(
+  foreground529RetrySources,
+)
 
 function shouldRetry529(querySource: QuerySource | undefined): boolean {
   // undefined → retry (conservative for untagged call paths)

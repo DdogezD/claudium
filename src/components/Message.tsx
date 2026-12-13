@@ -1,6 +1,7 @@
 import { feature } from 'bun:bundle'
 import type { BetaContentBlock } from '@anthropic-ai/sdk/resources/beta/messages/messages.mjs'
 import type {
+  ContentBlockParam,
   ImageBlockParam,
   TextBlockParam,
   ThinkingBlockParam,
@@ -276,11 +277,9 @@ function UserMessage({
   addMargin: boolean
   tools: Tools
   progressMessagesForMessage: ProgressMessage[]
-  param:
-    | TextBlockParam
-    | ImageBlockParam
-    | ToolUseBlockParam
-    | ToolResultBlockParam
+  // `message.message.content` is `ContentBlockParam[]`; the switch below only
+  // renders text/image/tool_result, but the prop must accept the full union.
+  param: ContentBlockParam
   style?: 'condensed'
   verbose: boolean
   imageIndex?: number
