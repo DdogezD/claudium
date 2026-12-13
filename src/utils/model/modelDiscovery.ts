@@ -40,11 +40,9 @@ export function buildModelDiscoveryUrls(baseURL: string | undefined): {
   }
   try {
     const url = new URL(baseURL)
-    const hostname = url.hostname.toLowerCase().replace(/\.$/, '')
     if (
       !['http:', 'https:'].includes(url.protocol) ||
-      url.username || url.password ||
-      hostname === 'anthropic.com' || hostname.endsWith('.anthropic.com')
+      url.username || url.password
     ) return null
     const path = url.pathname.replace(/\/+$/, '')
     url.pathname = path

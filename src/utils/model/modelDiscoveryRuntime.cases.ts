@@ -45,8 +45,8 @@ afterAll(() => {
 })
 
 describe('runtime model discovery wiring', () => {
-  test('skips missing and official endpoints before resolving authentication', async () => {
-    for (const endpoint of [undefined, '', 'https://api.anthropic.com', 'invalid']) {
+  test('skips missing and malformed endpoints before resolving authentication', async () => {
+    for (const endpoint of [undefined, '', 'invalid']) {
       if (endpoint === undefined) delete process.env.ANTHROPIC_BASE_URL
       else process.env.ANTHROPIC_BASE_URL = endpoint
       await refreshDiscoveredModels()
@@ -54,6 +54,14 @@ describe('runtime model discovery wiring', () => {
     }
     expect(readAuth).not.toHaveBeenCalled()
     expect(fetchFn).not.toHaveBeenCalled()
+  })
+
+  test('discovers from a fully qualified host', async () => {
+    process.env.ANTHROPIC_BASE_URL = 'https://gateway.test.'
+    await refreshDiscoveredModels()
+    expect(fetchFn).toHaveBeenCalledTimes(1)
+    expect(fetchFn.mock.calls[0]![0]).toBe('https://gateway.test./v1/models')
+    expect(getDiscoveredModels()).toEqual([{ id: 'runtime-model' }])
   })
 
   test('uses only the configured endpoint, effective auth and transport', async () => {

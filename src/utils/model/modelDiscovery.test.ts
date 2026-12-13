@@ -58,7 +58,7 @@ describe('model discovery URL and response parsing', () => {
       .toBe('https://gateway.test/v1/models')
   })
 
-  test('rejects absent, malformed, official and credential-bearing endpoints', () => {
+  test('rejects absent, malformed and credential-bearing endpoints', () => {
     for (const value of [
       undefined, '', 'not a URL', 'file:///tmp/models', 'ftp://gateway.test',
       'https://user:pass@gateway.test', 'https://user@gateway.test',
@@ -67,9 +67,19 @@ describe('model discovery URL and response parsing', () => {
       'https://gateway.test/?a=1', 'https://gateway.test/#frag',
       'https://gateway.test/?', 'https://gateway.test/#',
       ' https://gateway.test', 'https://gate\nway.test',
-      'https://api.anthropic.com', 'http://API.ANTHROPIC.COM:1234/v1',
-      'https://api.anthropic.com./', 'https://api-staging.anthropic.com/v1',
     ]) expect(buildModelDiscoveryUrls(value)).toBeNull()
+  })
+
+  test('keeps a fully qualified host, its port and its casing rules', () => {
+    expect(buildModelDiscoveryUrls('https://gateway.test./')).toEqual({
+      endpoint: 'https://gateway.test.',
+      primary: 'https://gateway.test./v1/models',
+      fallback: 'https://gateway.test./models',
+    })
+    expect(buildModelDiscoveryUrls('http://GATEWAY.TEST.:8080/v1')?.primary)
+      .toBe('http://gateway.test.:8080/v1/models')
+    expect(buildModelDiscoveryUrls('https://gateway.test./team/')?.fallback)
+      .toBe('https://gateway.test./team/models')
   })
 
   test('resolves CLIProxyAPI Claude IDs before exposing models', () => {
@@ -135,8 +145,7 @@ describe('model discovery requests', () => {
     const empty = h.service.getDiscoveredModels()
     const base = h.getConnection()
     for (const connection of [
-      null, { ...base, baseURL: undefined }, { ...base, baseURL: 'https://api.anthropic.com' },
-      { ...base, baseURL: 'invalid' },
+      null, { ...base, baseURL: undefined }, { ...base, baseURL: 'invalid' },
       { ...base, unixSocket: '/tmp/fake.sock' }, { ...base, essentialTrafficOnly: true },
     ]) {
       h.setConnection(connection)
