@@ -41,8 +41,8 @@ const SLOW_OPERATION_THRESHOLD_MS = (() => {
 export { SLOW_OPERATION_THRESHOLD_MS }
 
 /**
- * Extract the first stack frame outside this file, so the DevBar warning
- * points at the actual caller instead of a useless `Object{N keys}`.
+ * Extract the first stack frame outside this file, so the slow-operation
+ * warning points at the actual caller instead of a useless `Object{N keys}`.
  * Only called when an operation was actually slow — never on the fast path.
  */
 export function callerFrame(stack: string | undefined): string {

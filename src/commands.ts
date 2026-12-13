@@ -68,7 +68,6 @@ import heapDump from './commands/heapdump/index.js'
 // bridge-kick removed (bridge stripped)
 import version from './commands/version.js'
 import summary from './commands/summary/index.js'
-import antTrace from './commands/ant-trace/index.js'
 import perfIssue from './commands/perf-issue/index.js'
 import sandboxToggle from './commands/sandbox-toggle/index.js'
 import { logError } from './utils/log.js'
@@ -141,7 +140,6 @@ export const INTERNAL_ONLY_COMMANDS = [
   share,
   summary,
   // teleport removed
-  antTrace,
   perfIssue,
   env,
   debugToolCall,

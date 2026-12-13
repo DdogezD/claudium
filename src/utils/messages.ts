@@ -143,7 +143,7 @@ import { TASK_UPDATE_TOOL_NAME } from '../tools/TaskUpdateTool/constants.js'
 import type { PermissionMode } from '../types/permissions.js'
 import { normalizeToolInput, normalizeToolInputForAPI } from './api.js'
 import { getCurrentProjectConfig } from './config.js'
-import { logAntError, logForDebugging } from './debug.js'
+import { logForDebugging } from './debug.js'
 import { stripIdeContextTags } from './displayTags.js'
 import { hasEmbeddedSearchTools } from './embeddedTools.js'
 import { formatFileSize } from './format.js'
@@ -4144,12 +4144,6 @@ You have exited auto mode. The user may now want to interact more directly. You 
     return []
   }
 
-  logAntError(
-    'normalizeAttachmentForAPI',
-    new Error(
-      `Unknown attachment type: ${(attachment as { type: string }).type}`,
-    ),
-  )
   return []
 }
 

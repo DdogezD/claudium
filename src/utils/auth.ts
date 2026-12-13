@@ -22,7 +22,7 @@ import {
   getGlobalConfig,
   saveGlobalConfig,
 } from './config.js'
-import { logAntError, logForDebugging } from './debug.js'
+import { logForDebugging } from './debug.js'
 import {
   isBareMode,
   isEnvTruthy,
@@ -244,10 +244,6 @@ async function _executeApiKeyHelper(
   if (isApiKeyHelperFromProjectOrLocalSettings()) {
     const hasTrust = checkHasTrustDialogAccepted()
     if (!hasTrust && !isNonInteractiveSession) {
-      const error = new Error(
-        'Security: apiKeyHelper executed before workspace trust is confirmed. Report this issue to the project maintainers.',
-      )
-      logAntError('apiKeyHelper invoked before trust check', error)
       logEvent('tengu_apiKeyHelper_missing_trust11', {})
       return null
     }

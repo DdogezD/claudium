@@ -251,9 +251,3 @@ const updateLatestDebugLogSymlink = memoize(async (): Promise<void> => {
     // Silently fail if symlink creation fails
   }
 })
-
-/**
- * No-op retained for API compatibility. Ant-only error logging is removed in
- * external builds.
- */
-export function logAntError(_context: string, _error: unknown): void {}
