@@ -39,12 +39,6 @@ import status from './commands/status/index.js'
 import tasks from './commands/tasks/index.js'
 // teleport removed (CCR stripped)
 import terminalSetup from './commands/terminalSetup/index.js'
-/* eslint-disable @typescript-eslint/no-require-imports */
-const agentsPlatform =
-  process.env.USER_TYPE === 'ant'
-    ? require('./commands/agents-platform/index.js').default
-    : null
-/* eslint-enable @typescript-eslint/no-require-imports */
 import securityReview from './commands/security-review.js'
 import bughunter from './commands/bughunter/index.js'
 // usage removed (Anthropic online service)
@@ -193,7 +187,6 @@ export const INTERNAL_ONLY_COMMANDS = [
   perfIssue,
   env,
   debugToolCall,
-  agentsPlatform,
   autofixPr,
 ].filter(Boolean)
 
@@ -269,9 +262,6 @@ const COMMANDS = memoize((): Command[] => [
   terminalSetup,
   ...(workflowsCmd ? [workflowsCmd] : []),
   ...(torch ? [torch] : []),
-  ...(process.env.USER_TYPE === 'ant' && !process.env.IS_DEMO
-    ? INTERNAL_ONLY_COMMANDS
-    : []),
 ])
 
 export const builtInCommandNames = memoize(

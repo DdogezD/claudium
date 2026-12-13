@@ -46,7 +46,6 @@ import {
 } from './claudemd.js'
 import { dirname, parse, relative, resolve } from 'path'
 import { getCwd } from 'src/utils/cwd.js'
-import { getViewedTeammateTask } from '../state/selectors.js'
 import { logError } from './log.js'
 import { logAntError } from './debug.js'
 import { isENOENT, toError } from './errors.js'
@@ -230,21 +229,10 @@ import { memoryAge, memoryFreshnessText } from '../memdir/memoryAge.js'
 import { getAutoMemPath, isAutoMemoryEnabled } from '../memdir/paths.js'
 import { getAgentMemoryDir } from '../tools/AgentTool/agentMemory.js'
 import {
-  readUnreadMessages,
-  markMessagesAsReadByPredicate,
-  isShutdownApproved,
-  isStructuredProtocolMessage,
-  isIdleNotification,
-} from './teammateMailbox.js'
-import {
   getAgentName,
   getAgentId,
   getTeamName,
-  isTeamLead,
 } from './teammate.js'
-import { isInProcessTeammate } from './teammateContext.js'
-import { removeTeammateFromTeamFile } from './swarm/teamHelpers.js'
-import { unassignTeammateTasks } from './tasks.js'
 import { getCompanionIntroAttachment } from '../buddy/prompt.js'
 
 export const TODO_REMINDER_CONFIG = {
@@ -282,10 +270,6 @@ export const RELEVANT_MEMORIES_CONFIG = {
   // resets the counter — old attachments are gone from context, so
   // re-surfacing is valid.
   MAX_SESSION_BYTES: 60 * 1024,
-} as const
-
-export const VERIFY_PLAN_REMINDER_CONFIG = {
-  TURNS_BETWEEN_REMINDERS: 10,
 } as const
 
 export type FileAttachment = {
@@ -3419,11 +3403,6 @@ async function getTaskReminderAttachments(
     return []
   }
 
-  // Skip for ant users
-  if (process.env.USER_TYPE === 'ant') {
-    return []
-  }
-
   // When SendUserMessage is in the toolkit, it's the primary communication
   // channel and the model is always told to use it (#20467). TaskUpdate
   // becomes a side channel — nudging the model about it conflicts with the
@@ -3569,242 +3548,12 @@ async function getAsyncHookResponseAttachments(): Promise<Attachment[]> {
  * allowing teammates to receive messages without waiting for the turn to end.
  */
 async function getTeammateMailboxAttachments(
-  toolUseContext: ToolUseContext,
+  _toolUseContext: ToolUseContext,
 ): Promise<Attachment[]> {
   if (!isAgentSwarmsEnabled()) {
     return []
   }
-  if (process.env.USER_TYPE !== 'ant') {
-    return []
-  }
-
-  // Get AppState early to check for team lead status
-  const appState = toolUseContext.getAppState()
-
-  // Use agent name from helper (checks AsyncLocalStorage, then dynamicTeamContext)
-  const envAgentName = getAgentName()
-
-  // Get team name (checks AsyncLocalStorage, dynamicTeamContext, then AppState)
-  const teamName = getTeamName(appState.teamContext)
-
-  // Check if we're the team lead (uses shared logic from swarm utils)
-  const teamLeadStatus = isTeamLead(appState.teamContext)
-
-  // Check if viewing a teammate's transcript (for in-process teammates)
-  const viewedTeammate = getViewedTeammateTask(appState)
-
-  // Resolve agent name based on who we're VIEWING:
-  // - If viewing a teammate, use THEIR name (to read from their mailbox)
-  // - Otherwise use env var if set, or leader's name if we're the team lead
-  let agentName = viewedTeammate?.identity.agentName ?? envAgentName
-  if (!agentName && teamLeadStatus && appState.teamContext) {
-    const leadAgentId = appState.teamContext.leadAgentId
-    // Look up the lead's name from agents map (not the UUID)
-    agentName = appState.teamContext.teammates[leadAgentId]?.name || 'team-lead'
-  }
-
-  logForDebugging(
-    `[SwarmMailbox] getTeammateMailboxAttachments called: envAgentName=${envAgentName}, isTeamLead=${teamLeadStatus}, resolved agentName=${agentName}, teamName=${teamName}`,
-  )
-
-  // Only check inbox if running as an agent in a swarm or team lead
-  if (!agentName) {
-    logForDebugging(
-      `[SwarmMailbox] Not checking inbox - not in a swarm or team lead`,
-    )
-    return []
-  }
-
-  logForDebugging(
-    `[SwarmMailbox] Checking inbox for agent="${agentName}" team="${teamName || 'default'}"`,
-  )
-
-  // Check mailbox for unread messages (routes to in-process or file-based)
-  // Filter out structured protocol messages (permission requests/responses, shutdown
-  // messages, etc.) — these must be left unread for useInboxPoller to route to their
-  // proper handlers (workerPermissions queue, sandbox queue, etc.). Without filtering,
-  // attachment generation races with InboxPoller: whichever reads first marks all
-  // messages as read, and if attachments wins, protocol messages get bundled as raw
-  // LLM context text instead of being routed to their UI handlers.
-  const allUnreadMessages = await readUnreadMessages(agentName, teamName)
-  const unreadMessages = allUnreadMessages.filter(
-    m => !isStructuredProtocolMessage(m.text),
-  )
-  logForDebugging(
-    `[MailboxBridge] Found ${allUnreadMessages.length} unread message(s) for "${agentName}" (${allUnreadMessages.length - unreadMessages.length} structured protocol messages filtered out)`,
-  )
-
-  // Also check AppState.inbox for pending messages (queued mid-turn by useInboxPoller)
-  // IMPORTANT: appState.inbox contains messages FROM teammates TO the leader.
-  // Only show these when viewing the leader's transcript (not a teammate's).
-  // When viewing a teammate, their messages come from the file-based mailbox above.
-  // In-process teammates share AppState with the leader — appState.inbox contains
-  // the LEADER's queued messages, not the teammate's. Skip it to prevent leakage
-  // (including self-echo from broadcasts). Teammates receive messages exclusively
-  // through their file-based mailbox + waitForNextPromptOrShutdown.
-  // Note: viewedTeammate was already computed above for agentName resolution
-  const pendingInboxMessages =
-    viewedTeammate || isInProcessTeammate()
-      ? [] // Viewing teammate or running as in-process teammate - don't show leader's inbox
-      : appState.inbox.messages.filter(m => m.status === 'pending')
-  logForDebugging(
-    `[SwarmMailbox] Found ${pendingInboxMessages.length} pending message(s) in AppState.inbox`,
-  )
-
-  // Combine both sources of messages WITH DEDUPLICATION
-  // The same message could exist in both file mailbox and AppState.inbox due to race conditions:
-  // 1. getTeammateMailboxAttachments reads file -> finds message M
-  // 2. InboxPoller reads same file -> queues M in AppState.inbox
-  // 3. getTeammateMailboxAttachments reads AppState -> finds M again
-  // We deduplicate using from+timestamp+text prefix as the key
-  const seen = new Set<string>()
-  let allMessages: Array<{
-    from: string
-    text: string
-    timestamp: string
-    color?: string
-    summary?: string
-  }> = []
-
-  for (const m of [...unreadMessages, ...pendingInboxMessages]) {
-    const key = `${m.from}|${m.timestamp}|${m.text.slice(0, 100)}`
-    if (!seen.has(key)) {
-      seen.add(key)
-      allMessages.push({
-        from: m.from,
-        text: m.text,
-        timestamp: m.timestamp,
-        color: m.color,
-        summary: m.summary,
-      })
-    }
-  }
-
-  // Collapse multiple idle notifications per agent — keep only the latest.
-  // Single pass to parse, then filter without re-parsing.
-  const idleAgentByIndex = new Map<number, string>()
-  const latestIdleByAgent = new Map<string, number>()
-  for (let i = 0; i < allMessages.length; i++) {
-    const idle = isIdleNotification(allMessages[i]!.text)
-    if (idle) {
-      idleAgentByIndex.set(i, idle.from)
-      latestIdleByAgent.set(idle.from, i)
-    }
-  }
-  if (idleAgentByIndex.size > latestIdleByAgent.size) {
-    const beforeCount = allMessages.length
-    allMessages = allMessages.filter((_m, i) => {
-      const agent = idleAgentByIndex.get(i)
-      if (agent === undefined) return true
-      return latestIdleByAgent.get(agent) === i
-    })
-    logForDebugging(
-      `[SwarmMailbox] Collapsed ${beforeCount - allMessages.length} duplicate idle notification(s)`,
-    )
-  }
-
-  if (allMessages.length === 0) {
-    logForDebugging(`[SwarmMailbox] No messages to deliver, returning empty`)
-    return []
-  }
-
-  logForDebugging(
-    `[SwarmMailbox] Returning ${allMessages.length} message(s) as attachment for "${agentName}" (${unreadMessages.length} from file, ${pendingInboxMessages.length} from AppState, after dedup)`,
-  )
-
-  // Build the attachment BEFORE marking messages as processed
-  // This prevents message loss if any operation below fails
-  const attachment: Attachment[] = [
-    {
-      type: 'teammate_mailbox',
-      messages: allMessages,
-    },
-  ]
-
-  // Mark only non-structured mailbox messages as read after attachment is built.
-  // Structured protocol messages stay unread for useInboxPoller to handle.
-  if (unreadMessages.length > 0) {
-    await markMessagesAsReadByPredicate(
-      agentName,
-      m => !isStructuredProtocolMessage(m.text),
-      teamName,
-    )
-    logForDebugging(
-      `[MailboxBridge] marked ${unreadMessages.length} non-structured message(s) as read for agent="${agentName}" team="${teamName || 'default'}"`,
-    )
-  }
-
-  // Process shutdown_approved messages - remove teammates from team file
-  // This mirrors what useInboxPoller does in interactive mode (lines 546-606)
-  // In -p mode, useInboxPoller doesn't run, so we must handle this here
-  if (teamLeadStatus && teamName) {
-    for (const m of allMessages) {
-      const shutdownApproval = isShutdownApproved(m.text)
-      if (shutdownApproval) {
-        const teammateToRemove = shutdownApproval.from
-        logForDebugging(
-          `[SwarmMailbox] Processing shutdown_approved from ${teammateToRemove}`,
-        )
-
-        // Find the teammate ID by name
-        const teammateId = appState.teamContext?.teammates
-          ? Object.entries(appState.teamContext.teammates).find(
-              ([, t]) => t.name === teammateToRemove,
-            )?.[0]
-          : undefined
-
-        if (teammateId) {
-          // Remove from team file
-          removeTeammateFromTeamFile(teamName, {
-            agentId: teammateId,
-            name: teammateToRemove,
-          })
-          logForDebugging(
-            `[SwarmMailbox] Removed ${teammateToRemove} from team file`,
-          )
-
-          // Unassign tasks owned by this teammate
-          await unassignTeammateTasks(
-            teamName,
-            teammateId,
-            teammateToRemove,
-            'shutdown',
-          )
-
-          // Remove from teamContext in AppState
-          toolUseContext.setAppState(prev => {
-            if (!prev.teamContext?.teammates) return prev
-            if (!(teammateId in prev.teamContext.teammates)) return prev
-            const { [teammateId]: _, ...remainingTeammates } =
-              prev.teamContext.teammates
-            return {
-              ...prev,
-              teamContext: {
-                ...prev.teamContext,
-                teammates: remainingTeammates,
-              },
-            }
-          })
-        }
-      }
-    }
-  }
-
-  // Mark AppState inbox messages as processed LAST, after attachment is built
-  // This ensures messages aren't lost if earlier operations fail
-  if (pendingInboxMessages.length > 0) {
-    const pendingIds = new Set(pendingInboxMessages.map(m => m.id))
-    toolUseContext.setAppState(prev => ({
-      ...prev,
-      inbox: {
-        messages: prev.inbox.messages.map(m =>
-          pendingIds.has(m.id) ? { ...m, status: 'processed' as const } : m,
-        ),
-      },
-    }))
-  }
-
-  return attachment
+  return []
 }
 
 /**
@@ -3901,70 +3650,13 @@ function getMaxBudgetUsdAttachment(maxBudgetUsd?: number): Attachment[] {
 }
 
 /**
- * Count human turns since plan mode exit (plan_mode_exit attachment).
- * Returns 0 if no plan_mode_exit attachment found.
- *
- * tool_result messages are type:'user' without isMeta, so filter by
- * toolUseResult to avoid counting them — otherwise the 10-turn reminder
- * interval fires every ~10 tool calls instead of ~10 human turns.
- */
-export function getVerifyPlanReminderTurnCount(messages: Message[]): number {
-  let turnCount = 0
-  for (let i = messages.length - 1; i >= 0; i--) {
-    const message = messages[i]
-    if (message && isHumanTurn(message)) {
-      turnCount++
-    }
-    // Stop counting at plan_mode_exit attachment (marks when implementation started)
-    if (
-      message?.type === 'attachment' &&
-      message.attachment.type === 'plan_mode_exit'
-    ) {
-      return turnCount
-    }
-  }
-  // No plan_mode_exit found
-  return 0
-}
-
-/**
  * Get verify plan reminder attachment if the model hasn't called VerifyPlanExecution yet.
  */
 async function getVerifyPlanReminderAttachment(
-  messages: Message[] | undefined,
-  toolUseContext: ToolUseContext,
+  _messages: Message[] | undefined,
+  _toolUseContext: ToolUseContext,
 ): Promise<Attachment[]> {
-  if (
-    process.env.USER_TYPE !== 'ant' ||
-    !isEnvTruthy(process.env.CLAUDE_CODE_VERIFY_PLAN)
-  ) {
-    return []
-  }
-
-  const appState = toolUseContext.getAppState()
-  const pending = appState.pendingPlanVerification
-
-  // Only remind if plan exists and verification not started or completed
-  if (
-    !pending ||
-    pending.verificationStarted ||
-    pending.verificationCompleted
-  ) {
-    return []
-  }
-
-  // Only remind every N turns
-  if (messages && messages.length > 0) {
-    const turnCount = getVerifyPlanReminderTurnCount(messages)
-    if (
-      turnCount === 0 ||
-      turnCount % VERIFY_PLAN_REMINDER_CONFIG.TURNS_BETWEEN_REMINDERS !== 0
-    ) {
-      return []
-    }
-  }
-
-  return [{ type: 'verify_plan_reminder' }]
+  return []
 }
 
 export function getCompactionReminderAttachment(

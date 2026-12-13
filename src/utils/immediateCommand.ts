@@ -8,8 +8,8 @@ import { getFeatureValue_CACHED_MAY_BE_STALE } from '../services/analytics-stub.
  * Always enabled for ants; gated by experiment for external users.
  */
 export function shouldInferenceConfigCommandBeImmediate(): boolean {
-  return (
-    process.env.USER_TYPE === 'ant' ||
-    getFeatureValue_CACHED_MAY_BE_STALE('tengu_immediate_model_command', false)
+  return getFeatureValue_CACHED_MAY_BE_STALE(
+    'tengu_immediate_model_command',
+    false,
   )
 }

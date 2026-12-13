@@ -1,12 +1,6 @@
-import { isEnvTruthy } from 'src/utils/envUtils.js'
-
 type OauthConfigType = 'prod' | 'staging' | 'local'
 
 function getOauthConfigType(): OauthConfigType {
-  if (process.env.USER_TYPE === 'ant') {
-    if (isEnvTruthy(process.env.USE_LOCAL_OAUTH)) return 'local'
-    if (isEnvTruthy(process.env.USE_STAGING_OAUTH)) return 'staging'
-  }
   return 'prod'
 }
 

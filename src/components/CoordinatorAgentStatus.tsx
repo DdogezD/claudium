@@ -122,12 +122,7 @@ export function CoordinatorTaskPanel(): React.ReactNode {
  * stays accurate without needing its own tick.
  */
 export function useCoordinatorTaskCount(): number {
-  const tasks = useAppState(s => s.tasks)
-  return React.useMemo(() => {
-    if ("external" !== 'ant') return 0
-    const count = getVisibleAgentTasks(tasks).length
-    return count > 0 ? count + 1 : 0
-  }, [tasks])
+  return 0
 }
 
 function MainLine({

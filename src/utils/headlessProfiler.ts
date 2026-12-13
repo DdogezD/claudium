@@ -7,7 +7,7 @@
  * - Time to first API response (TTFT)
  *
  * Uses Node.js built-in performance hooks API for standard timing measurement.
- * Sampled logging: 100% of ant users, 5% of external users.
+ * Sampled logging: 5% of users.
  *
  * Set CLAUDE_CODE_PROFILE_STARTUP=1 for detailed logging output.
  */
@@ -26,12 +26,10 @@ import { jsonStringify } from './slowOperations.js'
 // eslint-disable-next-line custom-rules/no-process-env-top-level
 const DETAILED_PROFILING = isEnvTruthy(process.env.CLAUDE_CODE_PROFILE_STARTUP)
 
-// Sampling for Statsig logging: 100% ant, 5% external
+// Sampling for Statsig logging: 5%
 // Decision made once at module load - non-sampled users pay no profiling cost
 const STATSIG_SAMPLE_RATE = 0.05
-// eslint-disable-next-line custom-rules/no-process-env-top-level
-const STATSIG_LOGGING_SAMPLED =
-  process.env.USER_TYPE === 'ant' || Math.random() < STATSIG_SAMPLE_RATE
+const STATSIG_LOGGING_SAMPLED = Math.random() < STATSIG_SAMPLE_RATE
 
 // Enable profiling if either detailed mode OR sampled for Statsig
 const SHOULD_PROFILE = DETAILED_PROFILING || STATSIG_LOGGING_SAMPLED

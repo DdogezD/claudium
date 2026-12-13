@@ -4,10 +4,6 @@ import {
   type NetworkHostPattern,
   shouldAllowManagedSandboxDomainsOnly,
 } from 'src/utils/sandbox/sandbox-adapter.js'
-import {
-  type AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
-  logEvent,
-} from '../../services/analytics-stub.js'
 import { Select } from '../CustomSelect/select.js'
 import { PermissionDialog } from './PermissionDialog.js'
 
@@ -24,17 +20,6 @@ export function SandboxPermissionRequest({
   onUserResponse,
 }: SandboxPermissionRequestProps): React.ReactNode {
   function onSelect(value: string) {
-    // We may want to better unify this dialog with other permission dialogs
-    // and use their logging, but this is slightly different and we don't have
-    // the tool context here. For now, just use basic logging for basic data.
-    if ("external" === 'ant') {
-      logEvent('tengu_sandbox_network_dialog_result', {
-        host: host as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
-        result:
-          value as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
-      })
-    }
-
     switch (value) {
       case 'yes':
         onUserResponse({ allow: true, persistToSettings: false })
@@ -89,13 +74,6 @@ export function SandboxPermissionRequest({
             options={options}
             onChange={onSelect}
             onCancel={() => {
-              if ("external" === 'ant') {
-                logEvent('tengu_sandbox_network_dialog_result', {
-                  host: host as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
-                  result:
-                    'cancel' as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
-                })
-              }
               onUserResponse({ allow: false, persistToSettings: false })
             }}
           />

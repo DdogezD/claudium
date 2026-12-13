@@ -27,7 +27,6 @@ import {
   type ToolPermissionContext,
   type Tools,
   type ToolUseContext,
-  toolMatchesName,
 } from '../Tool.js'
 import type {
   AgentDefinition,
@@ -144,11 +143,6 @@ export interface DeferredBuiltinTool {
   isLoaded: boolean
 }
 
-export interface SystemToolDetail {
-  name: string
-  tokens: number
-}
-
 export interface SystemPromptSectionDetail {
   name: string
   tokens: number
@@ -197,12 +191,6 @@ export interface ContextData {
   readonly model: string
   readonly memoryFiles: MemoryFile[]
   readonly mcpTools: McpTool[]
-  /** Ant-only: per-tool breakdown of deferred built-in tools */
-  readonly deferredBuiltinTools?: DeferredBuiltinTool[]
-  /** Ant-only: per-tool breakdown of always-loaded built-in tools */
-  readonly systemTools?: SystemToolDetail[]
-  /** Ant-only: per-section breakdown of system prompt */
-  readonly systemPromptSections?: SystemPromptSectionDetail[]
   readonly agents: Agent[]
   readonly slashCommands?: SlashCommandInfo
   /** Skill statistics */
@@ -370,7 +358,6 @@ async function countBuiltInToolTokens(
   builtInToolTokens: number
   deferredBuiltinDetails: DeferredBuiltinTool[]
   deferredBuiltinTokens: number
-  systemToolDetails: SystemToolDetail[]
 }> {
   const builtInTools = tools.filter(tool => !tool.isMcp)
   if (builtInTools.length < 1) {
@@ -378,7 +365,6 @@ async function countBuiltInToolTokens(
       builtInToolTokens: 0,
       deferredBuiltinDetails: [],
       deferredBuiltinTokens: 0,
-      systemToolDetails: [],
     }
   }
 
@@ -407,32 +393,6 @@ async function countBuiltInToolTokens(
           model,
         )
       : 0
-
-  // Build per-tool breakdown for always-loaded tools (ant-only, proportional
-  // split of the bulk count based on rough schema size estimation). Excludes
-  // SkillTool since its tokens are shown in the separate Skills category.
-  let systemToolDetails: SystemToolDetail[] = []
-  if (process.env.USER_TYPE === 'ant') {
-    const toolsForBreakdown = alwaysLoadedTools.filter(
-      t => !toolMatchesName(t, SKILL_TOOL_NAME),
-    )
-    if (toolsForBreakdown.length > 0) {
-      const estimates = toolsForBreakdown.map(t =>
-        roughTokenCountEstimation(jsonStringify(t.inputSchema ?? {})),
-      )
-      const estimateTotal = estimates.reduce((s, e) => s + e, 0) || 1
-      const distributable = Math.max(
-        0,
-        alwaysLoadedTokens - TOOL_TOKEN_COUNT_OVERHEAD,
-      )
-      systemToolDetails = toolsForBreakdown
-        .map((t, i) => ({
-          name: t.name,
-          tokens: Math.round((estimates[i]! / estimateTotal) * distributable),
-        }))
-        .sort((a, b) => b.tokens - a.tokens)
-    }
-  }
 
   // Count deferred builtin tools individually for details
   const deferredBuiltinDetails: DeferredBuiltinTool[] = []
@@ -501,7 +461,6 @@ async function countBuiltInToolTokens(
       builtInToolTokens: alwaysLoadedTokens + deferredTokens,
       deferredBuiltinDetails: [],
       deferredBuiltinTokens: 0,
-      systemToolDetails,
     }
   }
 
@@ -510,7 +469,6 @@ async function countBuiltInToolTokens(
     builtInToolTokens: alwaysLoadedTokens + loadedDeferredTokens,
     deferredBuiltinDetails,
     deferredBuiltinTokens: totalDeferredTokens - loadedDeferredTokens,
-    systemToolDetails,
   }
 }
 
@@ -948,13 +906,11 @@ export async function analyzeContextUsage(
 
   // Critical operations that should not fail due to skills
   const [
-    { systemPromptTokens, systemPromptSections },
+    { systemPromptTokens },
     { claudeMdTokens, memoryFileDetails },
     {
       builtInToolTokens,
-      deferredBuiltinDetails,
       deferredBuiltinTokens,
-      systemToolDetails,
     },
     { mcpToolTokens, mcpToolDetails, deferredToolTokens },
     { agentTokens, agentDetails },
@@ -1017,14 +973,10 @@ export async function analyzeContextUsage(
   }
 
   // Built-in tools right after system prompt (skills shown separately below)
-  // Ant users get a per-tool breakdown via systemToolDetails
   const systemToolsTokens = builtInToolTokens - skillFrontmatterTokens
   if (systemToolsTokens > 0) {
     cats.push({
-      name:
-        process.env.USER_TYPE === 'ant'
-          ? '[ANT-ONLY] System tools'
-          : 'System tools',
+      name: 'System tools',
       tokens: systemToolsTokens,
       color: 'inactive',
     })
@@ -1350,12 +1302,6 @@ export async function analyzeContextUsage(
     model: runtimeModel,
     memoryFiles: memoryFileDetails,
     mcpTools: mcpToolDetails,
-    deferredBuiltinTools:
-      process.env.USER_TYPE === 'ant' ? deferredBuiltinDetails : undefined,
-    systemTools:
-      process.env.USER_TYPE === 'ant' ? systemToolDetails : undefined,
-    systemPromptSections:
-      process.env.USER_TYPE === 'ant' ? systemPromptSections : undefined,
     agents: agentDetails,
     slashCommands:
       slashCommandTokens > 0

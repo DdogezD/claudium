@@ -1,18 +1,10 @@
 import { isEnvTruthy } from '../utils/envUtils.js'
 
-// Lazy read so ENABLE_GROWTHBOOK_DEV from globalSettings.env (applied after
-// module load) is picked up. USER_TYPE is a build-time define so it's safe.
+// Read lazily so env overrides applied after module load are picked up.
 export function getGrowthBookClientKey(): string {
-  const useExperimentalClientKey =
-    isEnvTruthy(process.env.CLAUDE_CODE_EXPERIMENTAL_BUILD) ||
-    (process.env.USER_TYPE === 'ant' &&
-      isEnvTruthy(process.env.ENABLE_GROWTHBOOK_DEV))
-
-  if (useExperimentalClientKey) {
+  if (isEnvTruthy(process.env.CLAUDE_CODE_EXPERIMENTAL_BUILD)) {
     return 'sdk-yZQvlplybuXjYh6L'
   }
 
-  return process.env.USER_TYPE === 'ant'
-    ? 'sdk-xRVcrliHIlrg4og4'
-    : 'sdk-zAZezfDKGoZuXXKe'
+  return 'sdk-zAZezfDKGoZuXXKe'
 }

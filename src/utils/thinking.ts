@@ -1,5 +1,3 @@
-// biome-ignore-all assist/source/organizeImports: ANT-ONLY import markers must not be reordered
-import { resolveAntModel } from './model/antModels.js'
 import type { Theme } from './theme.js'
 import { getCanonicalName } from './model/model.js'
 import { getSettingsWithErrors } from './settings/settings.js'
@@ -51,11 +49,6 @@ export function getRainbowColor(
 // TODO(inigo): add support for probing unknown models via API error detection
 // Thinking support detection (aligns with modelSupportsISP in betas.ts)
 export function modelSupportsThinking(model: string): boolean {
-  if (process.env.USER_TYPE === 'ant') {
-    if (resolveAntModel(model.toLowerCase())) {
-      return true
-    }
-  }
   // IMPORTANT: Do not change thinking support without notifying the model
   // launch DRI and research. This can greatly affect model quality and bashing.
   const canonical = getCanonicalName(model)

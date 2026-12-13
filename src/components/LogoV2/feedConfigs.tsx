@@ -26,22 +26,13 @@ export function createRecentActivityFeed(activities: LogOption[]): FeedConfig {
 }
 export function createWhatsNewFeed(releaseNotes: string[]): FeedConfig {
   const lines: FeedLine[] = releaseNotes.map(note => {
-    if (false) {
-      const match = note.match(/^(\d+\s+\w+\s+ago)\s+(.+)$/);
-      if (match) {
-        return {
-          timestamp: match[1],
-          text: match[2] || ''
-        };
-      }
-    }
     return {
       text: note
     };
   });
-  const emptyMessage = false ? 'Unable to fetch latest claude-cli-internal commits' : 'Check the Claudium changelog for updates';
+  const emptyMessage = 'Check the Claudium changelog for updates';
   return {
-    title: false ? "What's new [ANT-ONLY: Latest CC commits]" : "What's new",
+    title: "What's new",
     lines,
     footer: lines.length > 0 ? '/release-notes for more' : undefined,
     emptyMessage

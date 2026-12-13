@@ -1219,18 +1219,7 @@ export const AgentTool = buildTool({
   getActivityDescription(input) {
     return input?.description ?? 'Running task';
   },
-  async checkPermissions(input, context): Promise<PermissionResult> {
-    const appState = context.getAppState();
-
-    // Only route through auto mode classifier when in auto mode
-    // In all other modes, auto-approve sub-agent generation
-    // Note: the USER_TYPE 'ant' guard enables dead code elimination for external builds
-    if (false && appState.toolPermissionContext.mode === 'auto') {
-      return {
-        behavior: 'passthrough',
-        message: 'Agent tool requires permission to spawn sub-agents.'
-      };
-    }
+  async checkPermissions(input): Promise<PermissionResult> {
     return {
       behavior: 'allow',
       updatedInput: input

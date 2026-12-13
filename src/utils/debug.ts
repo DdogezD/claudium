@@ -62,7 +62,7 @@ export const isDebugMode = memoize((): boolean => {
  * with --debug. Returns true if logging was already active.
  */
 export function enableDebugLogging(): boolean {
-  const wasActive = isDebugMode() || process.env.USER_TYPE === 'ant'
+  const wasActive = isDebugMode()
   runtimeDebugEnabled = true
   isDebugMode.cache.clear?.()
   return wasActive
@@ -106,9 +106,9 @@ function shouldLogDebugMessage(message: string): boolean {
     return false
   }
 
-  // Non-ants only write debug logs when debug mode is active (via --debug at
-  // startup or /debug mid-session). Ants always log for /share, bug reports.
-  if (process.env.USER_TYPE !== 'ant' && !isDebugMode()) {
+  // Debug logs are only written when debug mode is active (via --debug at
+  // startup or /debug mid-session).
+  if (!isDebugMode()) {
     return false
   }
 
@@ -253,16 +253,7 @@ const updateLatestDebugLogSymlink = memoize(async (): Promise<void> => {
 })
 
 /**
- * Logs errors for Ants only, always visible in production.
+ * No-op retained for API compatibility. Ant-only error logging is removed in
+ * external builds.
  */
-export function logAntError(context: string, error: unknown): void {
-  if (process.env.USER_TYPE !== 'ant') {
-    return
-  }
-
-  if (error instanceof Error && error.stack) {
-    logForDebugging(`[ANT-ONLY] ${context} stack trace:\n${error.stack}`, {
-      level: 'error',
-    })
-  }
-}
+export function logAntError(_context: string, _error: unknown): void {}

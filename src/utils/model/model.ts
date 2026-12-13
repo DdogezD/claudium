@@ -1,10 +1,6 @@
-// biome-ignore-all assist/source/organizeImports: ANT-ONLY import markers must not be reordered
-import { resolveAntModel } from './antModels.js'
 /**
  * Ensure that any model codenames introduced here are also added to
- * scripts/excluded-strings.txt to avoid leaking them. Wrap any codename string
- * literals with process.env.USER_TYPE === 'ant' for Bun to remove the codenames
- * during dead code elimination
+ * scripts/excluded-strings.txt to avoid leaking them.
  */
 import { getMainLoopModelOverride } from '../../bootstrap/state.js'
 import { getSubscriptionType, isProSubscriber } from '../auth.js'
@@ -209,27 +205,7 @@ export function renderModelSetting(setting: ModelName): string {
   return setting ? renderModelName(setting) : 'Not configured'
 }
 
-function maskModelCodename(baseName: string): string {
-  // Mask only the first dash-separated segment (the codename), preserve the rest
-  // e.g. capybara-v2-fast → cap*****-v2-fast
-  const [codename = '', ...rest] = baseName.split('-')
-  const masked =
-    codename.slice(0, 3) + '*'.repeat(Math.max(0, codename.length - 3))
-  return [masked, ...rest].join('-')
-}
-
 export function renderModelName(model: ModelName): string {
-  if (process.env.USER_TYPE === 'ant') {
-    const resolved = parseUserSpecifiedModel(model)
-    const antModel = resolveAntModel(model)
-    if (antModel) {
-      return maskModelCodename(antModel.model)
-    }
-    if (resolved !== model) {
-      return `${model} (${resolved})`
-    }
-    return resolved
-  }
   return model
 }
 
@@ -245,21 +221,11 @@ export function parseUserSpecifiedModel(
   modelInput: ModelName,
 ): ModelName {
   const modelInputTrimmed = modelInput.trim()
-  const normalizedModel = modelInputTrimmed.toLowerCase()
 
   if (isLegacyModelAlias(modelInputTrimmed)) {
     throw new Error(
       `Legacy model alias '${modelInputTrimmed}' is no longer supported. Configure an explicit provider model ID in modelProfiles.main.model.`,
     )
-  }
-
-  if (process.env.USER_TYPE === 'ant') {
-    const antModel = resolveAntModel(
-      normalizedModel,
-    )
-    if (antModel) {
-      return applyModelOverride(antModel.model)
-    }
   }
 
   // Preserve original case and any provider-specific syntax for explicit model IDs.

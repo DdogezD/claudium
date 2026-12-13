@@ -1,5 +1,3 @@
-// biome-ignore-all assist/source/organizeImports: ANT-ONLY import markers must not be reordered
-import { getAntModelOverrideConfig, resolveAntModel } from './model/antModels.js'
 import { resolveModelProfileEffort, type ModelScope } from './model/modelProfiles.js'
 import { isEnvTruthy } from './envUtils.js'
 import { getInitialSettings } from './settings/settings.js'
@@ -37,13 +35,7 @@ export function modelSupportsEffort(model: string): boolean {
 
 // @[MODEL LAUNCH]: Add the new model to the allowlist if it supports 'max' effort.
 export function modelSupportsMaxEffort(model: string): boolean {
-  if (model.toLowerCase().includes('opus-4-6')) {
-    return true
-  }
-  if (process.env.USER_TYPE === 'ant' && resolveAntModel(model)) {
-    return true
-  }
-  return false
+  return model.toLowerCase().includes('opus-4-6')
 }
 
 export function isEffortLevel(value: string): value is EffortLevel {
@@ -66,9 +58,6 @@ export function toPersistableEffort(
   value: EffortValue | undefined,
 ): EffortLevel | undefined {
   if (value === 'low' || value === 'medium' || value === 'high') {
-    return value
-  }
-  if (value === 'max' && process.env.USER_TYPE === 'ant') {
     return value
   }
   return undefined
@@ -216,12 +205,6 @@ export function convertEffortValueToLevel(value: EffortValue): EffortLevel {
   if (typeof value === 'string') {
     return isEffortLevel(value) ? value : 'high'
   }
-  if (process.env.USER_TYPE === 'ant' && typeof value === 'number') {
-    if (value <= 50) return 'low'
-    if (value <= 85) return 'medium'
-    if (value <= 100) return 'high'
-    return 'max'
-  }
   return 'high'
 }
 
@@ -239,9 +222,6 @@ export function getEffortLevelDescription(level: EffortLevel): string {
 }
 
 export function getEffortValueDescription(value: EffortValue): string {
-  if (process.env.USER_TYPE === 'ant' && typeof value === 'number') {
-    return `[ANT-ONLY] Numeric effort value of ${value}`
-  }
   if (typeof value === 'string') {
     if (isEffortLevel(value)) return getEffortLevelDescription(value)
     return `Reasoning effort: ${value}`
@@ -266,26 +246,7 @@ export function getEffortDefaultConfig(): EffortDefaultConfig {
 }
 
 export function getDefaultEffortForModel(
-  model: string,
+  _model: string,
 ): EffortValue | undefined {
-  if (process.env.USER_TYPE === 'ant') {
-    const config = getAntModelOverrideConfig()
-    const isDefaultModel =
-      config?.defaultModel !== undefined &&
-      model.toLowerCase() === config.defaultModel.toLowerCase()
-    if (isDefaultModel && config?.defaultModelEffortLevel) {
-      return config.defaultModelEffortLevel
-    }
-    const antModel = resolveAntModel(model)
-    if (antModel) {
-      if (antModel.defaultEffortLevel) {
-        return antModel.defaultEffortLevel
-      }
-      if (antModel.defaultEffortValue !== undefined) {
-        return antModel.defaultEffortValue
-      }
-    }
-    return undefined
-  }
   return undefined
 }
