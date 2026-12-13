@@ -20,7 +20,6 @@ import type {
   PermissionDecisionReason,
   PermissionDenyDecision,
 } from '../../types/permissions.js'
-import { setClassifierApproval } from '../../utils/classifierApprovals.js'
 import { logForDebugging } from '../../utils/debug.js'
 import { executePermissionRequestHooks } from '../../utils/hooks.js'
 import {
@@ -187,17 +186,6 @@ function createPermissionContext(
             )
             if (!classifierDecision) {
               return null
-            }
-            if (
-              feature('TRANSCRIPT_CLASSIFIER') &&
-              classifierDecision.type === 'classifier'
-            ) {
-              const matchedRule = classifierDecision.reason.match(
-                /^Allowed by prompt rule: "(.+)"$/,
-              )?.[1]
-              if (matchedRule) {
-                setClassifierApproval(toolUseID, matchedRule)
-              }
             }
             logPermissionDecision(
               { tool, input, toolUseContext, messageId, toolUseID },

@@ -288,11 +288,10 @@ function NotificationContent({
     ? // biome-ignore lint/correctness/useHookAtTopLevel: feature() is a compile-time constant
       useVoiceState(s => s.voiceError)
     : null
-  const isBriefOnly =
-    feature('KAIROS') || feature('KAIROS_BRIEF')
-      ? // biome-ignore lint/correctness/useHookAtTopLevel: feature() is a compile-time constant
-        useAppState(s => s.isBriefOnly)
-      : false
+  const isBriefOnly = feature('KAIROS_BRIEF')
+    ? // biome-ignore lint/correctness/useHookAtTopLevel: feature() is a compile-time constant
+      useAppState(s => s.isBriefOnly)
+    : false
 
   const effortValue = resolveAppliedEffort(mainLoopModel, undefined)
   const displayWindow = formatTokenCount(getContextWindowForModel(mainLoopModel))

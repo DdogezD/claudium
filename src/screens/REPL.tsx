@@ -1,6 +1,5 @@
 // biome-ignore-all assist/source/organizeImports: ANT-ONLY import markers must not be reordered
 import { feature } from 'bun:bundle'
-import { spawnSync } from 'child_process'
 import {
   snapshotOutputTokensForTurn,
   getCurrentTurnTokenBudget,
@@ -18,7 +17,6 @@ import { useInput } from '../ink.js'
 import { useSearchInput } from '../hooks/useSearchInput.js'
 import { useTerminalSize } from '../hooks/useTerminalSize.js'
 import { useSearchHighlight } from '../ink/hooks/use-search-highlight.js'
-import { subprocessEnv } from '../utils/subprocessEnv.js'
 import type { JumpHandle } from '../components/VirtualMessageList.js'
 import { renderMessagesToPlainText } from '../utils/exportRenderer.js'
 import { openFileInExternalEditor } from '../utils/editor.js'
@@ -138,7 +136,6 @@ import { PromptDialog } from '../components/hooks/PromptDialog.js'
 import type { PromptRequest, PromptResponse } from '../types/hooks.js'
 import PromptInput from '../components/PromptInput/PromptInput.js'
 import { PromptInputQueuedCommands } from '../components/PromptInput/PromptInputQueuedCommands.js'
-import { SkillImprovementSurvey } from '../components/SkillImprovementSurvey.js'
 import { useSkillImprovementSurvey } from '../hooks/useSkillImprovementSurvey.js'
 import { useMoreRight } from '../moreright/useMoreRight.js'
 import {
@@ -221,7 +218,7 @@ const getCoordinatorUserContext: (
   scratchpadDir?: string,
 ) => {
   [k: string]: string
-} = feature('COORDINATOR_MODE')
+} = false
   ? require('../coordinator/coordinatorMode.js').getCoordinatorUserContext
   : () => ({})
 /* eslint-enable custom-rules/no-process-env-top-level, @typescript-eslint/no-require-imports */
@@ -233,7 +230,6 @@ import {
   persistPermissionUpdate,
 } from '../utils/permissions/PermissionUpdate.js'
 import { buildPermissionUpdates } from '../components/permissions/ExitPlanModePermissionRequest/ExitPlanModePermissionRequest.js'
-import { stripDangerousPermissionsForAutoMode } from '../utils/permissions/permissionSetup.js'
 import {
   getScratchpadDir,
   isScratchpadEnabled,
@@ -397,7 +393,6 @@ import {
   exitRestoredWorktree,
 } from '../utils/sessionRestore.js'
 import {
-  isBgSession,
   updateSessionName,
   updateSessionActivity,
 } from '../utils/concurrentSessions.js'
@@ -408,17 +403,10 @@ import {
 import { useInboxPoller } from '../hooks/useInboxPoller.js'
 // Dead code elimination: conditional import for loop mode
 /* eslint-disable @typescript-eslint/no-require-imports */
-const proactiveModule =
-  feature('PROACTIVE') || feature('KAIROS')
-    ? require('../proactive/index.js')
-    : null
+const proactiveModule = null
 const PROACTIVE_NO_OP_SUBSCRIBE = (_cb: () => void) => () => {}
 const PROACTIVE_FALSE = () => false
 const SUGGEST_BG_PR_NOOP = (_p: string, _n: string): boolean => false
-const useProactive =
-  feature('PROACTIVE') || feature('KAIROS')
-    ? require('../proactive/useProactive.js').useProactive
-    : null
 const useScheduledTasks = feature('AGENT_TRIGGERS')
   ? require('../hooks/useScheduledTasks.js').useScheduledTasks
   : null
@@ -458,18 +446,6 @@ import {
   shouldShowEffortCallout,
 } from '../components/EffortCallout.js'
 import type { EffortValue } from '../utils/effort.js'
-/* eslint-disable custom-rules/no-process-env-top-level, @typescript-eslint/no-require-imports */
-const AntModelSwitchCallout = false
-  ? require('../components/AntModelSwitchCallout.js').AntModelSwitchCallout
-  : null
-const shouldShowAntModelSwitch = false
-  ? require('../components/AntModelSwitchCallout.js')
-      .shouldShowModelSwitchCallout
-  : (): boolean => false
-const UndercoverAutoCallout = false
-  ? require('../components/UndercoverAutoCallout.js').UndercoverAutoCallout
-  : null
-/* eslint-enable custom-rules/no-process-env-top-level, @typescript-eslint/no-require-imports */
 import { createAbortController } from '../utils/abortController.js'
 import { MCPConnectionManager } from 'src/services/mcp/MCPConnectionManager.js'
 import { useFeedbackSurvey } from 'src/components/FeedbackSurvey/useFeedbackSurvey.js'
@@ -523,20 +499,8 @@ import {
   type AutoRunIssueReason,
 } from '../utils/autoRunIssue.js'
 import type { HookProgress } from '../types/hooks.js'
-import { TungstenLiveMonitor } from '../tools/TungstenTool/TungstenLiveMonitor.js'
-/* eslint-disable @typescript-eslint/no-require-imports */
-const WebBrowserPanelModule = feature('WEB_BROWSER_TOOL')
-  ? (require('../tools/WebBrowserTool/WebBrowserPanel.js') as typeof import('../tools/WebBrowserTool/WebBrowserPanel.js'))
-  : null
-/* eslint-enable @typescript-eslint/no-require-imports */
 import { IssueFlagBanner } from '../components/PromptInput/IssueFlagBanner.js'
 import { useIssueFlagBanner } from '../hooks/useIssueFlagBanner.js'
-import {
-  CompanionSprite,
-  CompanionFloatingBubble,
-  MIN_COLS_FOR_FULL_SPRITE,
-} from '../buddy/CompanionSprite.js'
-import { DevBar } from '../components/DevBar.js'
 // Session manager removed - using AppState now
 import {
   FullscreenLayout,
@@ -922,10 +886,7 @@ export function REPL({
     () => isEnvTruthy(process.env.CLAUDE_CODE_DISABLE_TERMINAL_TITLE),
     [],
   )
-  const moreRightEnabled = useMemo(
-    () => false && isEnvTruthy(process.env.CLAUDE_MORERIGHT),
-    [],
-  )
+  const moreRightEnabled = useMemo(() => false, [])
   const disableVirtualScroll = useMemo(
     () => isEnvTruthy(process.env.CLAUDE_CODE_DISABLE_VIRTUAL_SCROLL),
     [],
@@ -1102,13 +1063,6 @@ export function REPL({
   const [ideInstallationStatus, setIDEInstallationStatus] =
     useState<IDEExtensionInstallationStatus | null>(null)
   const [showIdeOnboarding, setShowIdeOnboarding] = useState(false)
-  // Dead code elimination: model switch callout state (ant-only)
-  const [showModelSwitchCallout, setShowModelSwitchCallout] = useState(() => {
-    if (false) {
-      return shouldShowAntModelSwitch()
-    }
-    return false
-  })
   const [showEffortCallout, setShowEffortCallout] = useState(() =>
     shouldShowEffortCallout(mainLoopModel),
   )
@@ -1431,23 +1385,6 @@ export function REPL({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
-  const [showUndercoverCallout, setShowUndercoverCallout] = useState(false)
-  useEffect(() => {
-    if (false) {
-      void (async () => {
-        // Wait for repo classification to settle (memoized, no-op if primed).
-        const { isInternalModelRepo } =
-          await import('../utils/commitAttribution.js')
-        await isInternalModelRepo()
-        const { shouldShowUndercoverAutoNotice } =
-          await import('../utils/undercover.js')
-        if (shouldShowUndercoverAutoNotice()) {
-          setShowUndercoverCallout(true)
-        }
-      })()
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
   const [toolJSX, setToolJSXInternal] = useState<{
     jsx: React.ReactNode | null
     shouldHidePromptInput: boolean
@@ -1622,12 +1559,6 @@ export function REPL({
   // Push status to the PID file for `claude ps`. Fire-and-forget; ps falls
   // back to transcript-tail derivation when this is missing/stale.
   useEffect(() => {
-    if (feature('BG_SESSIONS')) {
-      void updateSessionActivity({
-        status: sessionStatus,
-        waitingFor,
-      })
-    }
   }, [sessionStatus, waitingFor])
 
   // 3P default: off — OSC 21337 is ant-only while the spec stabilizes.
@@ -1762,20 +1693,9 @@ export function REPL({
         onRepin()
       } else {
         onScrollAway(handle)
-        if (feature('KAIROS')) maybeLoadOlder(handle)
         // Dismiss the companion bubble on scroll — it's absolute-positioned
         // at bottom-right and covers transcript content. Scrolling = user is
         // trying to read something under it.
-        if (feature('BUDDY')) {
-          setAppState(prev =>
-            prev.companionReaction === undefined
-              ? prev
-              : {
-                  ...prev,
-                  companionReaction: undefined,
-                },
-          )
-        }
       }
     },
     [onRepin, onScrollAway, maybeLoadOlder, setAppState],
@@ -2098,37 +2018,6 @@ export function REPL({
   // Only shown 3 times total across sessions.
   const safeYoloMessageShownRef = useRef(false)
   useEffect(() => {
-    if (feature('TRANSCRIPT_CLASSIFIER')) {
-      if (toolPermissionContext.mode !== 'auto') {
-        safeYoloMessageShownRef.current = false
-        return
-      }
-      if (safeYoloMessageShownRef.current) return
-      const config = getGlobalConfig()
-      const count = config.autoPermissionsNotificationCount ?? 0
-      if (count >= 3) return
-      const timer = setTimeout(
-        (ref, setMessages) => {
-          ref.current = true
-          saveGlobalConfig(prev => {
-            const prevCount = prev.autoPermissionsNotificationCount ?? 0
-            if (prevCount >= 3) return prev
-            return {
-              ...prev,
-              autoPermissionsNotificationCount: prevCount + 1,
-            }
-          })
-          setMessages(prev => [
-            ...prev,
-            createSystemMessage(AUTO_MODE_DESCRIPTION, 'warning'),
-          ])
-        },
-        800,
-        safeYoloMessageShownRef,
-        setMessages,
-      )
-      return () => clearTimeout(timer)
-    }
   }, [toolPermissionContext.mode, setMessages])
 
   // If worktree creation was slow and sparse-checkout isn't configured,
@@ -2289,36 +2178,6 @@ export function REPL({
         const messages = deserializeMessages(log.messages)
 
         // Match coordinator/normal mode to the resumed session
-        if (feature('COORDINATOR_MODE')) {
-          /* eslint-disable @typescript-eslint/no-require-imports */
-          const coordinatorModule =
-            require('../coordinator/coordinatorMode.js') as typeof import('../coordinator/coordinatorMode.js')
-          /* eslint-enable @typescript-eslint/no-require-imports */
-          const warning = coordinatorModule.matchSessionMode(log.mode)
-          if (warning) {
-            // Re-derive agent definitions after mode switch so built-in agents
-            // reflect the new coordinator/normal mode
-            /* eslint-disable @typescript-eslint/no-require-imports */
-            const {
-              getAgentDefinitionsWithOverrides,
-              getActiveAgentsFromList,
-            } =
-              require('../tools/AgentTool/loadAgentsDir.js') as typeof import('../tools/AgentTool/loadAgentsDir.js')
-            /* eslint-enable @typescript-eslint/no-require-imports */
-            getAgentDefinitionsWithOverrides.cache.clear?.()
-            const freshAgentDefs =
-              await getAgentDefinitionsWithOverrides(getOriginalCwd())
-            setAppState(prev => ({
-              ...prev,
-              agentDefinitions: {
-                ...freshAgentDefs,
-                allAgents: freshAgentDefs.allAgents,
-                activeAgents: getActiveAgentsFromList(freshAgentDefs.allAgents),
-              },
-            }))
-            messages.push(createSystemMessage(warning, 'warning'))
-          }
-        }
 
         // Fire SessionEnd hooks for the current session before starting the
         // resumed one, mirroring the /clear flow in conversation.ts.
@@ -2451,14 +2310,6 @@ export function REPL({
         }
 
         // Persist the current mode so future resumes know what mode this session was in
-        if (feature('COORDINATOR_MODE')) {
-          /* eslint-disable @typescript-eslint/no-require-imports */
-          const { saveMode } = require('../utils/sessionStorage.js')
-          const { isCoordinatorMode } =
-            require('../coordinator/coordinatorMode.js') as typeof import('../coordinator/coordinatorMode.js')
-          /* eslint-enable @typescript-eslint/no-require-imports */
-          saveMode(isCoordinatorMode() ? 'coordinator' : 'normal')
-        }
 
         // Restore target session's costs from the data we read earlier
         if (targetSessionCosts) {
@@ -2626,14 +2477,6 @@ export function REPL({
     // Onboarding dialogs (special conditions)
     if (allowDialogsWithAnimation && showIdeOnboarding) return 'ide-onboarding'
 
-    // Model switch callout (ant-only, eliminated from external builds)
-    if (false && allowDialogsWithAnimation && showModelSwitchCallout)
-      return 'model-switch'
-
-    // Undercover auto-enable explainer (ant-only, eliminated from external builds)
-    if (false && allowDialogsWithAnimation && showUndercoverCallout)
-      return 'undercover-callout'
-
     // Effort callout (shown once for Opus 4.6 users when effort is enabled)
     if (allowDialogsWithAnimation && showEffortCallout) return 'effort-callout'
 
@@ -2704,11 +2547,6 @@ export function REPL({
       `[onCancel] focusedInputDialog=${focusedInputDialog} streamMode=${streamMode}`,
     )
 
-    // Pause proactive mode so the user gets control back.
-    // It will resume when they submit their next input (see onSubmit).
-    if (feature('PROACTIVE') || feature('KAIROS')) {
-      proactiveModule?.pauseProactive()
-    }
     const generation = queryGuard.generation
     queryGuard.forceEnd()
     const notice = store.getState().autoCompactNotice
@@ -3289,10 +3127,6 @@ export function REPL({
               }),
               newMessage,
             ])
-            // Compaction succeeded — clear the context-blocked flag so ticks resume
-            if (feature('PROACTIVE') || feature('KAIROS')) {
-              proactiveModule?.setContextBlocked(false)
-            }
           } else if (
             newMessage.type === 'progress' &&
             isEphemeralToolProgress(newMessage.data.type)
@@ -3322,20 +3156,6 @@ export function REPL({
             })
           } else {
             setMessages(oldMessages => [...oldMessages, newMessage])
-          }
-          // Block ticks on API errors to prevent tick → error → tick
-          // runaway loops (e.g., auth failure, rate limit, blocking limit).
-          // Cleared on compact boundary (above) or successful response (below).
-          if (feature('PROACTIVE') || feature('KAIROS')) {
-            if (
-              newMessage.type === 'assistant' &&
-              'isApiErrorMessage' in newMessage &&
-              newMessage.isApiErrorMessage
-            ) {
-              proactiveModule?.setContextBlocked(true)
-            } else if (newMessage.type === 'assistant') {
-              proactiveModule?.setContextBlocked(false)
-            }
           }
         },
         newContent => {
@@ -3478,14 +3298,6 @@ export function REPL({
       // The last message is an assistant message if the user input was a bash command,
       // or if the user input was an invalid slash command.
       if (!shouldQuery) {
-        // Manual /compact sets messages directly (shouldQuery=false) bypassing
-        // handleMessageFromStream. Clear context-blocked if a compact boundary
-        // is present so proactive ticks resume after compaction.
-        if (newMessages.some(isCompactBoundaryMessage)) {
-          if (feature('PROACTIVE') || feature('KAIROS')) {
-            proactiveModule?.setContextBlocked(false)
-          }
-        }
         resetLoadingState()
         setAbortController(null)
         return
@@ -3519,7 +3331,7 @@ export function REPL({
         await Promise.all([
           // IMPORTANT: do this after setMessages() above, to avoid UI jank
           // Gated on TRANSCRIPT_CLASSIFIER so GrowthBook kill switch runs wherever auto mode is built in
-          feature('TRANSCRIPT_CLASSIFIER')
+          false
             ? checkAndDisableAutoModeIfNeeded(
                 toolPermissionContext,
                 setAppState,
@@ -3542,14 +3354,6 @@ export function REPL({
           freshMcpClients,
           isScratchpadEnabled() ? getScratchpadDir() : undefined,
         ),
-        ...((feature('PROACTIVE') || feature('KAIROS')) &&
-        proactiveModule?.isProactiveActive() &&
-        !terminalFocusRef.current
-          ? {
-              terminalFocus:
-                'The terminal is unfocused \u2014 the user is not actively watching.',
-            }
-          : {}),
       }
       queryCheckpoint('query_context_loading_end')
       const systemPrompt = buildEffectiveSystemPrompt({
@@ -3619,60 +3423,8 @@ export function REPL({
           await revokeTranscriptMessages([event.message.uuid])
         }
       }
-      if (feature('BUDDY')) {
-        void fireCompanionObserver(messagesRef.current, reaction =>
-          setAppState(prev =>
-            prev.companionReaction === reaction
-              ? prev
-              : {
-                  ...prev,
-                  companionReaction: reaction,
-                },
-          ),
-        )
-      }
       queryCheckpoint('query_end')
 
-      // Capture ant-only API metrics before resetLoadingState clears the ref.
-      // For multi-request turns (tool use loops), compute P50 across all requests.
-      if (false && apiMetricsRef.current.length > 0) {
-        const entries = apiMetricsRef.current
-        const ttfts = entries.map(e => e.ttftMs)
-        // Compute per-request OTPS using only active streaming time and
-        // streaming-only content. endResponseLength tracks content added by
-        // streaming deltas only, excluding subagent/compaction inflation.
-        const otpsValues = entries.map(e => {
-          const delta = Math.round(
-            (e.endResponseLength - e.responseLengthBaseline) / 4,
-          )
-          const samplingMs = e.lastTokenTime - e.firstTokenTime
-          return samplingMs > 0 ? Math.round(delta / (samplingMs / 1000)) : 0
-        })
-        const isMultiRequest = entries.length > 1
-        const hookMs = getTurnHookDurationMs()
-        const hookCount = getTurnHookCount()
-        const toolMs = getTurnToolDurationMs()
-        const toolCount = getTurnToolCount()
-        const classifierMs = getTurnClassifierDurationMs()
-        const classifierCount = getTurnClassifierCount()
-        const turnMs = Date.now() - loadingStartTimeRef.current
-        setMessages(prev => [
-          ...prev,
-          createApiMetricsMessage({
-            ttftMs: isMultiRequest ? median(ttfts) : ttfts[0]!,
-            otps: isMultiRequest ? median(otpsValues) : otpsValues[0]!,
-            isP50: isMultiRequest,
-            hookDurationMs: hookMs > 0 ? hookMs : undefined,
-            hookCount: hookCount > 0 ? hookCount : undefined,
-            turnDurationMs: turnMs > 0 ? turnMs : undefined,
-            toolDurationMs: toolMs > 0 ? toolMs : undefined,
-            toolCount: toolCount > 0 ? toolCount : undefined,
-            classifierDurationMs: classifierMs > 0 ? classifierMs : undefined,
-            classifierCount: classifierCount > 0 ? classifierCount : undefined,
-            configWriteCount: getGlobalConfigWriteCount(),
-          }),
-        ])
-      }
       resetLoadingState()
 
       // Deferred title generation — runs AFTER the main query completes, not
@@ -3832,23 +3584,6 @@ export function REPL({
             abortController.signal.aborted,
           )
 
-          // Auto-hide tungsten panel content at turn end (ant-only), but keep
-          // tungstenActiveSession set so the pill stays in the footer and the user
-          // can reopen the panel. Background tmux tasks (e.g. /hunter) run for
-          // minutes — wiping the session made the pill disappear entirely, forcing
-          // the user to re-invoke Tmux just to peek. Skip on abort so the panel
-          // stays open for inspection (matches the turn-duration guard below).
-          if (false && !abortController.signal.aborted) {
-            setAppState(prev => {
-              if (prev.tungstenActiveSession === undefined) return prev
-              if (prev.tungstenPanelAutoHidden === true) return prev
-              return {
-                ...prev,
-                tungstenPanelAutoHidden: true,
-              }
-            })
-          }
-
           // Capture budget info before clearing (ant-only)
           let budgetInfo:
             | {
@@ -3999,11 +3734,9 @@ export function REPL({
       }
 
       // Atomically: clear initial message, set permission mode and rules, and store plan for verification
-      const shouldStorePlanForVerification =
-        initialMsg.message.planContent && false && isEnvTruthy(undefined)
       setAppState(prev => {
         // Build and apply permission updates (mode + allowedPrompts rules)
-        let updatedToolPermissionContext = initialMsg.mode
+        const updatedToolPermissionContext = initialMsg.mode
           ? applyPermissionUpdates(
               prev.toolPermissionContext,
               buildPermissionUpdates(
@@ -4012,26 +3745,10 @@ export function REPL({
               ),
             )
           : prev.toolPermissionContext
-        // For auto, override the mode (buildPermissionUpdates maps
-        // it to 'default' via toExternalPermissionMode) and strip dangerous rules
-        if (feature('TRANSCRIPT_CLASSIFIER') && initialMsg.mode === 'auto') {
-          updatedToolPermissionContext = stripDangerousPermissionsForAutoMode({
-            ...updatedToolPermissionContext,
-            mode: 'auto',
-            prePlanMode: undefined,
-          })
-        }
         return {
           ...prev,
           initialMessage: null,
           toolPermissionContext: updatedToolPermissionContext,
-          ...(shouldStorePlanForVerification && {
-            pendingPlanVerification: {
-              plan: initialMsg.message.planContent!,
-              verificationStarted: false,
-              verificationCompleted: false,
-            },
-          }),
         }
       })
 
@@ -4150,11 +3867,6 @@ export function REPL({
           }
           return
         }
-      }
-
-      // Resume loop mode if paused
-      if (feature('PROACTIVE') || feature('KAIROS')) {
-        proactiveModule?.resumeProactive()
       }
 
       // Handle immediate commands - these bypass the queue and execute right away
@@ -4444,18 +4156,6 @@ export function REPL({
 
         // Increment prompt count for attribution tracking and save snapshot
         // The snapshot persists promptCount so it survives compaction
-        if (feature('COMMIT_ATTRIBUTION')) {
-          setAppState(prev => ({
-            ...prev,
-            attribution: incrementPromptCount(prev.attribution, snapshot => {
-              void recordAttributionSnapshot(snapshot).catch(error => {
-                logForDebugging(
-                  `Attribution: Failed to save snapshot: ${error}`,
-                )
-              })
-            }),
-          }))
-        }
       }
 
       // Remote mode: send input via stream-json instead of local query.
@@ -4719,7 +4419,7 @@ export function REPL({
 
   // Handler for when user presses 1 on survey thanks screen to share details
   const handleSurveyRequestFeedback = useCallback(() => {
-    const command = false ? '/issue' : '/feedback'
+    const command = '/feedback'
     onSubmit(command, {
       setCursorOffset: () => {},
       clearBuffer: () => {},
@@ -4747,17 +4447,6 @@ export function REPL({
   }, [])
   const handleExit = useCallback(async () => {
     setIsExiting(true)
-    // In bg sessions, always detach instead of kill — even when a worktree is
-    // active. Without this guard, the worktree branch below short-circuits into
-    // ExitFlow (which calls gracefulShutdown) before exit.tsx is ever loaded.
-    if (feature('BG_SESSIONS') && isBgSession()) {
-      spawnSync('tmux', ['detach-client'], {
-        stdio: 'ignore',
-        env: subprocessEnv(),
-      })
-      setIsExiting(false)
-      return
-    }
     const showWorktree = getCurrentWorktreeSession() !== null
     if (showWorktree) {
       setExitFlow(
@@ -4808,19 +4497,6 @@ export function REPL({
       // Reset cached microcompact state so stale pinned cache edits
       // don't reference tool_use_ids from truncated messages
       resetMicrocompactState()
-      if (feature('CONTEXT_COLLAPSE')) {
-        // Rewind truncates the REPL array. Commits whose archived span
-        // was past the rewind point can't be projected anymore
-        // (projectView silently skips them) but the staged queue and ID
-        // maps reference stale uuids. Simplest safe reset: drop
-        // everything. The ctx-agent will re-stage on the next
-        // threshold crossing.
-        /* eslint-disable @typescript-eslint/no-require-imports */
-        ;(
-          require('../services/contextCollapse/index.js') as typeof import('../services/contextCollapse/index.js')
-        ).resetContextCollapse()
-        /* eslint-enable @typescript-eslint/no-require-imports */
-      }
 
       // Restore state from the message we're rewinding to
       setAppState(prev => ({
@@ -5282,39 +4958,6 @@ export function REPL({
   // - Workers receive permission responses via mailbox messages
   // - Leaders receive permission requests via mailbox messages
 
-  if (false) {
-    // Tasks mode: watch for tasks and auto-process them
-    // eslint-disable-next-line react-hooks/rules-of-hooks
-    // biome-ignore lint/correctness/useHookAtTopLevel: conditional for dead code elimination in external builds
-    useTaskListWatcher({
-      taskListId,
-      isLoading,
-      onSubmitTask: handleIncomingPrompt,
-    })
-
-    // Loop mode: auto-tick when enabled (via /job command)
-    // eslint-disable-next-line react-hooks/rules-of-hooks
-    // biome-ignore lint/correctness/useHookAtTopLevel: conditional for dead code elimination in external builds
-    useProactive?.({
-      // Suppress ticks while an initial message is pending — the initial
-      // message will be processed asynchronously and a premature tick would
-      // race with it, causing concurrent-query enqueue of expanded skill text.
-      isLoading: isLoading || initialMessage !== null,
-      queuedCommandsLength: queuedCommands.length,
-      hasActiveLocalJsxUI: isShowingLocalJSXCommand,
-      isInPlanMode: toolPermissionContext.mode === 'plan',
-      onSubmitTick: (prompt: string) =>
-        handleIncomingPrompt(prompt, {
-          isMeta: true,
-        }),
-      onQueueTick: (prompt: string) =>
-        enqueue({
-          mode: 'prompt',
-          value: prompt,
-          isMeta: true,
-        }),
-    })
-  }
 
   // Abort the current operation when a 'now' priority message arrives
   // (e.g. from a chat UI client via UDS).
@@ -5417,13 +5060,6 @@ export function REPL({
       currentHooks[0]?.data.hookEvent === 'SubagentStop'
         ? 'subagent stop'
         : 'stop'
-    if (false) {
-      const cmd = currentHooks[completedCount]?.data.command
-      const label = cmd ? ` '${truncateToWidth(cmd, 40)}'` : ''
-      return total === 1
-        ? `running ${hookType} hook${label}`
-        : `running ${hookType} hook${label}\u2026 ${completedCount}/${total}`
-    }
     return total === 1
       ? `running ${hookType} hook`
       : `running stop hooks… ${completedCount}/${total}`
@@ -5919,19 +5555,6 @@ export function REPL({
       />
     ) : null
 
-  // Narrow terminals: companion collapses to a one-liner that REPL stacks
-  // on its own row (above input in fullscreen, below in scrollback) instead
-  // of row-beside. Wide terminals keep the row layout with sprite on the right.
-  const companionNarrow = transcriptCols < MIN_COLS_FOR_FULL_SPRITE
-  // Hide the sprite when PromptInput early-returns BackgroundTasksDialog.
-  // The sprite sits as a row sibling of PromptInput, so the dialog's Pane
-  // divider draws at useTerminalSize() width but only gets terminalWidth -
-  // spriteWidth — divider stops short and dialog text wraps early. Don't
-  // check footerSelection: pill FOCUS (arrow-down to tasks pill) must keep
-  // the sprite visible so arrow-right can navigate to it.
-  const companionVisible =
-    !toolJSX?.shouldHidePromptInput && !focusedInputDialog && !showBashesDialog
-
   // In fullscreen, ALL local-jsx slash commands float in the modal slot —
   // FullscreenLayout wraps them in an absolute-positioned bottom-anchored
   // pane (▔ divider, ModalContext). Pane/Dialog inside detect the context
@@ -6008,11 +5631,7 @@ export function REPL({
         <FullscreenLayout
           scrollRef={scrollRef}
           overlay={toolPermissionOverlay}
-          bottomFloat={
-            feature('BUDDY') && companionVisible && !companionNarrow ? (
-              <CompanionFloatingBubble />
-            ) : undefined
-          }
+          bottomFloat={undefined}
           modal={centeredModal}
           modalScrollRef={modalScrollRef}
           dividerYRef={dividerYRef}
@@ -6079,12 +5698,6 @@ export function REPL({
                     {toolJSX.jsx}
                   </Box>
                 )}
-              {false && <TungstenLiveMonitor />}
-              {feature('WEB_BROWSER_TOOL')
-                ? WebBrowserPanelModule && (
-                    <WebBrowserPanelModule.WebBrowserPanel />
-                  )
-                : null}
               <Box flexGrow={1} />
               {showSpinner && (
                 <SpinnerWithVerb
@@ -6115,20 +5728,10 @@ export function REPL({
           }
           bottom={
             <Box
-              flexDirection={
-                feature('BUDDY') && companionNarrow ? 'column' : 'row'
-              }
+              flexDirection="row"
               width="100%"
-              alignItems={
-                feature('BUDDY') && companionNarrow ? undefined : 'flex-end'
-              }
+              alignItems="flex-end"
             >
-              {feature('BUDDY') &&
-              companionNarrow &&
-              isFullscreenEnvEnabled() &&
-              companionVisible ? (
-                <CompanionSprite />
-              ) : null}
               <Box flexDirection="column" flexGrow={1}>
                 {permissionStickyFooter}
                 {/* Immediate local-jsx commands (/btw, /sandbox, /assistant,
@@ -6406,29 +6009,6 @@ export function REPL({
                   />
                 )}
                 {/* IdeOnboardingDialog stripped */}
-                {false &&
-                  focusedInputDialog === 'model-switch' &&
-                  AntModelSwitchCallout && (
-                    <AntModelSwitchCallout
-                      onDone={(selection: string, modelAlias?: string) => {
-                        setShowModelSwitchCallout(false)
-                        if (selection === 'switch' && modelAlias) {
-                          setAppState(prev => ({
-                            ...prev,
-                            mainLoopModel: modelAlias,
-                            mainLoopModelForSession: null,
-                          }))
-                        }
-                      }}
-                    />
-                  )}
-                {false &&
-                  focusedInputDialog === 'undercover-callout' &&
-                  UndercoverAutoCallout && (
-                    <UndercoverAutoCallout
-                      onDone={() => setShowUndercoverCallout(false)}
-                    />
-                  )}
                 {focusedInputDialog === 'effort-callout' && (
                   <EffortCallout
                     model={mainLoopModel}
@@ -6530,19 +6110,6 @@ export function REPL({
                           handleTranscriptSelect={
                             frustrationDetection.handleTranscriptSelect
                           }
-                          inputValue={inputValue}
-                          setInputValue={setInputValue}
-                        />
-                      )}
-                      {/* Skill improvement survey - appears when improvements detected (ant-only) */}
-                      {false && skillImprovementSurvey.suggestion && (
-                        <SkillImprovementSurvey
-                          isOpen={skillImprovementSurvey.isOpen}
-                          skillName={
-                            skillImprovementSurvey.suggestion.skillName
-                          }
-                          updates={skillImprovementSurvey.suggestion.updates}
-                          handleSelect={skillImprovementSurvey.handleSelect}
                           inputValue={inputValue}
                           setInputValue={setInputValue}
                         />
@@ -6725,11 +6292,6 @@ export function REPL({
                       } else {
                         setMessages(postCompact)
                       }
-                      // Partial compact bypasses handleMessageFromStream — clear
-                      // the context-blocked flag so proactive ticks resume.
-                      if (feature('PROACTIVE') || feature('KAIROS')) {
-                        proactiveModule?.setContextBlocked(false)
-                      }
                       runPostCompactCleanup(context.options.querySource)
                       if (direction === 'from') {
                         const r = textForResubmit(message)
@@ -6759,13 +6321,7 @@ export function REPL({
                     }}
                   />
                 )}
-                {false && <DevBar />}
               </Box>
-              {feature('BUDDY') &&
-              !(companionNarrow && isFullscreenEnvEnabled()) &&
-              companionVisible ? (
-                <CompanionSprite />
-              ) : null}
             </Box>
           }
         />

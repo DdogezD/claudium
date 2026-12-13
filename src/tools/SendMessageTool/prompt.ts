@@ -1,22 +1,8 @@
-import { feature } from 'bun:bundle'
-
 export const DESCRIPTION = 'Send a message to another agent'
 
 export function getPrompt(): string {
-  const udsRow = feature('UDS_INBOX')
-    ? `\n| \`"uds:/path/to.sock"\` | Local session's socket (same machine; use \`ListPeers\`) |`
-    : ''
-  const udsSection = feature('UDS_INBOX')
-    ? `\n\n## Cross-session
-
-Use \`ListPeers\` to discover targets, then:
-
-\`\`\`json
-{"to": "uds:/tmp/cc-socks/1234.sock", "message": "check if tests pass over there"}
-\`\`\`
-
-A listed peer is alive and will process your message — no "busy" state; messages enqueue and drain at the receiver's next tool round. Your message arrives wrapped as \`<cross-session-message from="...">\`. **To reply to an incoming message, copy its \`from\` attribute as your \`to\`.**`
-    : ''
+  const udsRow = ''
+  const udsSection = ''
   return `
 # SendMessage
 

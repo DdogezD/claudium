@@ -19,9 +19,7 @@ import { executeAsyncClassifierCheck } from '../../../tools/BashTool/bashPermiss
 import { BASH_TOOL_NAME } from '../../../tools/BashTool/toolName.js'
 import {
   clearClassifierChecking,
-  setClassifierApproval,
   setClassifierChecking,
-  setYoloClassifierApproval,
 } from '../../../utils/classifierApprovals.js'
 import { errorMessage } from '../../../utils/errors.js'
 import type { PermissionDecision } from '../../../utils/permissions/PermissionResult.js'
@@ -216,7 +214,7 @@ function handleInteractivePermission(
   // the subscription never fires and another racer wins. Graceful degradation
   // — the local dialog is always there as the floor.
   if (
-    (feature('KAIROS') || feature('KAIROS_CHANNELS')) &&
+    feature('KAIROS_CHANNELS') &&
     channelCallbacks &&
     !ctx.tool.requiresUserInteraction?.()
   ) {
@@ -357,32 +355,7 @@ function handleInteractivePermission(
           channelUnsubscribe?.()
           clearClassifierChecking(ctx.toolUseID)
 
-          const matchedRule =
-            decisionReason.type === 'classifier'
-              ? (decisionReason.reason.match(
-                  /^Allowed by prompt rule: "(.+)"$/,
-                )?.[1] ?? decisionReason.reason)
-              : undefined
-
           // Show auto-approved transition with dimmed options
-          if (feature('TRANSCRIPT_CLASSIFIER')) {
-            ctx.updateQueueItem({
-              classifierCheckInProgress: false,
-              classifierAutoApproved: true,
-              classifierMatchedRule: matchedRule,
-            })
-          }
-
-          if (
-            feature('TRANSCRIPT_CLASSIFIER') &&
-            decisionReason.type === 'classifier'
-          ) {
-            if (decisionReason.classifier === 'auto-mode') {
-              setYoloClassifierApproval(ctx.toolUseID, decisionReason.reason)
-            } else if (matchedRule) {
-              setClassifierApproval(ctx.toolUseID, matchedRule)
-            }
-          }
 
           ctx.logDecision(
             { decision: 'accept', source: { type: 'classifier' } },

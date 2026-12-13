@@ -36,7 +36,7 @@ export function Settings({
   // True while Config's own Esc handler is active (search mode with content
   // focused). Settings must cede Esc so search can clear/exit first.
   const [configOwnsEsc, setConfigOwnsEsc] = useState(false)
-  const [gatesOwnsEsc, setGatesOwnsEsc] = useState(false)
+  const [gatesOwnsEsc] = useState(false)
   // Fixed content height so switching tabs doesn't shift the pane height.
   // Outside modals cap at min(80% viewport, 30). Inside a Modal the modal's
   // innerSize.rows IS the ScrollBox viewport — the 0.8 multiplier over-
@@ -97,16 +97,6 @@ export function Settings({
         />
       </Suspense>
     </Tab>,
-    ...(false
-      ? [
-          <Tab key="gates" title="Gates">
-            <Gates
-              onOwnsEscChange={setGatesOwnsEsc}
-              contentHeight={contentHeight}
-            />
-          </Tab>,
-        ]
-      : []),
   ]
 
   return (

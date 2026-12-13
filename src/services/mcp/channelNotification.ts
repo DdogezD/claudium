@@ -10,7 +10,7 @@
  * The model sees where the message came from and decides which tool to reply
  * with (the channel's MCP tool, SendUserMessage, or both).
  *
- * feature('KAIROS') || feature('KAIROS_CHANNELS'). The local build gate is
+ * false || feature('KAIROS_CHANNELS'). The local build gate is
  * compile-time; runtime trust comes from the explicit --channels entries.
  */
 
@@ -138,7 +138,7 @@ export function findChannelEntry(
 
 /**
  * Gate an MCP server's channel-notification path. Caller checks
- * feature('KAIROS') || feature('KAIROS_CHANNELS') first (build-time
+ * false || feature('KAIROS_CHANNELS') first (build-time
  * elimination). Gate order: capability → session --channels → exact
  * installed plugin-source identity.
  *

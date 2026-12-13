@@ -102,9 +102,6 @@ export function SystemTextMessage({
 
   // Thinking messages are subtle, like turn duration (ant-only)
   if (message.subtype === 'thinking') {
-    if (false) {
-      return <ThinkingMessage message={message} addMargin={addMargin} />
-    }
     return null
   }
 

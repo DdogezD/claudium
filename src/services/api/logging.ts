@@ -16,7 +16,6 @@ import {
   setLastApiCompletionTimestamp,
 } from 'src/bootstrap/state.js'
 import type { QueryChainTracking } from 'src/Tool.js'
-import { isConnectorTextBlock } from 'src/types/connectorText.js'
 import type { AssistantMessage } from 'src/types/message.js'
 import { logForDebugging } from 'src/utils/debug.js'
 import type { EffortLevel } from 'src/utils/effort.js'
@@ -647,14 +646,11 @@ export function logAPISuccessAndDuration({
     let thinkingLen = 0
     let hasToolUse = false
     const toolLengths: Record<string, number> = {}
-    let connectorCount = 0
 
     for (const msg of newMessages) {
       for (const block of msg.message.content) {
         if (block.type === 'text') {
           textLen += block.text.length
-        } else if (feature('CONNECTOR_TEXT') && isConnectorTextBlock(block)) {
-          connectorCount++
         } else if (block.type === 'thinking') {
           thinkingLen += block.thinking.length
         } else if (
@@ -674,7 +670,7 @@ export function logAPISuccessAndDuration({
     textContentLength = textLen
     thinkingContentLength = thinkingLen > 0 ? thinkingLen : undefined
     toolUseContentLengths = hasToolUse ? toolLengths : undefined
-    connectorTextBlockCount = connectorCount > 0 ? connectorCount : undefined
+    connectorTextBlockCount = undefined
   }
 
   const durationMs = Date.now() - start

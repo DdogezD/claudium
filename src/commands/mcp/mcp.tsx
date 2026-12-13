@@ -91,15 +91,6 @@ export async function call(
   }
 
   // Redirect base /mcp command to /plugins installed tab for ant users
-  if (false) {
-    return (
-      <PluginSettings
-        onComplete={onDone}
-        args="manage"
-        showMcpRedirectMessage
-      />
-    )
-  }
 
   return <MCPSettings onComplete={onDone} />
 }

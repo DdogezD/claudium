@@ -18,5 +18,5 @@
     "skipLibCheck": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["src", "scripts", "env.d.ts"]
+  "include": ["src", "scripts", "env.d.ts", "missing-modules.d.ts"]
 }

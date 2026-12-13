@@ -33,11 +33,7 @@ import {
   type ExternalPermissionMode,
   type PermissionMode,
 } from '../../utils/permissions/PermissionMode.js'
-import {
-  getAutoModeEnabledState,
-  hasAutoModeOptInAnySource,
-  transitionPlanAutoMode,
-} from '../../utils/permissions/permissionSetup.js'
+import { transitionPlanAutoMode } from '../../utils/permissions/permissionSetup.js'
 import { logError } from '../../utils/log.js'
 import {
   logEvent,
@@ -318,16 +314,14 @@ export function Config({
   // Show auto in the default-mode dropdown when the user has opted in OR the
   // config is fully 'enabled' — even if currently circuit-broken ('disabled'),
   // an opted-in user should still see it in settings (it's a temporary state).
-  const showAutoInDefaultModePicker = feature('TRANSCRIPT_CLASSIFIER')
-    ? hasAutoModeOptInAnySource() || getAutoModeEnabledState() === 'enabled'
-    : false
+  const showAutoInDefaultModePicker = false
   // Chat/Transcript view picker is visible to entitled users (pass the GB
   // gate) even if they haven't opted in this session — it IS the persistent
   // opt-in. 'chat' written here is read at next startup by main.tsx which
   // sets userMsgOptIn if still entitled.
   /* eslint-disable @typescript-eslint/no-require-imports */
   const showDefaultViewPicker =
-    feature('KAIROS') || feature('KAIROS_BRIEF')
+    feature('KAIROS_BRIEF')
       ? (
           require('../../tools/BriefTool/BriefTool.js') as typeof import('../../tools/BriefTool/BriefTool.js')
         ).isBriefEntitled()
@@ -647,12 +641,6 @@ export function Config({
           ? PERMISSION_MODES
           : EXTERNAL_PERMISSION_MODES
         const excluded: PermissionMode[] = []
-        if (
-          feature('TRANSCRIPT_CLASSIFIER') &&
-          !showAutoInDefaultModePicker
-        ) {
-          excluded.push('auto')
-        }
         return [
           ...priorityOrder,
           ...allModes.filter(
@@ -702,44 +690,6 @@ export function Config({
         })
       },
     },
-    ...(feature('TRANSCRIPT_CLASSIFIER') && showAutoInDefaultModePicker
-      ? [
-          {
-            id: 'useAutoModeDuringPlan',
-            label: 'Use auto mode during plan',
-            value:
-              (
-                settingsData as
-                  | { useAutoModeDuringPlan?: boolean }
-                  | undefined
-              )?.useAutoModeDuringPlan ?? true,
-            type: 'boolean' as const,
-            onChange(useAutoModeDuringPlan: boolean) {
-              updateSettingsForSource('userSettings', {
-                useAutoModeDuringPlan,
-              })
-              setSettingsData(prev => ({ ...prev, useAutoModeDuringPlan }))
-              // Internal writes suppress the file watcher, so
-              // applySettingsChange won't fire. Reconcile directly so
-              // mid-plan toggles take effect immediately.
-              setAppState(prev => {
-                const next = transitionPlanAutoMode(
-                  prev.toolPermissionContext,
-                )
-                if (next === prev.toolPermissionContext) return prev
-                return {
-                  ...prev,
-                  toolPermissionContext: next,
-                }
-              })
-              setChanges(prev => ({
-                ...prev,
-                'Use auto mode during plan': useAutoModeDuringPlan,
-              }))
-            },
-          },
-        ]
-      : []),
     {
       id: 'respectGitignore',
       label: 'Respect .gitignore in file picker',
@@ -800,10 +750,7 @@ export function Config({
     },
     {
       id: 'notifChannel',
-      label:
-        feature('KAIROS') || feature('KAIROS_PUSH_NOTIFICATION')
-          ? 'Local notifications'
-          : 'Notifications',
+      label: 'Notifications',
       value: globalConfig.preferredNotifChannel,
       options: [
         'auto',
@@ -826,58 +773,6 @@ export function Config({
         })
       },
     },
-    ...(feature('KAIROS') || feature('KAIROS_PUSH_NOTIFICATION')
-      ? [
-          {
-            id: 'taskCompleteNotifEnabled',
-            label: 'Push when idle',
-            value: globalConfig.taskCompleteNotifEnabled ?? false,
-            type: 'boolean' as const,
-            onChange(taskCompleteNotifEnabled: boolean) {
-              saveGlobalConfig(current => ({
-                ...current,
-                taskCompleteNotifEnabled,
-              }))
-              setGlobalConfig({
-                ...getGlobalConfig(),
-                taskCompleteNotifEnabled,
-              })
-            },
-          },
-          {
-            id: 'inputNeededNotifEnabled',
-            label: 'Push when input needed',
-            value: globalConfig.inputNeededNotifEnabled ?? false,
-            type: 'boolean' as const,
-            onChange(inputNeededNotifEnabled: boolean) {
-              saveGlobalConfig(current => ({
-                ...current,
-                inputNeededNotifEnabled,
-              }))
-              setGlobalConfig({
-                ...getGlobalConfig(),
-                inputNeededNotifEnabled,
-              })
-            },
-          },
-          {
-            id: 'agentPushNotifEnabled',
-            label: 'Push when Claudium decides',
-            value: globalConfig.agentPushNotifEnabled ?? false,
-            type: 'boolean' as const,
-            onChange(agentPushNotifEnabled: boolean) {
-              saveGlobalConfig(current => ({
-                ...current,
-                agentPushNotifEnabled,
-              }))
-              setGlobalConfig({
-                ...getGlobalConfig(),
-                agentPushNotifEnabled,
-              })
-            },
-          },
-        ]
-      : []),
     {
       id: 'outputStyle',
       label: 'Output style',
@@ -1367,7 +1262,7 @@ export function Config({
           : {
               effort: iu.sessionTitle.effort,
             },
-      ...(feature('TRANSCRIPT_CLASSIFIER')
+      ...(false
         ? {
             useAutoModeDuringPlan: (
               iu as { useAutoModeDuringPlan?: boolean } | undefined

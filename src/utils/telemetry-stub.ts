@@ -3,6 +3,9 @@
  * All functions are no-ops to allow code to compile without telemetry infrastructure
  */
 
+/** Opaque handle returned by the start*Span helpers. */
+export type Span = { end: () => void; setAttribute?: (...args: unknown[]) => void }
+
 // No-op telemetry functions
 export function logOTelEvent(...args: any[]): void {
   // No-op

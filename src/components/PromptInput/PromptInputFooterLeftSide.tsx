@@ -1,11 +1,5 @@
 // biome-ignore-all assist/source/organizeImports: ANT-ONLY import markers must not be reordered
 import { feature } from 'bun:bundle'
-// Dead code elimination: conditional import for COORDINATOR_MODE
-/* eslint-disable @typescript-eslint/no-require-imports */
-const coordinatorModule = feature('COORDINATOR_MODE')
-  ? (require('../../coordinator/coordinatorMode.js') as typeof import('../../coordinator/coordinatorMode.js'))
-  : undefined
-/* eslint-enable @typescript-eslint/no-require-imports */
 import { Box, Text } from '../../ink.js'
 import * as React from 'react'
 import {
@@ -13,7 +7,6 @@ import {
   useMemo,
   useRef,
   useState,
-  useSyncExternalStore,
 } from 'react'
 import type { VimMode, PromptInputMode } from '../../types/textInputTypes.js'
 import type { ToolPermissionContext } from '../../Tool.js'
@@ -27,8 +20,6 @@ import {
 } from '../../utils/permissions/PermissionMode.js'
 import { BackgroundTaskStatus } from '../tasks/BackgroundTaskStatus.js'
 import { isBackgroundTask } from '../../tasks/types.js'
-import { isPanelAgentTask } from '../../tasks/LocalAgentTask/LocalAgentTask.js'
-import { getVisibleAgentTasks } from '../CoordinatorAgentStatus.js'
 import { count } from '../../utils/array.js'
 import { shouldHideTasksFooter } from '../tasks/taskStatusUtils.js'
 import { isAgentSwarmsEnabled } from '../../utils/agentSwarmsEnabled.js'
@@ -39,7 +30,6 @@ import HistorySearchInput from './HistorySearchInput.js'
 import { KeyboardShortcutHint } from '../design-system/KeyboardShortcutHint.js'
 import { Byline } from '../design-system/Byline.js'
 import { useTasksV2 } from '../../hooks/useTasksV2.js'
-import { formatDuration } from '../../utils/format.js'
 import { VoiceWarmupHint } from './VoiceIndicator.js'
 import { useVoiceEnabled } from '../../hooks/useVoiceEnabled.js'
 import { useVoiceState } from '../../context/voice.js'
@@ -49,15 +39,6 @@ import { useHasSelection, useSelection } from '../../ink/hooks/use-selection.js'
 import { getGlobalConfig, saveGlobalConfig } from '../../utils/config.js'
 import { getPlatform } from '../../utils/platform.js'
 
-// Dead code elimination: conditional import for proactive mode
-/* eslint-disable @typescript-eslint/no-require-imports */
-const proactiveModule =
-  feature('PROACTIVE') || feature('KAIROS')
-    ? require('../../proactive/index.js')
-    : null
-/* eslint-enable @typescript-eslint/no-require-imports */
-const NO_OP_SUBSCRIBE = (_cb: () => void) => () => {}
-const NULL = () => null
 const MAX_VOICE_HINT_SHOWS = 3
 
 type Props = {
@@ -81,44 +62,6 @@ type Props = {
   setHistoryQuery: (query: string) => void
   historyFailedMatch: boolean
   onOpenTasksDialog?: (taskId?: string) => void
-}
-
-function ProactiveCountdown(): React.ReactNode {
-  const nextTickAt = useSyncExternalStore(
-    proactiveModule?.subscribeToProactiveChanges ?? NO_OP_SUBSCRIBE,
-    proactiveModule?.getNextTickAt ?? NULL,
-    NULL,
-  )
-
-  const [remainingSeconds, setRemainingSeconds] = useState<number | null>(null)
-
-  useEffect(() => {
-    if (nextTickAt === null) {
-      setRemainingSeconds(null)
-      return
-    }
-
-    function update(): void {
-      const remaining = Math.max(
-        0,
-        Math.ceil((nextTickAt! - Date.now()) / 1000),
-      )
-      setRemainingSeconds(remaining)
-    }
-
-    update()
-    const interval = setInterval(update, 1000)
-    return () => clearInterval(interval)
-  }, [nextTickAt])
-
-  if (remainingSeconds === null) return null
-
-  return (
-    <Text dimColor>
-      waiting{' '}
-      {formatDuration(remainingSeconds * 1000, { mostSignificantOnly: true })}
-    </Text>
-  )
 }
 
 export function PromptInputFooterLeftSide({
@@ -219,15 +162,6 @@ function ModeIndicator({
   const viewingAgentTaskId = useAppState(s => s.viewingAgentTaskId)
   const expandedView = useAppState(s => s.expandedView)
   const showSpinnerTree = expandedView === 'teammates'
-  const hasTmuxSession = useAppState(
-    s => false && s.tungstenActiveSession !== undefined,
-  )
-
-  const nextTickAt = useSyncExternalStore(
-    proactiveModule?.subscribeToProactiveChanges ?? NO_OP_SUBSCRIBE,
-    proactiveModule?.getNextTickAt ?? NULL,
-    NULL,
-  )
   // biome-ignore lint/correctness/useHookAtTopLevel: feature() is a compile-time constant
   const voiceEnabled = feature('VOICE_MODE') ? useVoiceEnabled() : false
   const voiceState = feature('VOICE_MODE')
@@ -240,17 +174,11 @@ function ModeIndicator({
     : false
   const hasSelection = useHasSelection()
   const selGetState = useSelection().getState
-  const hasNextTick = nextTickAt !== null
-  const isCoordinator = feature('COORDINATOR_MODE')
-    ? coordinatorModule?.isCoordinatorMode() === true
-    : false
   const runningTaskCount = useMemo(
     () =>
       count(
         Object.values(tasks),
-        t =>
-          isBackgroundTask(t) &&
-          !(false && isPanelAgentTask(t)),
+        t => isBackgroundTask(t),
       ),
     [tasks],
   )
@@ -329,9 +257,9 @@ function ModeIndicator({
     isViewingTeammate && viewedTask != null && viewedTask.status !== 'running'
   const hasBackgroundTasks = runningTaskCount > 0 || isViewingTeammate
 
-  // Count primary items (permission mode or coordinator mode, background tasks, and teams)
+  // Count primary items (permission mode, background tasks, and teams)
   const primaryItemCount =
-    (isCoordinator || hasActiveMode ? 1 : 0) +
+    (hasActiveMode ? 1 : 0) +
     (hasBackgroundTasks ? 1 : 0) +
     (hasTeams ? 1 : 0)
 
@@ -374,9 +302,6 @@ function ModeIndicator({
     // its click-target Box isn't nested inside the <Text wrap="truncate">
     // wrapper (reconciler throws on Box-in-Text).
     // Tmux pill (ant-only) — appears right after tasks in nav order
-    ...(false && hasTmuxSession
-      ? [<TungstenPill key="tmux" selected={tmuxSelected} />]
-      : []),
     ...(isAgentSwarmsEnabled() && hasTeams
       ? [
           <TeamStatus
@@ -420,8 +345,6 @@ function ModeIndicator({
         />
       </Text>,
     )
-  } else if ((feature('PROACTIVE') || feature('KAIROS')) && hasNextTick) {
-    parts.push(<ProactiveCountdown key="proactive" />)
   } else if (!hasTeammatePills && showHint) {
     parts.push(...hintParts)
   }
@@ -454,10 +377,6 @@ function ModeIndicator({
       </Box>
     )
   }
-
-  // Add "↓ to manage tasks" hint when panel has visible rows
-  const hasCoordinatorTasks =
-    false && getVisibleAgentTasks(tasks).length > 0
 
   // Tasks pill renders as a Box sibling (not a parts entry) so its
   // click-target Box isn't nested inside <Text wrap="truncate"> — the
@@ -542,7 +461,7 @@ function ModeIndicator({
     )
   }
 
-  if ((tasksPart || hasCoordinatorTasks) && showHint && !hasTeams) {
+  if (tasksPart && showHint && !hasTeams) {
     parts.push(
       <Text dimColor key="manage-tasks">
         {tasksSelected ? (

@@ -8,7 +8,6 @@ import {
 } from '../services/analytics-stub.js'
 import { sanitizeToolNameForAnalytics } from '../services/analytics-stub.js'
 import type { ToolUseConfirm } from '../components/permissions/PermissionRequest.js'
-import { Text } from '../ink.js'
 import type {
   ToolPermissionContext,
   Tool as ToolType,
@@ -20,11 +19,9 @@ import {
 } from '../tools/BashTool/bashPermissions.js'
 import { BASH_TOOL_NAME } from '../tools/BashTool/toolName.js'
 import type { AssistantMessage } from '../types/message.js'
-import { recordAutoModeDenial } from '../utils/autoModeDenials.js'
 import {
   clearClassifierChecking,
   setClassifierApproval,
-  setYoloClassifierApproval,
 } from '../utils/classifierApprovals.js'
 import { logForDebugging } from '../utils/debug.js'
 import { AbortError } from '../utils/errors.js'
@@ -112,17 +109,6 @@ function useCanUseTool(
             // Has permissions to use tool, granted in config
             if (result.behavior === 'allow') {
               if (ctx.resolveIfAborted(resolve)) return
-              // Track auto mode classifier approvals for UI display
-              if (
-                feature('TRANSCRIPT_CLASSIFIER') &&
-                result.decisionReason?.type === 'classifier' &&
-                result.decisionReason.classifier === 'auto-mode'
-              ) {
-                setYoloClassifierApproval(
-                  toolUseID,
-                  result.decisionReason.reason,
-                )
-              }
 
               ctx.logDecision({ decision: 'accept', source: 'config' })
 
@@ -157,31 +143,6 @@ function useCanUseTool(
                   },
                   { decision: 'reject', source: 'config' },
                 )
-                if (
-                  feature('TRANSCRIPT_CLASSIFIER') &&
-                  result.decisionReason?.type === 'classifier' &&
-                  result.decisionReason.classifier === 'auto-mode'
-                ) {
-                  recordAutoModeDenial({
-                    toolName: tool.name,
-                    display: description,
-                    reason: result.decisionReason.reason ?? '',
-                    timestamp: Date.now(),
-                  })
-                  toolUseContext.addNotification?.({
-                    key: 'auto-mode-denied',
-                    priority: 'immediate',
-                    jsx: (
-                      <>
-                        <Text color="error">
-                          {tool.userFacingName(input).toLowerCase()} denied by
-                          auto mode
-                        </Text>
-                        <Text dimColor> · /permissions</Text>
-                      </>
-                    ),
-                  })
-                }
                 resolve(result)
                 return
               }
@@ -313,7 +274,7 @@ function useCanUseTool(
                       appState.toolPermissionContext
                         .awaitAutomatedChecksBeforeDialog,
                     channelCallbacks:
-                      feature('KAIROS') || feature('KAIROS_CHANNELS')
+                      feature('KAIROS_CHANNELS')
                         ? appState.channelPermissionCallbacks
                         : undefined,
                   },

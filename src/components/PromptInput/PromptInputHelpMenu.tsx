@@ -1,10 +1,8 @@
-import { feature } from 'bun:bundle'
 import * as React from 'react'
 import { Box, Text } from 'src/ink.js'
 import { getPlatform } from 'src/utils/platform.js'
 import { isKeybindingCustomizationEnabled } from '../../keybindings/loadUserBindings.js'
 import { useShortcutDisplay } from '../../keybindings/useShortcutDisplay.js'
-import { getFeatureValue_CACHED_MAY_BE_STALE } from '../../services/analytics-stub.js'
 import { getNewlineInstructions } from './utils.js'
 
 /** Format a shortcut for display in the help menu (e.g., "ctrl+o" → "ctrl + o") */
@@ -41,21 +39,9 @@ export function PromptInputHelpMenu(props: Props): React.ReactNode {
   const externalEditorShortcut = formatShortcut(
     useShortcutDisplay('chat:externalEditor', 'Chat', 'ctrl+g'),
   )
-  const terminalShortcut = formatShortcut(
-    useShortcutDisplay('app:toggleTerminal', 'Global', 'meta+j'),
-  )
   const imagePasteShortcut = formatShortcut(
     useShortcutDisplay('chat:imagePaste', 'Chat', 'ctrl+v'),
   )
-
-  // Compute terminal shortcut element outside JSX to satisfy feature() constraint
-  const terminalShortcutElement = feature('TERMINAL_PANEL') ? (
-    getFeatureValue_CACHED_MAY_BE_STALE('tengu_terminal_panel', false) ? (
-      <Box>
-        <Text dimColor={dimColor}>{terminalShortcut} for terminal</Text>
-      </Box>
-    ) : null
-  ) : null
 
   return (
     <Box paddingX={paddingX} flexDirection="row" gap={gap}>
@@ -82,8 +68,7 @@ export function PromptInputHelpMenu(props: Props): React.ReactNode {
         </Box>
         <Box>
           <Text dimColor={dimColor}>
-            {cycleModeShortcut}{' '}
-            {false ? 'to cycle modes' : 'to auto-accept edits'}
+            {cycleModeShortcut} to auto-accept edits
           </Text>
         </Box>
         <Box>
@@ -94,7 +79,6 @@ export function PromptInputHelpMenu(props: Props): React.ReactNode {
         <Box>
           <Text dimColor={dimColor}>{todosShortcut} to toggle tasks</Text>
         </Box>
-        {terminalShortcutElement}
         <Box>
           <Text dimColor={dimColor}>{getNewlineInstructions()}</Text>
         </Box>

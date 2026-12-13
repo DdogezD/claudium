@@ -6,7 +6,7 @@ import {
 } from '../../utils/configConstants.js'
 import { getModelOptions } from '../../utils/model/modelOptions.js'
 import { validateModel } from '../../utils/model/validateModel.js'
-import { THEME_NAMES, THEME_SETTINGS } from '../../utils/theme.js'
+import { THEME_NAMES } from '../../utils/theme.js'
 
 /** AppState keys that can be synced for immediate UI effect */
 type SyncableAppStateKey = 'verbose' | 'mainLoopModel' | 'thinkingEnabled'
@@ -30,7 +30,7 @@ export const SUPPORTED_SETTINGS: Record<string, SettingConfig> = {
     source: 'global',
     type: 'string',
     description: 'Color theme for the UI',
-    options: feature('AUTO_THEME') ? THEME_SETTINGS : THEME_NAMES,
+    options: THEME_NAMES,
   },
   editorMode: {
     source: 'global',
@@ -118,9 +118,7 @@ export const SUPPORTED_SETTINGS: Record<string, SettingConfig> = {
     source: 'settings',
     type: 'string',
     description: 'Default permission mode for tool usage',
-    options: feature('TRANSCRIPT_CLASSIFIER')
-      ? ['default', 'plan', 'acceptEdits', 'bypassPermissions', 'auto']
-      : ['default', 'plan', 'acceptEdits', 'bypassPermissions'],
+    options: ['default', 'plan', 'acceptEdits', 'bypassPermissions'],
   },
   language: {
     source: 'settings',
@@ -141,28 +139,6 @@ export const SUPPORTED_SETTINGS: Record<string, SettingConfig> = {
           source: 'settings' as const,
           type: 'boolean' as const,
           description: 'Enable voice dictation (hold-to-talk)',
-        },
-      }
-    : {}),
-  ...(feature('KAIROS') || feature('KAIROS_PUSH_NOTIFICATION')
-    ? {
-        taskCompleteNotifEnabled: {
-          source: 'global' as const,
-          type: 'boolean' as const,
-          description:
-            'Push to your mobile device when idle after the assistant finishes (requires Remote Control)',
-        },
-        inputNeededNotifEnabled: {
-          source: 'global' as const,
-          type: 'boolean' as const,
-          description:
-            'Push to your mobile device when a permission prompt or question is waiting (requires Remote Control)',
-        },
-        agentPushNotifEnabled: {
-          source: 'global' as const,
-          type: 'boolean' as const,
-          description:
-            'Allow the assistant to push to your mobile device when it deems it appropriate (requires Remote Control)',
         },
       }
     : {}),

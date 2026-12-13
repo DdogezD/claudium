@@ -16,10 +16,7 @@ export type AutoModeDenial = {
 let DENIALS: readonly AutoModeDenial[] = []
 const MAX_DENIALS = 20
 
-export function recordAutoModeDenial(denial: AutoModeDenial): void {
-  if (!feature('TRANSCRIPT_CLASSIFIER')) return
-  DENIALS = [denial, ...DENIALS.slice(0, MAX_DENIALS - 1)]
-}
+export function recordAutoModeDenial(_denial: AutoModeDenial): void {}
 
 export function getAutoModeDenials(): readonly AutoModeDenial[] {
   return DENIALS

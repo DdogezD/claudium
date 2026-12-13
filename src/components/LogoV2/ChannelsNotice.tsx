@@ -4,7 +4,7 @@ import { getAllowedChannels, getHasDevChannels } from '../../bootstrap/state.js'
 import { Box, Text } from '../../ink.js'
 
 export function ChannelsNotice(): React.ReactNode {
-  if (!(feature('KAIROS') || feature('KAIROS_CHANNELS'))) {
+  if (!feature('KAIROS_CHANNELS')) {
     return null
   }
 

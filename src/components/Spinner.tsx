@@ -78,17 +78,16 @@ export function SpinnerWithVerb(props: Props): React.ReactNode {
   // teammate view needs the real spinner (which shows teammate status).
   const viewingAgentTaskId = useAppState(s => s.viewingAgentTaskId)
   // Hoisted to mount-time — this component re-renders at animation framerate.
-  const briefEnvEnabled =
-    feature('KAIROS') || feature('KAIROS_BRIEF')
-      ? // biome-ignore lint/correctness/useHookAtTopLevel: feature() is a compile-time constant
-        useMemo(() => isEnvTruthy(process.env.CLAUDE_CODE_BRIEF), [])
-      : false
+  const briefEnvEnabled = feature('KAIROS_BRIEF')
+    ? // biome-ignore lint/correctness/useHookAtTopLevel: feature() is a compile-time constant
+      useMemo(() => isEnvTruthy(process.env.CLAUDE_CODE_BRIEF), [])
+    : false
 
   // Runtime gate mirrors isBriefEnabled() but inlined — importing from
   // BriefTool.ts would leak tool-name strings into external builds. Single
   // spinner instance → hooks stay unconditional (two subs, negligible).
   if (
-    (feature('KAIROS') || feature('KAIROS_BRIEF')) &&
+    feature('KAIROS_BRIEF') &&
     (getKairosActive() ||
       (getUserMsgOptIn() &&
         (briefEnvEnabled ||
@@ -251,20 +250,6 @@ function SpinnerWithVerbInner({
   const defaultShimmerColor = 'claudeShimmer'
   const messageColor = overrideColor ?? defaultColor
   const shimmerColor = overrideShimmerColor ?? defaultShimmerColor
-
-  // Compute TTFT string here (off the 50ms animation clock) and pass to
-  // SpinnerAnimationRow so it folds into the `(thought for Ns · ...)` status
-  // line instead of taking a separate row. apiMetricsRef is a ref so this
-  // doesn't trigger re-renders; we pick up updates on the parent's ~25x/turn
-  // re-render cadence, same as the old ApiMetricsLine did.
-  let ttftText: string | null = null
-  if (
-    false &&
-    apiMetricsRef?.current &&
-    apiMetricsRef.current.length > 0
-  ) {
-    ttftText = computeTtftText(apiMetricsRef.current)
-  }
 
   // When leader is idle but teammates are running (and we're viewing the leader),
   // show a static dim idle display instead of the animated spinner — otherwise
