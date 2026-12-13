@@ -5,8 +5,8 @@
 // becomes the scheduler; others stay passive and periodically probe the lock.
 // If the owner dies (PID no longer running), a passive session takes over.
 //
-// Pattern mirrors computerUseLock.ts: O_EXCL atomic create, PID liveness
-// probe, stale-lock recovery, cleanup-on-exit.
+// O_EXCL atomic create, PID liveness probe, stale-lock recovery,
+// cleanup-on-exit.
 
 import { mkdir, readFile, unlink, writeFile } from 'fs/promises'
 import { dirname, join } from 'path'
