@@ -40,11 +40,16 @@ declare module '@ant/computer-use-mcp/sentinelApps' {
 
 declare module '@ant/computer-use-swift' {
   export const ComputerUseAPI: any
+  // Consumers also use these names in type position.
+  export type ComputerUseAPI = any
 }
 
 declare module '@ant/computer-use-input' {
   export const ComputerUseInput: any
   export const ComputerUseInputAPI: any
+  // Consumers also use these names in type position.
+  export type ComputerUseInput = any
+  export type ComputerUseInputAPI = any
 }
 
 declare module 'image-processor-napi' {
