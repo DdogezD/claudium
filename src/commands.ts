@@ -15,7 +15,6 @@ import commitPushPr from './commands/commit-push-pr.js'
 import compact from './commands/compact/index.js'
 import config from './commands/config/index.js'
 import { context, contextNonInteractive } from './commands/context/index.js'
-import cost from './commands/cost/index.js'
 import diff from './commands/diff/index.js'
 import ctx_viz from './commands/ctx_viz/index.js'
 // doctor removed (Anthropic online service diagnostics)
@@ -161,7 +160,6 @@ const COMMANDS = memoize((): Command[] => [
   // desktop removed
   context,
   contextNonInteractive,
-  cost,
   diff,
   // doctor removed
   // effort removed
