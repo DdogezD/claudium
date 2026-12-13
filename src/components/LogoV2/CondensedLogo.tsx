@@ -1,5 +1,4 @@
 import * as React from 'react'
-import { useEffect } from 'react'
 import { stringWidth } from '../../ink/stringWidth.js'
 import { Box, Text } from '../../ink.js'
 import { truncate } from '../../utils/format.js'
@@ -8,16 +7,6 @@ import { formatModelAndBilling, truncatePath } from '../../utils/logoV2Utils.js'
 import { OffscreenFreeze } from '../OffscreenFreeze.js'
 import { AnimatedClawd } from './AnimatedClawd.js'
 import { Clawd } from './Clawd.js'
-import {
-  GuestPassesUpsell,
-  incrementGuestPassesSeenCount,
-  useShowGuestPassesUpsell,
-} from './GuestPassesUpsell.js'
-import {
-  incrementOverageCreditUpsellSeenCount,
-  OverageCreditUpsell,
-  useShowOverageCreditUpsell,
-} from './OverageCreditUpsell.js'
 
 type Props = {
   columns: number
@@ -36,17 +25,6 @@ export function CondensedLogo({
   billingType,
   agentName,
 }: Props) {
-  const showGuestPassesUpsell = useShowGuestPassesUpsell()
-  const showOverageCreditUpsell = useShowOverageCreditUpsell()
-  useEffect(() => {
-    if (showGuestPassesUpsell) incrementGuestPassesSeenCount()
-  }, [showGuestPassesUpsell])
-  useEffect(() => {
-    if (showOverageCreditUpsell && !showGuestPassesUpsell) {
-      incrementOverageCreditUpsellSeenCount()
-    }
-  }, [showOverageCreditUpsell, showGuestPassesUpsell])
-
   const textWidth = Math.max(columns - 15, 20)
   const truncatedVersion = truncate(version, Math.max(textWidth - 13, 6))
   const { shouldSplit, truncatedModel, truncatedBilling } = formatModelAndBilling(
@@ -71,10 +49,6 @@ export function CondensedLogo({
           <Text dimColor>{modelRow}</Text>
           {billingLine !== undefined && <Text dimColor>{billingLine}</Text>}
           <Text dimColor>{agentName ? `@${agentName} · ${truncatedCwd}` : truncatedCwd}</Text>
-          {showGuestPassesUpsell && <GuestPassesUpsell />}
-          {!showGuestPassesUpsell && showOverageCreditUpsell && (
-            <OverageCreditUpsell maxWidth={textWidth} twoLine />
-          )}
         </Box>
       </Box>
     </OffscreenFreeze>

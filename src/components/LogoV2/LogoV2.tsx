@@ -28,7 +28,6 @@ import { OffscreenFreeze } from '../OffscreenFreeze.js'
 import { Clawd } from './Clawd.js'
 import { CondensedLogo } from './CondensedLogo.js'
 import { EmergencyTip } from './EmergencyTip.js'
-import { Opus1mMergeNotice } from './Opus1mMergeNotice.js'
 
 // Conditional require so ChannelsNotice.tsx tree-shakes when both flags are
 // false. A module-scope helper component inside a feature() ternary does NOT
@@ -106,7 +105,6 @@ export function LogoV2() {
           agentName={agentName}
         />
       )}
-      <Opus1mMergeNotice />
       {ChannelsNoticeModule && <ChannelsNoticeModule.ChannelsNotice />}
       {layout !== 'compact' && (
         <>
