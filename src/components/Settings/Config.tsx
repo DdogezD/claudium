@@ -811,26 +811,6 @@ export function Config({
       });
     }
   }, {
-    id: 'prStatusFooterEnabled',
-    label: 'Show PR status footer',
-    value: globalConfig.prStatusFooterEnabled ?? true,
-    type: 'boolean' as const,
-    onChange(enabled_4: boolean) {
-      saveGlobalConfig(current_14 => {
-        if (current_14.prStatusFooterEnabled === enabled_4) return current_14;
-        return {
-          ...current_14,
-          prStatusFooterEnabled: enabled_4
-        };
-      });
-      setGlobalConfig({
-        ...getGlobalConfig(),
-        prStatusFooterEnabled: enabled_4
-      });
-      logEvent('tengu_pr_status_footer_setting_changed', {
-        enabled: enabled_4
-      });
-    }
   }, {
     id: 'modelProfileMain',
     label: 'Model',
