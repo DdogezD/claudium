@@ -20,7 +20,6 @@ import { useIdeConnectionStatus } from '../../hooks/useIdeConnectionStatus.js'
 import type { IDESelection } from '../../hooks/useIdeSelection.js'
 import { useMainLoopModel } from '../../hooks/useMainLoopModel.js'
 import { Box, Text } from '../../ink.js'
-import { useClaudeAiLimits } from '../../services/claudeAiLimitsHook.js'
 import {
   calculateTokenWarningState,
   isAutoCompactEnabled,
@@ -31,7 +30,6 @@ import type { Message } from '../../types/message.js'
 import {
   getApiKeyHelperElapsedMs,
   getConfiguredApiKeyHelper,
-  getSubscriptionType,
 } from '../../utils/auth.js'
 import { getContextWindowForModel } from '../../utils/context.js'
 import { resolveAppliedEffort } from '../../utils/effort.js'
@@ -96,7 +94,6 @@ export function Notifications({
   const { status: ideStatus } = useIdeConnectionStatus(mcpClients)
   const notifications = useAppState(s => s.notifications)
   const { addNotification, removeNotification } = useNotifications()
-  const claudeAiLimits = useClaudeAiLimits()
 
   // Register env hook notifier for CwdChanged/FileChanged feedback
   useEffect(() => {
@@ -117,12 +114,6 @@ export function Notifications({
     ideStatus === 'connected' &&
     (ideSelection?.filePath ||
       (ideSelection?.text && ideSelection.lineCount > 0))
-
-  // Check if we're in overage mode for UI indicators
-  const isInOverageMode = claudeAiLimits.isUsingOverage
-  const subscriptionType = getSubscriptionType()
-  const isTeamOrEnterprise =
-    subscriptionType === 'team' || subscriptionType === 'enterprise'
 
   // Check if the external editor hint should be shown
   const editor = getExternalEditor()
@@ -173,8 +164,6 @@ export function Notifications({
           ideSelection={ideSelection}
           mcpClients={mcpClients}
           notifications={notifications}
-          isInOverageMode={isInOverageMode ?? false}
-          isTeamOrEnterprise={isTeamOrEnterprise}
           apiKeyStatus={apiKeyStatus}
           debug={debug}
           verbose={verbose}
@@ -192,8 +181,6 @@ function NotificationContent({
   ideSelection,
   mcpClients,
   notifications,
-  isInOverageMode,
-  isTeamOrEnterprise,
   apiKeyStatus,
   debug,
   verbose,
@@ -208,8 +195,6 @@ function NotificationContent({
     current: Notification | null
     queue: Notification[]
   }
-  isInOverageMode: boolean
-  isTeamOrEnterprise: boolean
   apiKeyStatus: VerificationStatus
   debug: boolean
   verbose: boolean
@@ -290,13 +275,6 @@ function NotificationContent({
             {notifications.current.text}
           </Text>
         ))}
-      {isInOverageMode && !isTeamOrEnterprise && (
-        <Box>
-          <Text dimColor wrap="truncate">
-            Now using extra usage
-          </Text>
-        </Box>
-      )}
       {apiKeyHelperSlow && (
         <Box>
           <Text color="warning" wrap="truncate">

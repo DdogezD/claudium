@@ -86,11 +86,6 @@ import {
   type SystemPrompt,
 } from '../../utils/systemPromptType.js'
 import { tokenCountFromLastAPIResponse } from '../../utils/tokens.js'
-import {
-  currentLimits,
-  extractQuotaStatusFromError,
-  extractQuotaStatusFromHeaders,
-} from '../claudeAiLimits.js'
 import { getAPIContextManagement } from '../compact/apiMicrocompact.js'
 
 import { feature } from 'bun:bundle'
@@ -348,7 +343,7 @@ function should1hCacheTTL(querySource?: QuerySource): boolean {
   // would bust the server-side prompt cache (~20K tokens per flip).
   let userEligible = getPromptCache1hEligible()
   if (userEligible === null) {
-    userEligible = isClaudeAISubscriber() && !currentLimits.isUsingOverage
+    userEligible = false
     setPromptCache1hEligible(userEligible)
   }
   if (!userEligible) return false
@@ -1428,7 +1423,7 @@ async function* queryModel(
       globalCacheStrategy,
       betas,
       autoModeActive: afkHeaderLatched,
-      isUsingOverage: currentLimits.isUsingOverage ?? false,
+      isUsingOverage: false,
       cachedMCEnabled: cacheEditingHeaderLatched,
       effortValue: effort,
       extraBodyParams: getExtraBodyParams(),
@@ -2061,15 +2056,6 @@ async function* queryModel(
           streamRequestId,
         )
       }
-
-      // Process fallback percentage header and quota status if available
-      // streamResponse is set when the stream is created in the withRetry callback above
-      // TypeScript's control flow analysis can't track that streamResponse is set in the callback
-      // eslint-disable-next-line eslint-plugin-n/no-unsupported-features/node-builtins
-      const resp = streamResponse as unknown as Response | undefined
-      if (resp) {
-        extractQuotaStatusFromHeaders(resp.headers)
-      }
     } catch (streamingError) {
       // Clear the idle timeout watchdog on error path too
       clearStreamIdleTimers()
@@ -2276,10 +2262,6 @@ async function* queryModel(
           errorModel = fallbackError.retryContext.model
         }
 
-        if (error instanceof APIError) {
-          extractQuotaStatusFromError(error)
-        }
-
         const requestId =
           streamRequestId ||
           (error instanceof APIError ? error.requestID : undefined) ||
@@ -2326,11 +2308,6 @@ async function* queryModel(
       if (errorFromRetry instanceof CannotRetryError) {
         error = errorFromRetry.originalError
         errorModel = errorFromRetry.retryContext.model
-      }
-
-      // Extract quota status from error headers if it's a rate limit error
-      if (error instanceof APIError) {
-        extractQuotaStatusFromError(error)
       }
 
       // Extract requestId from stream, error header, or error body
