@@ -251,7 +251,6 @@ import {
 } from '../utils/config.js'
 import { hasConsoleBillingAccess } from '../utils/billing.js'
 
-import { getFeatureValue_CACHED_MAY_BE_STALE } from '../services/analytics-stub.js'
 import {
   textForResubmit,
   handleMessageFromStream,
@@ -1558,10 +1557,7 @@ export function REPL({
   // Gated so we can roll back if the sidebar indicator conflicts with
   // the title spinner in terminals that render both. When the flag is
   // on, the user-facing config setting controls whether it's active.
-  const tabStatusGateEnabled = getFeatureValue_CACHED_MAY_BE_STALE(
-    'tengu_terminal_sidebar',
-    false,
-  )
+  const tabStatusGateEnabled = false
   const showStatusInTerminalTab =
     tabStatusGateEnabled && (getGlobalConfig().showStatusInTerminalTab ?? false)
   useTabStatus(titleDisabled || !showStatusInTerminalTab ? null : sessionStatus)
@@ -4002,10 +3998,7 @@ export function REPL({
       // conversation is large and the cache is cold. tengu_willow_mode
       // controls treatment: "dialog" (blocking), "hint" (notification), "off".
       {
-        const willowMode = getFeatureValue_CACHED_MAY_BE_STALE(
-          'tengu_willow_mode',
-          'off',
-        )
+        const willowMode = 'off'
         const idleThresholdMin = Number(
           process.env.CLAUDE_CODE_IDLE_THRESHOLD_MINUTES ?? 75,
         )
@@ -4753,10 +4746,7 @@ export function REPL({
   useEffect(() => {
     if (lastQueryCompletionTime === 0) return
     if (isLoading) return
-    const willowMode: string = getFeatureValue_CACHED_MAY_BE_STALE(
-      'tengu_willow_mode',
-      'off',
-    )
+    const willowMode: string = 'off'
     if (willowMode !== 'hint' && willowMode !== 'hint_v2') return
     if (getGlobalConfig().idleReturnDismissed) return
     const tokenThreshold = Number(

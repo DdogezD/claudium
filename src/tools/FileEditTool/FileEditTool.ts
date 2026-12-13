@@ -1,6 +1,5 @@
 import { dirname, isAbsolute, sep } from 'path'
 
-import { getFeatureValue_CACHED_MAY_BE_STALE } from '../../services/analytics-stub.js'
 import { diagnosticTracker } from '../../services/diagnosticTracking.js'
 import { syncLspFileAfterWrite } from '../../services/lsp/manager.js'
 import {
@@ -25,7 +24,6 @@ import {
   fileHistoryEnabled,
   fileHistoryTrackEdit,
 } from '../../utils/fileHistory.js'
-import { logFileOperation } from '../../utils/fileOperationAnalytics.js'
 import {
   type LineEndingType,
   readFileSyncWithMetadata,
@@ -499,11 +497,6 @@ export const FileEditTool = buildTool({
     }
     countLinesChanged(patch)
 
-    logFileOperation({
-      operation: 'edit',
-      tool: 'FileEditTool',
-      filePath: absoluteFilePath,
-    })
 
 
     await lspDone

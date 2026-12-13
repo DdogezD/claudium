@@ -99,7 +99,6 @@ import type {
   LocalJSXCommandContext,
   CommandResultDisplay,
 } from '../../commands.js'
-import { getFeatureValue_CACHED_MAY_BE_STALE } from '../../services/analytics-stub.js'
 import { isAgentSwarmsEnabled } from '../../utils/agentSwarmsEnabled.js'
 import {
   getCliTeammateModeOverride,
@@ -563,7 +562,7 @@ export function Config({
         })
       },
     },
-    ...(getFeatureValue_CACHED_MAY_BE_STALE('tengu_terminal_sidebar', false)
+    ...(false
       ? [
           {
             id: 'showStatusInTerminalTab',

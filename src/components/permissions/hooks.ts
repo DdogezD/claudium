@@ -1,7 +1,6 @@
 import { feature } from 'bun:bundle'
 import { useEffect, useRef } from 'react'
 
-import { sanitizeToolNameForAnalytics } from '../../services/analytics-stub.js'
 import type {
   PermissionDecisionReason,
   PermissionResult,

@@ -1,9 +1,5 @@
 import { feature } from 'bun:bundle'
 import memoize from 'lodash-es/memoize.js'
-import {
-  checkStatsigFeatureGate_CACHED_MAY_BE_STALE,
-  getFeatureValue_CACHED_MAY_BE_STALE,
-} from '../services/analytics-stub.js'
 import { getIsNonInteractiveSession, getSdkBetas } from '../bootstrap/state.js'
 import {
   CLAUDE_CODE_20250219_BETA_HEADER,
@@ -154,8 +150,7 @@ export const getAllModelBetas = memoize((model: string): string[] => {
   // Add strict tool use beta if experiment is enabled.
   // Gate on includeFirstPartyOnlyBetas so the header follows the same
   // CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS kill switch as schema.strict.
-  const strictToolsEnabled =
-    checkStatsigFeatureGate_CACHED_MAY_BE_STALE('tengu_tool_pear')
+  const strictToolsEnabled = false
   if (
     includeFirstPartyOnlyBetas &&
     modelSupportsStructuredOutputs(model) &&

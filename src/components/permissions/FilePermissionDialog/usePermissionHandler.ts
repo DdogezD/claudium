@@ -1,5 +1,4 @@
 
-import { sanitizeToolNameForAnalytics } from '../../../services/analytics-stub.js'
 import type { ToolPermissionContext } from '../../../Tool.js'
 import {
   CLAUDE_FOLDER_PERMISSION_PATTERN,

@@ -6,7 +6,6 @@ import {
   type AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
 
 } from '../../services/analytics-stub.js'
-import { sanitizeToolNameForAnalytics } from '../../services/analytics-stub.js'
 import type { Tool as ToolType, ToolUseContext } from '../../Tool.js'
 import { SandboxManager } from '../../utils/sandbox/sandbox-adapter.js'
 import { logOTelEvent } from '../../utils/telemetry-stub.js'
@@ -66,7 +65,7 @@ function baseMetadata(
   return {
     messageID:
       messageId as AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS,
-    toolName: sanitizeToolNameForAnalytics(toolName),
+    toolName: toolName,
     sandboxEnabled: SandboxManager.isSandboxingEnabled(),
     // Only include wait time when the user was actually prompted (not auto-approved)
     ...(waitMs !== undefined && { waiting_for_user_permission_ms: waitMs }),
@@ -161,7 +160,7 @@ function logPermissionDecision(
   void logOTelEvent('tool_decision', {
     decision,
     source: sourceString,
-    tool_name: sanitizeToolNameForAnalytics(tool.name),
+    tool_name: tool.name,
   })
 }
 

@@ -86,7 +86,6 @@ import {
   type SystemPrompt,
 } from '../../utils/systemPromptType.js'
 import { tokenCountFromLastAPIResponse } from '../../utils/tokens.js'
-import { getDynamicConfig_BLOCKS_ON_INIT } from '../analytics-stub.js'
 import {
   currentLimits,
   extractQuotaStatusFromError,
@@ -129,7 +128,6 @@ import {
 import type { QuerySource } from 'src/constants/querySource.js'
 import type { Notification } from 'src/context/notifications.js'
 import { addToTotalSessionCost } from 'src/cost-tracker.js'
-import { getFeatureValue_CACHED_MAY_BE_STALE } from '../analytics-stub.js'
 import type { AgentId } from 'src/types/ids.js'
 import { isAdvisorEnabled } from 'src/utils/advisor.js'
 // ADVISOR_TOOL_INSTRUCTIONS now delivered via attachments.ts (advisor_instructions delta)
@@ -365,9 +363,9 @@ function should1hCacheTTL(querySource?: QuerySource): boolean {
   // TTLs when GrowthBook's disk cache updates mid-request
   let allowlist = getPromptCache1hAllowlist()
   if (allowlist === null) {
-    const config = getFeatureValue_CACHED_MAY_BE_STALE<{
+    const config = {} as {
       allowlist?: string[]
-    }>('tengu_prompt_cache_1h_config', {})
+    }
     allowlist = config.allowlist ?? []
     setPromptCache1hAllowlist(allowlist)
   }
@@ -1082,14 +1080,7 @@ async function* queryModel(
   // Check the provider capacity off-switch. Subscribers don't hit this path.
   if (
     !isClaudeAISubscriber() &&
-    (
-      await getDynamicConfig_BLOCKS_ON_INIT<{ activated: boolean }>(
-        'tengu-off-switch',
-        {
-          activated: false,
-        },
-      )
-    ).activated
+    false
   ) {
     yield getAssistantMessageFromError(
       new Error(CAPACITY_OFF_SWITCH_MESSAGE),
@@ -2187,10 +2178,7 @@ async function* queryModel(
       // and runs it again. See inc-4258.
       const disableFallback =
         isEnvTruthy(process.env.CLAUDE_CODE_DISABLE_NONSTREAMING_FALLBACK) ||
-        getFeatureValue_CACHED_MAY_BE_STALE(
-          'tengu_disable_streaming_to_non_streaming_fallback',
-          false,
-        )
+        false
 
       if (disableFallback) {
         logForDebugging(
@@ -3027,7 +3015,7 @@ export function adjustParamsForNonStreaming<
 }
 
 function isMaxTokensCapEnabled(): boolean {
-  return getFeatureValue_CACHED_MAY_BE_STALE('tengu_otk_slot_v1', false)
+  return false
 }
 
 export function getMaxOutputTokensForModel(model: string): number {

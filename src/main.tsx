@@ -31,7 +31,6 @@ import { init } from './entrypoints/init.js';
 import { addToHistory } from './history.js';
 import type { Root } from './ink.js';
 import { launchRepl } from './replLauncher.js';
-import { refreshGrowthBookAfterAuthChange } from './services/analytics-stub.js';
 import { prefetchOfficialMcpUrls } from './services/mcp/officialRegistry.js';
 import type { McpSdkServerConfig, McpServerConfig, ScopedMcpServerConfig } from './services/mcp/types.js';
 import { isPolicyAllowed, loadPolicyLimits, refreshPolicyLimits, waitForPolicyLimitsToLoad } from './services/policyLimits/index.js';
@@ -69,12 +68,9 @@ const getTeammateModeSnapshot = () => require('./utils/swarm/backends/teammateMo
 const coordinatorModeModule = null;
 /* eslint-enable @typescript-eslint/no-require-imports */
 import { resolve } from 'path';
-import { isAnalyticsDisabled } from './services/analytics-stub.js';
-import { getFeatureValue_CACHED_MAY_BE_STALE } from './services/analytics-stub.js';
 import { type AnalyticsMetadata_I_VERIFIED_THIS_IS_NOT_CODE_OR_FILEPATHS } from './services/analytics-stub.js';
 import { getIsGit, getWorktreeCount } from './utils/git.js';
 import { launchInvalidSettingsDialog, launchResumeChooser, launchSnapshotUpdateDialog } from './dialogLaunchers.js';
-import { initializeAnalyticsGates } from './services/analytics-stub.js';
 import { getCommands } from './commands.js';
 import type { StatsStore } from './context/stats.js';
 import { SHOW_CURSOR } from './ink/termio/dec.js';
@@ -130,7 +126,6 @@ import { areMcpConfigsAllowedWithEnterpriseMcpConfig, dedupClaudeAiMcpServers, d
 import { excludeCommandsByServer, excludeResourcesByServer } from 'src/services/mcp/utils.js';
 import { isXaaEnabled } from 'src/services/mcp/xaaIdpLogin.js';
 import { getRelevantTips } from 'src/services/tips/tipRegistry.js';
-import { logContextMetrics } from 'src/utils/api.js';
 import { registerCleanup } from 'src/utils/cleanupRegistry.js';
 import { eagerParseCliFlag } from 'src/utils/cliArgs.js';
 import { createEmptyAttributionState } from 'src/utils/commitAttribution.js';
@@ -239,17 +234,8 @@ if (true && isBeingDebugged()) {
  * main.tsx but branch before the interactive startup path, so it needs two
  * call sites here rather than one here + one in QueryEngine.
  */
-function logSessionTelemetry(): void {
-  const model = parseUserSpecifiedModel(getInitialMainLoopModel() ?? getDefaultMainLoopModel() ?? '');
-  void logSkillsLoaded(getCwd(), getContextWindowForModel(model, getSdkBetas()));
-  void loadAllPluginsCacheOnly().then(({
-    enabled,
-    errors
-  }) => {
-    const managedNames = getManagedPluginNames();
-    logPluginsEnabledForSession(enabled, managedNames, getPluginSeedDirs());
-    logPluginLoadErrors(errors, managedNames);
-  }).catch(err => logError(err));
+function primePluginCache(): void {
+  void loadAllPluginsCacheOnly().catch(err => logError(err));
 }
 function getCertEnvVarTelemetry(): Record<string, boolean> {
   const result: Record<string, boolean> = {};
@@ -266,10 +252,6 @@ function getCertEnvVarTelemetry(): Record<string, boolean> {
     result.has_use_openssl_ca = true;
   }
   return result;
-}
-async function logStartupTelemetry(): Promise<void> {
-  if (isAnalyticsDisabled()) return;
-  const [isGit, worktreeCount, ghAuthStatus] = await Promise.all([getIsGit(), getWorktreeCount(), getGhAuthStatus()]);
 }
 
 // Keep this version for non-model migrations; model aliases are no longer auto-migrated.
@@ -347,8 +329,7 @@ export function startDeferredPrefetches(): void {
   void getRelevantTips();
   void countFilesRoundedRg(getCwd(), AbortSignal.timeout(3000), []);
 
-  // Analytics and feature flag initialization
-  void initializeAnalyticsGates();
+  // Deferred prefetches
   void prefetchOfficialMcpUrls();
   void refreshModelCapabilities();
 
@@ -1688,10 +1669,7 @@ async function run(): Promise<CommanderCommand> {
         // Refresh auth-dependent services now that the user has logged in during onboarding.
         // Keep in sync with the post-login logic in src/commands/login.tsx
         void refreshPolicyLimits();
-        // Clear user data cache BEFORE GrowthBook refresh so it picks up fresh credentials
         resetUserCache();
-        // Refresh GrowthBook after login to get updated feature flags (e.g., for claude.ai MCPs)
-        refreshGrowthBookAfterAuthChange();
       }
 
     }
@@ -1731,7 +1709,7 @@ async function run(): Promise<CommanderCommand> {
     // apiKeyHelper execution.
     // --bare / SIMPLE: skip — these are cache-warms for the REPL's
     // first-turn responsiveness (quota, passes, bootstrap data).
-    const bgRefreshThrottleMs = getFeatureValue_CACHED_MAY_BE_STALE('tengu_cicada_nap_ms', 0);
+    const bgRefreshThrottleMs = 0;
     const lastPrefetched = getGlobalConfig().startupPrefetchedAt ?? 0;
     const skipStartupPrefetches = isBareMode() || bgRefreshThrottleMs > 0 && Date.now() - lastPrefetched < bgRefreshThrottleMs;
     if (!skipStartupPrefetches) {
@@ -1891,8 +1869,6 @@ async function run(): Promise<CommanderCommand> {
       assistantActivationPath: undefined
     });
 
-    // Log context metrics once at initialization
-    void logContextMetrics(regularMcpConfigs, toolPermissionContext);
     logManagedSettings();
 
     // Register PID file for concurrent-session detection (~/.claude/sessions/)
@@ -2137,7 +2113,7 @@ async function run(): Promise<CommanderCommand> {
         startDeferredPrefetches();
         void import('./utils/backgroundHousekeeping.js').then(m => m.startBackgroundHousekeeping());
       }
-      logSessionTelemetry();
+      primePluginCache();
       profileCheckpoint('before_print_import');
       const {
         runHeadless
@@ -2315,8 +2291,7 @@ async function run(): Promise<CommanderCommand> {
       numStartups: (current.numStartups ?? 0) + 1
     }));
     setImmediate(() => {
-      void logStartupTelemetry();
-      logSessionTelemetry();
+      primePluginCache();
     });
 
     const sessionConfig = {

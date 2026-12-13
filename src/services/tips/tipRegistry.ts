@@ -38,7 +38,6 @@ import {
   getCurrentSessionAgentColor,
   isCustomTitleEnabled,
 } from '../../utils/sessionStorage.js'
-import { getFeatureValue_CACHED_MAY_BE_STALE } from '../analytics-stub.js'
 // overageCreditGrant and referral imports removed (Anthropic billing stripped)
 import { getSessionsSinceLastShown } from './tipHistory.js'
 import type { Tip, TipContext } from './types.js'
@@ -365,9 +364,7 @@ const externalTips: Tip[] = [
     content: async ctx => {
       const blue = color('suggestion', ctx.theme)
       const cmd = blue('/effort high')
-      const variant = getFeatureValue_CACHED_MAY_BE_STALE<
-        'off' | 'copy_a' | 'copy_b'
-      >('tengu_tide_elm', 'off')
+      const variant = 'off' as 'off' | 'copy_a' | 'copy_b'
       return variant === 'copy_b'
         ? `Use ${cmd} for better one-shot answers. Claudium thinks it through first.`
         : `Working on something tricky? ${cmd} gives better first answers`
@@ -383,10 +380,7 @@ const externalTips: Tip[] = [
       const persisted = getInitialSettings().modelProfiles?.main?.reasoningEffort
       if (persisted === 'high' || persisted === 'max') return false
       return (
-        getFeatureValue_CACHED_MAY_BE_STALE<'off' | 'copy_a' | 'copy_b'>(
-          'tengu_tide_elm',
-          'off',
-        ) !== 'off'
+        'off' !== 'off'
       )
     },
   },
@@ -394,9 +388,7 @@ const externalTips: Tip[] = [
     id: 'subagent-fanout-nudge',
     content: async ctx => {
       const blue = color('suggestion', ctx.theme)
-      const variant = getFeatureValue_CACHED_MAY_BE_STALE<
-        'off' | 'copy_a' | 'copy_b'
-      >('tengu_tern_alloy', 'off')
+      const variant = 'off' as 'off' | 'copy_a' | 'copy_b'
       return variant === 'copy_b'
         ? `For big tasks, tell Claudium to ${blue('use subagents')}. They work in parallel and keep your main thread clean.`
         : `Say ${blue('"fan out subagents"')} and Claudium sends a team. Each one digs deep so nothing gets missed.`
@@ -405,10 +397,7 @@ const externalTips: Tip[] = [
     isRelevant: async () => {
       if (!is1PApiCustomer()) return false
       return (
-        getFeatureValue_CACHED_MAY_BE_STALE<'off' | 'copy_a' | 'copy_b'>(
-          'tengu_tern_alloy',
-          'off',
-        ) !== 'off'
+        'off' !== 'off'
       )
     },
   },
@@ -416,9 +405,7 @@ const externalTips: Tip[] = [
     id: 'loop-command-nudge',
     content: async ctx => {
       const blue = color('suggestion', ctx.theme)
-      const variant = getFeatureValue_CACHED_MAY_BE_STALE<
-        'off' | 'copy_a' | 'copy_b'
-      >('tengu_timber_lark', 'off')
+      const variant = 'off' as 'off' | 'copy_a' | 'copy_b'
       return variant === 'copy_b'
         ? `Use ${blue('/loop 5m check the deploy')} to run any prompt on a schedule. Set it and forget it.`
         : `${blue('/loop')} runs any prompt on a recurring schedule. Great for monitoring deploys, babysitting PRs, or polling status.`
@@ -428,10 +415,7 @@ const externalTips: Tip[] = [
       if (!is1PApiCustomer()) return false
       if (!isKairosCronEnabled()) return false
       return (
-        getFeatureValue_CACHED_MAY_BE_STALE<'off' | 'copy_a' | 'copy_b'>(
-          'tengu_timber_lark',
-          'off',
-        ) !== 'off'
+        'off' !== 'off'
       )
     },
   },

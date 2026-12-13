@@ -1,5 +1,4 @@
 import { feature } from 'bun:bundle'
-import { getFeatureValue_CACHED_MAY_BE_STALE } from '../../services/analytics-stub.js'
 import type { Tool } from '../../Tool.js'
 
 // Dead code elimination: Brief tool name only needed when KAIROS or KAIROS_BRIEF is on
@@ -26,10 +25,7 @@ const PROMPT_HEAD = `Fetches full schema definitions for deferred tools so they 
 // via system-reminder attachments. When disabled: prepended
 // <available-deferred-tools> block (pre-gate behavior).
 function getToolLocationHint(): string {
-  const deltaEnabled = getFeatureValue_CACHED_MAY_BE_STALE(
-    'tengu_glacier_2xr',
-    false,
-  )
+  const deltaEnabled = false
   return deltaEnabled
     ? 'Deferred tools appear by name in <system-reminder> messages.'
     : 'Deferred tools appear by name in <available-deferred-tools> messages.'

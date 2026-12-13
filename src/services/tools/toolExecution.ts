@@ -12,7 +12,6 @@ import {
   getFileExtensionsFromBashCommand,
   isToolDetailsLoggingEnabled,
   mcpToolDetailsForAnalytics,
-  sanitizeToolNameForAnalytics,
 } from '../analytics-stub.js'
 import {
   addToToolDuration,
@@ -355,7 +354,7 @@ export async function* runToolUse(
 
   // Check if the tool exists
   if (!tool) {
-    const sanitizedToolName = sanitizeToolNameForAnalytics(toolName)
+    const sanitizedToolName = toolName
     logForDebugging(`Unknown tool ${toolName}: ${toolUse.id}`)
     yield {
       message: createUserMessage({
@@ -807,7 +806,7 @@ async function checkPermissionsAndCallTool(
     void logOTelEvent('tool_decision', {
       decision,
       source,
-      tool_name: sanitizeToolNameForAnalytics(tool.name),
+      tool_name: tool.name,
     })
   }
 
@@ -1115,7 +1114,7 @@ async function checkPermissionsAndCallTool(
       : null
 
     void logOTelEvent('tool_result', {
-      tool_name: sanitizeToolNameForAnalytics(tool.name),
+      tool_name: tool.name,
       success: 'true',
       duration_ms: String(durationMs),
       ...(Object.keys(toolParameters).length > 0 && {
@@ -1357,7 +1356,7 @@ async function checkPermissionsAndCallTool(
         : null
 
       void logOTelEvent('tool_result', {
-        tool_name: sanitizeToolNameForAnalytics(tool.name),
+        tool_name: tool.name,
         use_id: toolUseID,
         success: 'false',
         duration_ms: String(durationMs),

@@ -1,5 +1,3 @@
-
-import { sanitizeToolNameForAnalytics } from '../analytics-stub.js'
 import type z from 'zod/v4'
 import type { CanUseToolFn } from '../../hooks/useCanUseTool.js'
 import type { AnyObject, Tool, ToolUseContext } from '../../Tool.js'

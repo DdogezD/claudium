@@ -7,7 +7,6 @@
  */
 
 import memoize from 'lodash-es/memoize.js'
-import { getFeatureValue_CACHED_MAY_BE_STALE } from '../services/analytics-stub.js'
 
 import type { Tool } from '../Tool.js'
 import {
@@ -204,10 +203,7 @@ const DEFAULT_UNSUPPORTED_MODEL_PATTERNS = ['haiku']
 function getUnsupportedToolReferencePatterns(): string[] {
   try {
     // Try to get from GrowthBook for live configuration
-    const patterns = getFeatureValue_CACHED_MAY_BE_STALE<string[] | null>(
-      'tengu_tool_search_unsupported_models',
-      null,
-    )
+    const patterns: string[] | null = null
     if (patterns && Array.isArray(patterns) && patterns.length > 0) {
       return patterns
     }
@@ -603,7 +599,7 @@ export type DeferredToolsDeltaScanContext = {
  * header prepend (the attachment does not fire).
  */
 export function isDeferredToolsDeltaEnabled(): boolean {
-  return getFeatureValue_CACHED_MAY_BE_STALE('tengu_glacier_2xr', false)
+  return false
 }
 
 /**

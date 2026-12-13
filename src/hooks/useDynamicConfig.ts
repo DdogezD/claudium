@@ -1,5 +1,4 @@
 import React from 'react'
-import { getDynamicConfig_BLOCKS_ON_INIT } from '../services/analytics-stub.js'
 
 /**
  * React hook for dynamic config values.
@@ -13,7 +12,7 @@ export function useDynamicConfig<T>(configName: string, defaultValue: T): T {
       // Prevents a test hang when using this hook in tests
       return
     }
-    void getDynamicConfig_BLOCKS_ON_INIT<T>(configName, defaultValue).then(
+    void Promise.resolve(defaultValue).then(
       setConfigValue,
     )
   }, [configName, defaultValue])

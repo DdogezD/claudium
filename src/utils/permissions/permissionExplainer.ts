@@ -1,6 +1,5 @@
 import { z } from 'zod/v4'
 
-import { sanitizeToolNameForAnalytics } from '../../services/analytics-stub.js'
 import type { AssistantMessage, Message } from '../../types/message.js'
 import { getGlobalConfig } from '../config.js'
 import { logForDebugging } from '../debug.js'
