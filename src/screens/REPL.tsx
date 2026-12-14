@@ -18,7 +18,12 @@ import { useSearchInput } from '../hooks/useSearchInput.js'
 import { useTerminalSize } from '../hooks/useTerminalSize.js'
 import { useSearchHighlight } from '../ink/hooks/use-search-highlight.js'
 import type { JumpHandle } from '../components/VirtualMessageList.js'
-import { renderMessagesToPlainText } from '../utils/exportRenderer.js'
+import {
+  renderMessagesToPlainText,
+  streamRenderedMessages,
+} from '../utils/exportRenderer.js'
+import instances from '../ink/instances.js'
+import reconciler from '../ink/reconciler.js'
 import { openFileInExternalEditor } from '../utils/editor.js'
 import { writeFile } from 'fs/promises'
 import {
@@ -559,13 +564,11 @@ function median(values: number[]): number {
  * Must be rendered inside KeybindingSetup to access keybinding context.
  */
 function TranscriptModeFooter({
-  showAllInTranscript,
   virtualScroll,
   searchBadge,
   suppressShowAll = false,
   status,
 }: {
-  showAllInTranscript: boolean
   virtualScroll: boolean
   /** Minimap while navigating a closed-bar search. Shows n/N hints +
    *  right-aligned count instead of scroll hints. */
@@ -613,7 +616,7 @@ function TranscriptModeFooter({
             ? ` · ${figures.arrowUp}${figures.arrowDown} scroll · home/end top/bottom`
             : suppressShowAll
               ? ''
-              : ` · ${showAllShortcut} to ${showAllInTranscript ? 'collapse' : 'show all'}`}
+              : ` · ${showAllShortcut} to dump all to scrollback`}
       </Text>
       {status ? (
         // v-for-editor render progress — transient, preempts the search
@@ -1031,6 +1034,10 @@ export function REPL({
   // ephemeral, reset on transcript exit. Diagnostic escape hatch so
   // terminal/tmux native cmd-F can search the full flat render.
   const [dumpMode, setDumpMode] = useState(false)
+  // True after ctrl+e dumped the full history to scrollback in the inline
+  // transcript. The live view then renders only the footer, not the message
+  // list that was just dumped above it.
+  const [transcriptDumped, setTranscriptDumped] = useState(false)
   // v-for-editor render progress. Inline in the footer — notifications
   // render inside PromptInput which isn't mounted in transcript.
   const [editorStatus, setEditorStatus] = useState('')
@@ -5145,6 +5152,11 @@ export function REPL({
       setEditorStatus('')
     }
   }, [inTranscript])
+  // inTranscript is virtual-scroll only, so the inline transcript needs its own
+  // reset when leaving: the next ctrl+o should show the full live view again.
+  useEffect(() => {
+    if (screen !== 'transcript') setTranscriptDumped(false)
+  }, [screen])
   useEffect(() => {
     setHighlight(inTranscript ? searchQuery : '')
     // Clear the position-based CURRENT (yellow) overlay too. setHighlight
@@ -5168,6 +5180,9 @@ export function REPL({
     // would fire on the same Esc that cancels the bar (child registers
     // first, fires first, bubbles).
     searchBarOpen: searchOpen,
+    onDumpToScrollback: () => {
+      void dumpTranscriptToScrollback()
+    },
   }
 
   // Use frozen array references — no slice needed, captured refs are stable.
@@ -5177,6 +5192,63 @@ export function REPL({
   const transcriptStreamingToolUses = frozenTranscriptState
     ? frozenTranscriptState.streamingToolUses
     : streamingToolUses
+
+  // Dump the full transcript into the terminal's native scrollback. The inline
+  // (non-fullscreen) renderer can't host the whole history at once — mounting
+  // every message as a live Ink fiber is the GC death spiral the render cap
+  // guards against. So we pause Ink, clear the old screen/scrollback, stream
+  // small chunks straight to stdout (each chunk is a throwaway
+  // renderToAnsiString, peak memory ≈ one chunk), then repaint and resume so
+  // the live view (footer only) reappears below the dump.
+  const dumpTranscriptToScrollback = useCallback(async () => {
+    const ink = instances.get(process.stdout)
+    if (ink) {
+      ink.pause()
+      ink.suspendStdin()
+    }
+    clearTimeout(editorTimerRef.current)
+    try {
+      // eslint-disable-next-line custom-rules/prefer-use-terminal-size -- one-shot at keypress time, not a reactive render dep
+      const columns = Math.max(80, process.stdout.columns ?? 80)
+      // Replace the whole scrollback with the dump: 2J clears the viewport,
+      // 3J clears earlier scrollback (the welcome banner / fold divider / last
+      // 30 messages that ctrl+o painted on entry), then the streamed history
+      // becomes the only content in scrollback.
+      process.stdout.write('\x1b[2J\x1b[3J\x1b[H')
+      await streamRenderedMessages(
+        transcriptMessages,
+        tools,
+        async chunk => {
+          process.stdout.write(chunk.endsWith('\n') ? chunk : `${chunk}\n`)
+          // Yield so the terminal drains output between chunks.
+          await new Promise(resolve => setImmediate(resolve))
+        },
+        {
+          columns,
+          verbose: true,
+          screen: 'transcript',
+          chunkSize: 40,
+        },
+      )
+      if (ink) {
+        // Commit the "dumped" state synchronously BEFORE repaint/resume, so the
+        // live view shrinks to just the footer now. If it were still the old
+        // 30-message view at resume(), log-update would see a shrink from
+        // above-viewport to below-viewport and issue a full reset whose
+        // ERASE_SCROLLBACK wipes the dump we just wrote. repaint() then clears
+        // the front frame so the footer grows from height 0.
+        reconciler.flushSyncFromReconciler(() => {
+          setTranscriptDumped(true)
+        })
+        ink.repaint()
+      }
+    } finally {
+      if (ink) {
+        ink.resumeStdin()
+        ink.resume()
+      }
+    }
+  }, [transcriptMessages, tools])
 
   // Handle shift+down for teammate navigation and background task management.
   // Guard onOpenBackgroundTasks when a local-jsx dialog (e.g. /mcp) is open —
@@ -5319,7 +5391,6 @@ export function REPL({
                 />
               ) : (
                 <TranscriptModeFooter
-                  showAllInTranscript={showAllInTranscript}
                   virtualScroll={true}
                   status={editorStatus || undefined}
                   searchBadge={
@@ -5336,15 +5407,31 @@ export function REPL({
           />
         ) : (
           <>
-            {transcriptMessagesElement}
-            {transcriptToolJSX}
-            <SandboxViolationExpandedView />
-            <TranscriptModeFooter
-              showAllInTranscript={showAllInTranscript}
-              virtualScroll={false}
-              suppressShowAll={dumpMode}
-              status={editorStatus || undefined}
-            />
+            {transcriptDumped ? (
+              // After ctrl+e dumped the full history to scrollback, the live
+              // view keeps only the footer — the history is already above in
+              // scrollback and repeating the last 30 messages would duplicate
+              // it (and re-shrink the frame).
+              <>
+                <SandboxViolationExpandedView />
+                <TranscriptModeFooter
+                  virtualScroll={false}
+                  suppressShowAll
+                  status={editorStatus || undefined}
+                />
+              </>
+            ) : (
+              <>
+                {transcriptMessagesElement}
+                {transcriptToolJSX}
+                <SandboxViolationExpandedView />
+                <TranscriptModeFooter
+                  virtualScroll={false}
+                  suppressShowAll={dumpMode}
+                  status={editorStatus || undefined}
+                />
+              </>
+            )}
           </>
         )}
       </KeybindingSetup>

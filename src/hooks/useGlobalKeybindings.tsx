@@ -23,6 +23,10 @@ type Props = {
   onExitTranscript?: () => void;
   virtualScrollActive?: boolean;
   searchBarOpen?: boolean;
+  /** Called by ctrl+e in the non-virtual transcript, where flipping the
+   *  in-memory view can't reveal more than the render cap allows. Dumps the
+   *  full history to terminal scrollback instead. */
+  onDumpToScrollback?: () => void;
 };
 
 /**
@@ -41,7 +45,8 @@ export function GlobalKeybindingHandlers({
   onEnterTranscript,
   onExitTranscript,
   virtualScrollActive,
-  searchBarOpen = false
+  searchBarOpen = false,
+  onDumpToScrollback
 }: Props): null {
   const expandedView = useAppState(s => s.expandedView);
   const setAppState = useSetAppState();
@@ -122,10 +127,17 @@ export function GlobalKeybindingHandlers({
     }
   }, [screen, setScreen, isBriefOnly, showAllInTranscript, setShowAllInTranscript, messageCount, setAppState, onEnterTranscript, onExitTranscript]);
 
-  // Toggle showing all messages in transcript mode (ctrl+e)
+  // Toggle showing all messages in transcript mode (ctrl+e).
+  // In the virtual (fullscreen) transcript this flips the window; in the
+  // non-virtual transcript the extra messages can't be shown inline without
+  // blowing the render cap, so dump the full history to scrollback instead.
   const handleToggleShowAll = useCallback(() => {
+    if (!virtualScrollActive && onDumpToScrollback) {
+      onDumpToScrollback();
+      return;
+    }
     setShowAllInTranscript(prev_1 => !prev_1);
-  }, [showAllInTranscript, setShowAllInTranscript, messageCount]);
+  }, [virtualScrollActive, onDumpToScrollback, showAllInTranscript, setShowAllInTranscript, messageCount]);
 
   // Exit transcript mode (ctrl+c or escape)
   const handleExitTranscript = useCallback(() => {

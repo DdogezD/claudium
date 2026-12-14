@@ -895,8 +895,10 @@ const MessagesImpl = ({
         <LogoHeader agentDefinitions={agentDefinitions} />
       )}
 
-      {/* Truncation indicator */}
-      {hasTruncatedMessages && (
+      {/* Truncation indicator. Only meaningful in the interactive transcript:
+          a one-shot dump (disableRenderCap) renders every message, so the
+          "N previous messages" hint is noise there. */}
+      {hasTruncatedMessages && !disableRenderCap && (
         <Divider
           title={`${toggleShowAllShortcut} to show ${chalk.bold(hiddenMessageCount)} previous messages`}
           width={columns}

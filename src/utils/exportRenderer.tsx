@@ -56,16 +56,19 @@ export async function streamRenderedMessages(messages: Message[], tools: Tools, 
   columns,
   verbose = false,
   chunkSize = 40,
-  onProgress
+  onProgress,
+  screen = 'prompt'
 }: {
   columns?: number;
   verbose?: boolean;
   chunkSize?: number;
   onProgress?: (rendered: number) => void;
+  /** 'transcript' reproduces the ctrl+o detail view (timestamps, thinking). */
+  screen?: 'prompt' | 'transcript';
 } = {}): Promise<void> {
   const renderChunk = (range: readonly [number, number]) => renderToAnsiString(<AppStateProvider>
         <StaticKeybindingProvider>
-          <Messages messages={messages} tools={tools} commands={[]} verbose={verbose} toolJSX={null} toolUseConfirmQueue={[]} inProgressToolUseIDs={new Set()} isMessageSelectorVisible={false} conversationId="export" screen="prompt" streamingToolUses={[]} showAllInTranscript={true} isLoading={false} renderRange={range} />
+          <Messages messages={messages} tools={tools} commands={[]} verbose={verbose} toolJSX={null} toolUseConfirmQueue={[]} inProgressToolUseIDs={new Set()} isMessageSelectorVisible={false} conversationId="export" screen={screen} streamingToolUses={[]} showAllInTranscript={true} isLoading={false} renderRange={range} hideLogo={true} disableRenderCap={true} />
         </StaticKeybindingProvider>
       </AppStateProvider>, columns);
 
