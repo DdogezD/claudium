@@ -28,7 +28,6 @@ export type StatusLineCommandInput = {
     name: string
   }
   cost: {
-    total_cost_usd: number
     total_duration_ms: number
     total_api_duration_ms: number
     total_lines_added: number

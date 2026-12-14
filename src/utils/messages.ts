@@ -3913,15 +3913,6 @@ You have exited auto mode. The user may now want to interact more directly. You 
           isMeta: true,
         }),
       ]
-    case 'budget_usd':
-      return [
-        createUserMessage({
-          content: wrapInSystemReminder(
-            `USD budget: $${attachment.used}/$${attachment.total}; $${attachment.remaining} remaining`,
-          ),
-          isMeta: true,
-        }),
-      ]
     case 'output_token_usage': {
       const turnText =
         attachment.budget !== null

@@ -6,7 +6,7 @@ import { getOriginalCwd, switchSession } from '../bootstrap/state.js'
 import type { Command } from '../commands.js'
 import { LogSelector } from '../components/LogSelector.js'
 import { Spinner } from '../components/Spinner.js'
-import { restoreCostStateForSession } from '../cost-tracker.js'
+import { restoreUsageStateForSession } from '../usage-tracker.js'
 import { setClipboard } from '../ink/termio/osc.js'
 import { Box, Text } from '../ink.js'
 import { useKeybinding } from '../keybindings/useKeybinding.js'
@@ -246,7 +246,7 @@ export function ResumeConversation({
         )
         await renameRecordingForSession()
         await resetSessionFilePointer()
-        restoreCostStateForSession(result.sessionId)
+        restoreUsageStateForSession(result.sessionId)
       } else if (forkSession && result.contentReplacements?.length) {
         await recordContentReplacement(result.contentReplacements)
       }

@@ -147,7 +147,7 @@ function writeExitFooter(output: string): boolean {
   }
 }
 
-// Re-export for use in costHook process.exit handler
+// Re-export for use in usageHook process.exit handler
 export { writeExitFooter }
 
 /**

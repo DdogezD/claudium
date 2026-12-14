@@ -4,8 +4,7 @@ import { mkdir, readFile, writeFile } from 'fs/promises'
 import isPlainObject from 'lodash-es/isPlainObject.js'
 import mapValues from 'lodash-es/mapValues.js'
 import { dirname, join } from 'path'
-import { addToTotalSessionCost } from 'src/cost-tracker.js'
-import { calculateUSDCost } from 'src/utils/modelCost.js'
+import { addToTotalSessionUsage } from 'src/usage-tracker.js'
 import type {
   AssistantMessage,
   Message,
@@ -115,7 +114,7 @@ export async function withVCR(
     const cached = jsonParse(
       await readFile(filename, { encoding: 'utf8' }),
     ) as { output: (AssistantMessage | StreamEvent)[] }
-    cached.output.forEach(addCachedCostToTotalSessionCost)
+    cached.output.forEach(addCachedUsageToTotalSessionUsage)
     return cached.output.map((message, index) =>
       mapMessage(message, hydrateValue, index, randomUUID()),
     )
@@ -156,16 +155,13 @@ export async function withVCR(
   return results
 }
 
-function addCachedCostToTotalSessionCost(
+function addCachedUsageToTotalSessionUsage(
   message: AssistantMessage | StreamEvent,
 ): void {
   if (message.type === 'stream_event') {
     return
   }
-  const model = message.message.model
-  const usage = message.message.usage
-  const costUSD = calculateUSDCost(model, usage)
-  addToTotalSessionCost(costUSD, usage, model)
+  addToTotalSessionUsage(message.message.usage, message.message.model)
 }
 
 function mapMessages(

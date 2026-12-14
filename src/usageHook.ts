@@ -1,16 +1,16 @@
 import { useEffect } from 'react'
-import { formatTotalCost, saveCurrentSessionCosts } from './cost-tracker.js'
+import { formatTotalUsage, saveCurrentSessionUsage } from './usage-tracker.js'
 import type { FpsMetrics } from './utils/fpsTracker.js'
 import { writeExitFooter } from './utils/gracefulShutdown.js'
 
-export function useCostSummary(
+export function useUsageSummary(
   getFpsMetrics?: () => FpsMetrics | undefined,
 ): void {
   useEffect(() => {
     const f = () => {
-      writeExitFooter(formatTotalCost() + '\n')
+      writeExitFooter(formatTotalUsage() + '\n')
 
-      saveCurrentSessionCosts(getFpsMetrics?.())
+      saveCurrentSessionUsage(getFpsMetrics?.())
     }
     process.on('exit', f)
     return () => {

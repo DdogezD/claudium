@@ -1,7 +1,6 @@
 import type { BetaUsage as Usage } from '@anthropic-ai/sdk/resources/beta/messages/messages.mjs'
 import chalk from 'chalk'
 import {
-  addToTotalCostState,
   addToTotalLinesChanged,
   getModelUsage,
   getSdkBetas,
@@ -10,7 +9,6 @@ import {
   getTotalAPIDurationWithoutRetries,
   getTotalCacheCreationInputTokens,
   getTotalCacheReadInputTokens,
-  getTotalCostUSD,
   getTotalDuration,
   getTotalInputTokens,
   getTotalLinesAdded,
@@ -19,11 +17,10 @@ import {
   getTotalToolDuration,
   getTotalWebSearchRequests,
   getUsageForModel,
-  hasUnknownModelCost,
-  resetCostState,
+  resetUsageState,
   resetStateForTests,
-  setCostStateForRestore,
-  setHasUnknownModelCost,
+  setUsageStateForRestore,
+  addToTotalUsageState,
 } from './bootstrap/state.js'
 import type { ModelUsage } from './entrypoints/agentSdkTypes.js'
 
@@ -38,9 +35,7 @@ import {
 import { formatDuration, formatNumber } from './utils/format.js'
 import type { FpsMetrics } from './utils/fpsTracker.js'
 import { getCanonicalName } from './utils/model/model.js'
-import { calculateUSDCost } from './utils/modelCost.js'
 export {
-  getTotalCostUSD as getTotalCost,
   getTotalDuration,
   getTotalAPIDuration,
   getTotalAPIDurationWithoutRetries,
@@ -52,17 +47,13 @@ export {
   getTotalCacheReadInputTokens,
   getTotalCacheCreationInputTokens,
   getTotalWebSearchRequests,
-  formatCost,
-  hasUnknownModelCost,
   resetStateForTests,
-  resetCostState,
-  setHasUnknownModelCost,
+  resetUsageState,
   getModelUsage,
   getUsageForModel,
 }
 
-type StoredCostState = {
-  totalCostUSD: number
+type StoredSessionUsageState = {
   totalAPIDuration: number
   totalAPIDurationWithoutRetries: number
   totalToolDuration: number
@@ -73,16 +64,16 @@ type StoredCostState = {
 }
 
 /**
- * Gets stored cost state from project config for a specific session.
- * Returns the cost data if the session ID matches, or undefined otherwise.
- * Use this to read costs BEFORE overwriting the config with saveCurrentSessionCosts().
+ * Gets stored usage state from project config for a specific session.
+ * Returns the usage data if the session ID matches, or undefined otherwise.
+ * Use this to read usage BEFORE overwriting the config with saveCurrentSessionUsage().
  */
-export function getStoredSessionCosts(
+export function getStoredSessionUsage(
   sessionId: string,
-): StoredCostState | undefined {
+): StoredSessionUsageState | undefined {
   const projectConfig = getCurrentProjectConfig()
 
-  // Only return costs if this is the same session that was last saved
+  // Only return usage if this is the same session that was last saved
   if (projectConfig.lastSessionId !== sessionId) {
     return undefined
   }
@@ -103,7 +94,6 @@ export function getStoredSessionCosts(
   }
 
   return {
-    totalCostUSD: projectConfig.lastCost ?? 0,
     totalAPIDuration: projectConfig.lastAPIDuration ?? 0,
     totalAPIDurationWithoutRetries:
       projectConfig.lastAPIDurationWithoutRetries ?? 0,
@@ -116,27 +106,26 @@ export function getStoredSessionCosts(
 }
 
 /**
- * Restores cost state from project config when resuming a session.
+ * Restores usage state from project config when resuming a session.
  * Only restores if the session ID matches the last saved session.
- * @returns true if cost state was restored, false otherwise
+ * @returns true if usage state was restored, false otherwise
  */
-export function restoreCostStateForSession(sessionId: string): boolean {
-  const data = getStoredSessionCosts(sessionId)
+export function restoreUsageStateForSession(sessionId: string): boolean {
+  const data = getStoredSessionUsage(sessionId)
   if (!data) {
     return false
   }
-  setCostStateForRestore(data)
+  setUsageStateForRestore(data)
   return true
 }
 
 /**
- * Saves the current session's costs to project config.
- * Call this before switching sessions to avoid losing accumulated costs.
+ * Saves the current session's usage to project config.
+ * Call this before switching sessions to avoid losing accumulated usage.
  */
-export function saveCurrentSessionCosts(fpsMetrics?: FpsMetrics): void {
+export function saveCurrentSessionUsage(fpsMetrics?: FpsMetrics): void {
   saveCurrentProjectConfig(current => ({
     ...current,
-    lastCost: getTotalCostUSD(),
     lastAPIDuration: getTotalAPIDuration(),
     lastAPIDurationWithoutRetries: getTotalAPIDurationWithoutRetries(),
     lastToolDuration: getTotalToolDuration(),
@@ -159,16 +148,11 @@ export function saveCurrentSessionCosts(fpsMetrics?: FpsMetrics): void {
           cacheReadInputTokens: usage.cacheReadInputTokens,
           cacheCreationInputTokens: usage.cacheCreationInputTokens,
           webSearchRequests: usage.webSearchRequests,
-          costUSD: usage.costUSD,
         },
       ]),
     ),
     lastSessionId: getSessionId(),
   }))
-}
-
-function formatCost(cost: number, maxDecimalPlaces: number = 4): string {
-  return `$${cost > 0.5 ? round(cost, 100).toFixed(2) : cost.toFixed(maxDecimalPlaces)}`
 }
 
 function formatModelUsage(): string {
@@ -188,7 +172,6 @@ function formatModelUsage(): string {
         cacheReadInputTokens: 0,
         cacheCreationInputTokens: 0,
         webSearchRequests: 0,
-        costUSD: 0,
         contextWindow: 0,
         maxOutputTokens: 0,
       }
@@ -199,7 +182,6 @@ function formatModelUsage(): string {
     accumulated.cacheReadInputTokens += usage.cacheReadInputTokens
     accumulated.cacheCreationInputTokens += usage.cacheCreationInputTokens
     accumulated.webSearchRequests += usage.webSearchRequests
-    accumulated.costUSD += usage.costUSD
   }
 
   let result = 'Usage by model:'
@@ -217,7 +199,7 @@ function formatModelUsage(): string {
   return result
 }
 
-export function formatTotalCost(): string {
+export function formatTotalUsage(): string {
   const modelUsageDisplay = formatModelUsage()
 
   return chalk.dim(
@@ -228,12 +210,7 @@ ${modelUsageDisplay}`,
   )
 }
 
-function round(number: number, precision: number): number {
-  return Math.round(number * precision) / precision
-}
-
 function addToTotalModelUsage(
-  cost: number,
   usage: Usage,
   model: string,
 ): ModelUsage {
@@ -243,7 +220,6 @@ function addToTotalModelUsage(
     cacheReadInputTokens: 0,
     cacheCreationInputTokens: 0,
     webSearchRequests: 0,
-    costUSD: 0,
     contextWindow: 0,
     maxOutputTokens: 0,
   }
@@ -254,19 +230,15 @@ function addToTotalModelUsage(
   modelUsage.cacheCreationInputTokens += usage.cache_creation_input_tokens ?? 0
   modelUsage.webSearchRequests +=
     usage.server_tool_use?.web_search_requests ?? 0
-  modelUsage.costUSD += cost
   modelUsage.contextWindow = getContextWindowForModel(model, getSdkBetas())
   modelUsage.maxOutputTokens = getModelMaxOutputTokens(model).default
   return modelUsage
 }
 
-export function addToTotalSessionCost(
-  cost: number,
+export function addToTotalSessionUsage(
   usage: Usage,
   model: string,
-): number {
-  const modelUsage = addToTotalModelUsage(cost, usage, model)
-  addToTotalCostState(cost, modelUsage, model)
-
-  return cost
+): void {
+  const modelUsage = addToTotalModelUsage(usage, model)
+  addToTotalUsageState(modelUsage, model)
 }

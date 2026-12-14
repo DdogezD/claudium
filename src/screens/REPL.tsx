@@ -36,7 +36,6 @@ import {
   useTabStatus,
 } from '../ink.js'
 import type { TabStatusKind } from '../ink/hooks/use-tab-status.js'
-// CostThresholdDialog removed (Anthropic billing stripped)
 import { IdleReturnDialog } from '../components/IdleReturnDialog.js'
 import * as React from 'react'
 import {
@@ -69,7 +68,7 @@ import {
   getProjectRoot,
   getSessionId,
   switchSession,
-  setCostStateForRestore,
+  setUsageStateForRestore,
   getTurnHookDurationMs,
   getTurnHookCount,
   resetTurnHookDuration,
@@ -153,12 +152,11 @@ import { getSystemContext, getUserContext } from '../context.js'
 import { getMemoryFiles } from '../utils/claudemd.js'
 import { startBackgroundHousekeeping } from '../utils/backgroundHousekeeping.js'
 import {
-  getTotalCost,
-  saveCurrentSessionCosts,
-  resetCostState,
-  getStoredSessionCosts,
-} from '../cost-tracker.js'
-import { useCostSummary } from '../costHook.js'
+  saveCurrentSessionUsage,
+  resetUsageState,
+  getStoredSessionUsage,
+} from '../usage-tracker.js'
+import { useUsageSummary } from '../usageHook.js'
 import { useFpsMetrics } from '../context/fpsMetrics.js'
 import { useDeferredHookMessages } from '../hooks/useDeferredHookMessages.js'
 import {
@@ -2213,15 +2211,15 @@ export function REPL({
         setAbortController(null)
         setConversationId(sessionId)
 
-        // Get target session's costs BEFORE saving current session
-        // (saveCurrentSessionCosts overwrites the config, so we need to read first)
-        const targetSessionCosts = getStoredSessionCosts(sessionId)
+        // Get target session's usage BEFORE saving current session
+        // (saveCurrentSessionUsage overwrites the config, so we need to read first)
+        const targetSessionCosts = getStoredSessionUsage(sessionId)
 
-        // Save current session's costs before switching to avoid losing accumulated costs
-        saveCurrentSessionCosts()
+        // Save current session's usage before switching to avoid losing accumulated usage
+        saveCurrentSessionUsage()
 
-        // Reset cost state for clean slate before restoring target session
-        resetCostState()
+        // Reset usage state for clean slate before restoring target session
+        resetUsageState()
 
         // Clear the stale cache-safe snapshot before switching sessions
         // so the old full Message[] history is released.
@@ -2278,9 +2276,9 @@ export function REPL({
 
         // Persist the current mode so future resumes know what mode this session was in
 
-        // Restore target session's costs from the data we read earlier
+        // Restore target session's usage from the data we read earlier
         if (targetSessionCosts) {
-          setCostStateForRestore(targetSessionCosts)
+          setUsageStateForRestore(targetSessionCosts)
         }
 
         // Reconstruct replacement state for the resumed session. Runs after
@@ -2383,9 +2381,6 @@ export function REPL({
   const [exitFlow, setExitFlow] = useState<React.ReactNode>(null)
   const [isExiting, setIsExiting] = useState(false)
 
-  // Cost threshold dialog removed (Anthropic billing stripped)
-  const showingCostDialog = false
-
   // Determine which dialog should have focus (if any)
   // Permission and interactive dialogs can show even when toolJSX is set,
   // as long as shouldContinueAnimation is true. This prevents deadlocks when
@@ -2397,7 +2392,6 @@ export function REPL({
     | 'prompt'
     | 'worker-sandbox-permission'
     | 'elicitation'
-    | 'cost'
     | 'idle-return'
     | 'init-onboarding'
     | 'ide-onboarding'
@@ -2427,7 +2421,6 @@ export function REPL({
     if (allowDialogsWithAnimation && workerSandboxPermissions.queue[0])
       return 'worker-sandbox-permission'
     if (allowDialogsWithAnimation && elicitation.queue[0]) return 'elicitation'
-    if (allowDialogsWithAnimation && showingCostDialog) return 'cost'
     if (allowDialogsWithAnimation && idleReturnPending) return 'idle-return'
 
     // Onboarding dialogs (special conditions)
@@ -2455,8 +2448,7 @@ export function REPL({
       toolUseConfirmQueue[0] ||
       promptQueue[0] ||
       workerSandboxPermissions.queue[0] ||
-      elicitation.queue[0] ||
-      showingCostDialog)
+      elicitation.queue[0])
 
   // Keep ref in sync so timer callbacks can read the current value
   focusedInputDialogRef.current = focusedInputDialog
@@ -2602,10 +2594,6 @@ export function REPL({
     inputValue,
     streamMode,
   }
-  useEffect(() => {
-    const totalCost = getTotalCost()
-    // Cost threshold dialog removed (Anthropic API cost tracking stripped)
-  }, [])
   const sandboxAskCallback: SandboxAskCallback = useCallback(
     async (hostPattern: NetworkHostPattern) => {
       // If running as a swarm worker, forward the request to the leader via mailbox
@@ -4566,8 +4554,8 @@ export function REPL({
     // Initial message handling is done via the initialMessage effect
   }
 
-  // Register cost summary tracker
-  useCostSummary(useFpsMetrics())
+  // Register usage summary tracker
+  useUsageSummary(useFpsMetrics())
 
   // Record transcripts locally, for debugging and conversation recovery
   // Don't record conversation if we only have initial messages; optimizes

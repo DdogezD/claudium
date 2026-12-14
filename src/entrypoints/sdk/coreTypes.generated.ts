@@ -51,7 +51,6 @@ export type HookEvent =
   | 'FileChanged'
 
 export type ModelUsage = {
-  costUSD?: number
   inputTokens?: number
   outputTokens?: number
   cacheCreationInputTokens?: number
@@ -94,7 +93,6 @@ export type SDKResultMessage = SDKBaseMessage & {
   is_error?: boolean
   result?: string
   duration_ms?: number
-  total_cost_usd?: number
 }
 
 export type SDKStatusMessage = SDKBaseMessage & {

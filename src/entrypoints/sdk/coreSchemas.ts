@@ -21,7 +21,6 @@ export const ModelUsageSchema = lazySchema(() =>
     cacheReadInputTokens: z.number(),
     cacheCreationInputTokens: z.number(),
     webSearchRequests: z.number(),
-    costUSD: z.number(),
     contextWindow: z.number(),
     maxOutputTokens: z.number(),
   }),
@@ -1417,7 +1416,6 @@ export const SDKResultSuccessSchema = lazySchema(() =>
     num_turns: z.number(),
     result: z.string(),
     stop_reason: z.string().nullable(),
-    total_cost_usd: z.number(),
     usage: NonNullableUsagePlaceholder(),
     modelUsage: z.record(z.string(), ModelUsageSchema()),
     permission_denials: z.array(SDKPermissionDenialSchema()),
@@ -1433,7 +1431,6 @@ export const SDKResultErrorSchema = lazySchema(() =>
     subtype: z.enum([
       'error_during_execution',
       'error_max_turns',
-      'error_max_budget_usd',
       'error_max_structured_output_retries',
     ]),
     duration_ms: z.number(),
@@ -1441,7 +1438,6 @@ export const SDKResultErrorSchema = lazySchema(() =>
     is_error: z.boolean(),
     num_turns: z.number(),
     stop_reason: z.string().nullable(),
-    total_cost_usd: z.number(),
     usage: NonNullableUsagePlaceholder(),
     modelUsage: z.record(z.string(), ModelUsageSchema()),
     permission_denials: z.array(SDKPermissionDenialSchema()),
@@ -1612,7 +1608,7 @@ export const SDKLocalCommandOutputMessageSchema = lazySchema(() =>
       session_id: z.string(),
     })
     .describe(
-      'Output from a local slash command (e.g. /voice, /cost). Displayed as assistant-style text in the transcript.',
+      'Output from a local slash command (e.g. /voice). Displayed as assistant-style text in the transcript.',
     ),
 )
 

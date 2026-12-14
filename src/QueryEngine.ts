@@ -24,11 +24,7 @@ import {
   LOCAL_COMMAND_STDERR_TAG,
   LOCAL_COMMAND_STDOUT_TAG,
 } from './constants/xml.js'
-import {
-  getModelUsage,
-  getTotalAPIDuration,
-  getTotalCost,
-} from './cost-tracker.js'
+import { getModelUsage, getTotalAPIDuration } from './usage-tracker.js'
 import type { CanUseToolFn } from './hooks/useCanUseTool.js'
 import { loadMemoryPrompt } from './memdir/memdir.js'
 import { hasAutoMemPathOverride } from './memdir/paths.js'
@@ -134,7 +130,6 @@ export type QueryEngineConfig = {
   fallbackModel?: string
   thinkingConfig?: ThinkingConfig
   maxTurns?: number
-  maxBudgetUsd?: number
   taskBudget?: { total: number }
   jsonSchema?: Record<string, unknown>
   verbose?: boolean
@@ -208,7 +203,6 @@ export class QueryEngine {
       verbose = false,
       thinkingConfig,
       maxTurns,
-      maxBudgetUsd,
       taskBudget,
       canUseTool,
       customSystemPrompt,
@@ -357,7 +351,6 @@ export class QueryEngine {
         appendSystemPrompt,
         agentDefinitions: { activeAgents: agents, allAgents: [] },
         theme: resolveThemeSetting(getGlobalConfig().theme),
-        maxBudgetUsd,
       },
       getAppState,
       setAppState,
@@ -505,7 +498,6 @@ export class QueryEngine {
         appendSystemPrompt,
         theme: resolveThemeSetting(getGlobalConfig().theme),
         agentDefinitions: { activeAgents: agents, allAgents: [] },
-        maxBudgetUsd,
       },
       getAppState,
       setAppState,
@@ -620,7 +612,6 @@ export class QueryEngine {
         result: resultText ?? '',
         stop_reason: null,
         session_id: getSessionId(),
-        total_cost_usd: getTotalCost(),
         usage: this.totalUsage,
         modelUsage: getModelUsage(),
         permission_denials: this.permissionDenials,
@@ -903,7 +894,6 @@ export class QueryEngine {
               num_turns: message.attachment.turnCount,
               stop_reason: lastStopReason,
               session_id: getSessionId(),
-              total_cost_usd: getTotalCost(),
               usage: this.totalUsage,
               modelUsage: getModelUsage(),
               permission_denials: this.permissionDenials,
@@ -1010,35 +1000,6 @@ export class QueryEngine {
           break
       }
 
-      // Check if USD budget has been exceeded
-      if (maxBudgetUsd !== undefined && getTotalCost() >= maxBudgetUsd) {
-        if (persistSession) {
-          if (
-            isEnvTruthy(process.env.CLAUDE_CODE_EAGER_FLUSH) ||
-            isEnvTruthy(process.env.CLAUDE_CODE_IS_COWORK)
-          ) {
-            await flushSessionStorage()
-          }
-        }
-        yield {
-          type: 'result',
-          subtype: 'error_max_budget_usd',
-          duration_ms: Date.now() - startTime,
-          duration_api_ms: getTotalAPIDuration(),
-          is_error: true,
-          num_turns: turnCount,
-          stop_reason: lastStopReason,
-          session_id: getSessionId(),
-          total_cost_usd: getTotalCost(),
-          usage: this.totalUsage,
-          modelUsage: getModelUsage(),
-          permission_denials: this.permissionDenials,
-          uuid: randomUUID(),
-          errors: [`Reached maximum budget ($${maxBudgetUsd})`],
-        }
-        return
-      }
-
       // Check if structured output retry limit exceeded (only on user messages)
       if (message.type === 'user' && jsonSchema) {
         const currentCalls = countToolCalls(
@@ -1068,7 +1029,6 @@ export class QueryEngine {
             num_turns: turnCount,
             stop_reason: lastStopReason,
             session_id: getSessionId(),
-            total_cost_usd: getTotalCost(),
             usage: this.totalUsage,
             modelUsage: getModelUsage(),
             permission_denials: this.permissionDenials,
@@ -1125,7 +1085,6 @@ export class QueryEngine {
         num_turns: turnCount,
         stop_reason: lastStopReason,
         session_id: getSessionId(),
-        total_cost_usd: getTotalCost(),
         usage: this.totalUsage,
         modelUsage: getModelUsage(),
         permission_denials: this.permissionDenials,
@@ -1176,7 +1135,6 @@ export class QueryEngine {
       result: textResult,
       stop_reason: lastStopReason,
       session_id: getSessionId(),
-      total_cost_usd: getTotalCost(),
       usage: this.totalUsage,
       modelUsage: getModelUsage(),
       permission_denials: this.permissionDenials,
@@ -1224,7 +1182,6 @@ export async function* ask({
   verbose = false,
   thinkingConfig,
   maxTurns,
-  maxBudgetUsd,
   taskBudget,
   canUseTool,
   mutableMessages = [],
@@ -1255,7 +1212,6 @@ export async function* ask({
   mcpClients: MCPServerConnection[]
   thinkingConfig?: ThinkingConfig
   maxTurns?: number
-  maxBudgetUsd?: number
   taskBudget?: { total: number }
   canUseTool: CanUseToolFn
   mutableMessages?: Message[]
@@ -1293,7 +1249,6 @@ export async function* ask({
     fallbackModel,
     thinkingConfig,
     maxTurns,
-    maxBudgetUsd,
     taskBudget,
     jsonSchema,
     verbose,

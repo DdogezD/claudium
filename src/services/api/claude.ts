@@ -122,7 +122,7 @@ import {
 } from 'src/constants/betas.js'
 import type { QuerySource } from 'src/constants/querySource.js'
 import type { Notification } from 'src/context/notifications.js'
-import { addToTotalSessionCost } from 'src/cost-tracker.js'
+import { addToTotalSessionUsage } from 'src/usage-tracker.js'
 import type { AgentId } from 'src/types/ids.js'
 import { isAdvisorEnabled } from 'src/utils/advisor.js'
 // ADVISOR_TOOL_INSTRUCTIONS now delivered via attachments.ts (advisor_instructions delta)
@@ -145,7 +145,6 @@ import {
 } from 'src/utils/effort.js'
 import { returnValue } from 'src/utils/generators.js'
 import { headlessProfilerCheckpoint } from 'src/utils/headlessProfiler.js'
-import { calculateUSDCost } from 'src/utils/modelCost.js'
 import {
   buildSearxngWebSearchErrorBlocks,
   buildSearxngWebSearchBlocks,
@@ -1614,16 +1613,11 @@ async function* queryModel(
   let partialMessage: BetaMessage | undefined = undefined
   const contentBlocks: (BetaContentBlock | ConnectorTextBlock)[] = []
   let usage: NonNullableUsage = EMPTY_USAGE
-  let costUSD = 0
   const settledUsage = new Set<'stream' | 'fallback'>()
   const settleUsage = (source: 'stream' | 'fallback', observedUsage: BetaUsage) => {
     if (settledUsage.has(source)) return
     settledUsage.add(source)
-    costUSD += addToTotalSessionCost(
-      calculateUSDCost(options.model, observedUsage),
-      observedUsage,
-      options.model,
-    )
+    addToTotalSessionUsage(observedUsage, options.model)
   }
   let stopReason: BetaStopReason | null = null
   let didFallBackToNonStreaming = false
@@ -2404,7 +2398,6 @@ async function* queryModel(
     ttftMs,
     didFallBackToNonStreaming,
     querySource: options.querySource,
-    costUSD,
     queryTracking: options.queryTracking,
     globalCacheStrategy,
     requestSetupMs: start - startIncludingRetries,

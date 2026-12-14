@@ -117,7 +117,6 @@ import {
   getOriginalCwd,
   getSessionId,
   getSdkBetas,
-  getTotalCostUSD,
   getTotalOutputTokens,
   getCurrentTurnTokenBudget,
   getTurnOutputTokens,
@@ -576,12 +575,6 @@ export type Attachment =
       remaining: number
     }
   | {
-      type: 'budget_usd'
-      used: number
-      total: number
-      remaining: number
-    }
-  | {
       type: 'output_token_usage'
       turn: number
       session: number
@@ -872,11 +865,6 @@ export async function getAttachments(
               messages ?? [],
               toolUseContext.options.mainLoopModel,
             ),
-          ),
-        ),
-        maybe('budget_usd', async () =>
-          Promise.resolve(
-            getMaxBudgetUsdAttachment(toolUseContext.options.maxBudgetUsd),
           ),
         ),
         maybe('output_token_usage', async () =>
@@ -3460,24 +3448,6 @@ function getOutputTokenUsageAttachment(): Attachment[] {
     ]
   }
   return []
-}
-
-function getMaxBudgetUsdAttachment(maxBudgetUsd?: number): Attachment[] {
-  if (maxBudgetUsd === undefined) {
-    return []
-  }
-
-  const usedCost = getTotalCostUSD()
-  const remainingBudget = maxBudgetUsd - usedCost
-
-  return [
-    {
-      type: 'budget_usd',
-      used: usedCost,
-      total: maxBudgetUsd,
-      remaining: remainingBudget,
-    },
-  ]
 }
 
 /**

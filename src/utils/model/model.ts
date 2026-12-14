@@ -111,7 +111,7 @@ export function getDefaultMainLoopModel(): ModelName | undefined {
  * Pure string-match that strips date suffixes from a first-party model
  * name. Input must already be a 1P-format ID (e.g. 'claude-3-7-sonnet-20250219').
  * Does not touch settings, so safe at
- * module top-level (see MODEL_COSTS in modelCost.ts).
+ * module top-level.
  */
 export function firstPartyNameToCanonical(name: ModelName): ModelShortName {
   name = name.toLowerCase()

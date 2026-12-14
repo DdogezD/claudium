@@ -6,9 +6,8 @@ import { resolveAntiRepetitionConfig } from '../services/antiRepetition/config.j
 import type { QueryDeps } from './deps.js'
 import { queryModelWithStreaming } from '../services/api/claude.js'
 import { enableConfigs } from '../utils/config.js'
-import { getModelUsage, getTotalCost } from '../cost-tracker.js'
-import { resetCostState } from '../bootstrap/state.js'
-import * as modelCost from '../utils/modelCost.js'
+import { getModelUsage } from '../usage-tracker.js'
+import { resetUsageState } from '../bootstrap/state.js'
 import { buildTool } from '../Tool.js'
 import { z } from 'zod/v4'
 
@@ -165,14 +164,10 @@ describe('AntiRep in the existing Query Loop', () => {
     process.env.ANTHROPIC_API_KEY = 'fixture-only-key'
     process.env.ANTHROPIC_AUTH_TOKEN = 'fixture-only-token'
     try {
-      resetCostState()
-      const calculateCost = spyOn(modelCost, 'calculateUSDCost').mockImplementation((_model, usage: any) =>
-        (usage.input_tokens + usage.output_tokens + (usage.cache_read_input_tokens ?? 0)) / 1_000_000)
+      resetUsageState()
       const result = await drain(query(params))
-      calculateCost.mockRestore()
       expect('code' in result.terminal && result.terminal.code).toBe('REASONING_LOOP')
       expect(getModelUsage()['test-model']).toMatchObject({ inputTokens: 12, outputTokens: 0 })
-      expect(getTotalCost()).toBeGreaterThan(0)
       expect(fetches).toBe(1)
       expect(canceled).toBe(1)
       expect(position).toBeLessThan(100)

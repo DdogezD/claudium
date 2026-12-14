@@ -19,7 +19,6 @@ const NULL_RENDERING_TYPES = [
   // Feature-gated bagel console attachment; no render path in this build.
   'bagel_console',
   'agent_mention',
-  'budget_usd',
   'critical_system_reminder',
   'edited_image_file',
   'edited_text_file',

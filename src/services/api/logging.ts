@@ -99,7 +99,6 @@ export function logAPISuccessAndDuration({
   didFallBackToNonStreaming: boolean
   querySource: string
   headers?: globalThis.Headers
-  costUSD: number
   queryTracking?: QueryChainTracking
   permissionMode?: PermissionMode
   /** Assistant messages from the response - used to extract model_output and thinking_output
