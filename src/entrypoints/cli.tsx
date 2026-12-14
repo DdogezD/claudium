@@ -53,9 +53,25 @@ async function main(): Promise<void> {
     }
   }
 
-  // Redirect common update flag mistakes to the update subcommand
+  // Claudium has no built-in updater (the self-update path was stripped):
+  // point `--update` / `--upgrade` at the installer instead of falling
+  // through to the interactive REPL with "update" parsed as a prompt.
   if (args.length === 1 && (args[0] === '--update' || args[0] === '--upgrade')) {
-    process.argv = [process.argv[0]!, process.argv[1]!, 'update'];
+    // biome-ignore lint/suspicious/noConsole:: intentional console output
+    console.log(
+      'Claudium updates by re-running the installer:\n' +
+        '  curl -fsSL https://raw.githubusercontent.com/DdogezD/claudium/main/install.sh | bash',
+    );
+    return;
+  }
+
+  // Commander only registers `--tmux` as a flag, so `--tmux=classic` (advertised
+  // in the help text) would be rejected as an unknown option. Normalize it to
+  // `--tmux`; the worktree fast-path above already handled the classic pairing.
+  if (args.includes('--tmux=classic')) {
+    const idx = args.indexOf('--tmux=classic');
+    args[idx] = '--tmux';
+    process.argv = [process.argv[0]!, process.argv[1]!, ...args];
   }
 
   // --bare: set SIMPLE early so gates fire during module eval / commander
