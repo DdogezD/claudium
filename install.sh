@@ -16,10 +16,15 @@ RESET='\033[0m'
 REPO="https://github.com/DdogezD/claudium.git"
 BUILD_DIR="$HOME/.cache/claudium"
 INSTALL_DIR="$HOME/.local/bin"
-BUN_MIN_VERSION="1.3.11"
+BUN_MIN_VERSION="1.4.0"
 
+# Markers are severity, not operation type:
+#   [*] info: action starting / detected value
+#   [✓] ok:   action finished / check passed
+#   [!] warn: non-fatal problem
+#   [x] fail: fatal error (exit 1)
 info()  { printf "${CYAN}[*]${RESET} %s\n" "$*"; }
-ok()    { printf "${GREEN}[+]${RESET} %s\n" "$*"; }
+ok()    { printf "${GREEN}[✓]${RESET} %s\n" "$*"; }
 warn()  { printf "${YELLOW}[!]${RESET} %s\n" "$*"; }
 fail()  { printf "${RED}[x]${RESET} %s\n" "$*"; exit 1; }
 
@@ -87,7 +92,7 @@ check_bun() {
       ok "bun: v${ver}"
       return
     fi
-    warn "bun v${ver} found but v${BUN_MIN_VERSION}+ required. Upgrading..."
+    info "bun v${ver} found but v${BUN_MIN_VERSION}+ required. Upgrading..."
   else
     info "bun not found. Installing..."
   fi
