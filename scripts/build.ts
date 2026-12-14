@@ -146,6 +146,12 @@ const result = await Bun.build({
                 ? [[reactCompilerPlugin, {}] as [any, any]]
                 : []),
             ],
+            // Always emit compact output. This is a build middleware: Bun
+            // parses the result again and does the final codegen, so Babel's
+            // pretty-printing is wasted work. It also sidesteps the default
+            // `compact: 'auto'` "deoptimised … exceeds 500KB" note for big
+            // files (main.tsx).
+            compact: true,
             configFile: false,
             babelrc: false,
             sourceMaps: false,
