@@ -838,6 +838,7 @@ function runHeadlessStreaming(
   agents: AgentDefinition[],
   options: {
     verbose: boolean | undefined
+    outputFormat: string | undefined
     jsonSchema: Record<string, unknown> | undefined
     permissionPromptToolName: string | undefined
     allowedTools: string[] | undefined
@@ -1944,30 +1945,37 @@ function runHeadlessStreaming(
         heldBackResult = null
       }
     } catch (error) {
-      // Emit error result message before shutting down
-      // Write directly to structuredIO to ensure immediate delivery
-      try {
-        await structuredIO.write({
-          type: 'result',
-          subtype: 'error_during_execution',
-          duration_ms: 0,
-          duration_api_ms: 0,
-          is_error: true,
-          num_turns: 0,
-          stop_reason: null,
-          session_id: getSessionId(),
-          total_cost_usd: 0,
-          usage: EMPTY_USAGE,
-          modelUsage: {},
-          permission_denials: [],
-          uuid: randomUUID(),
-          errors: [
-            errorMessage(error),
-            ...getInMemoryErrors().map(_ => _.error),
-          ],
-        })
-      } catch {
-        // If we can't emit the error result, continue with shutdown anyway
+      const message = errorMessage(error)
+      if (options.outputFormat === 'json' || options.outputFormat === 'stream-json') {
+        // Emit error result message before shutting down
+        // Write directly to structuredIO to ensure immediate delivery
+        try {
+          await structuredIO.write({
+            type: 'result',
+            subtype: 'error_during_execution',
+            duration_ms: 0,
+            duration_api_ms: 0,
+            is_error: true,
+            num_turns: 0,
+            stop_reason: null,
+            session_id: getSessionId(),
+            total_cost_usd: 0,
+            usage: EMPTY_USAGE,
+            modelUsage: {},
+            permission_denials: [],
+            uuid: randomUUID(),
+            errors: [
+              message,
+              ...getInMemoryErrors().map(_ => _.error),
+            ],
+          })
+        } catch {
+          // If we can't emit the error result, continue with shutdown anyway
+        }
+      } else {
+        // Text mode: a JSON blob on stdout is not something a script or a
+        // human piping this command expects — report the error as plain text.
+        process.stderr.write(`Error: ${message}\n`)
       }
       gracefulShutdownSync(1)
       return
