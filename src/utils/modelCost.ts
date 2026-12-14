@@ -120,12 +120,12 @@ function tokensToUSDCost(modelCosts: ModelCosts, usage: Usage): number {
   )
 }
 
-export function getModelCosts(model: string, usage: Usage): ModelCosts {
+export function getModelCosts(model: string): ModelCosts {
   const shortName = getCanonicalName(model)
 
   const costs = MODEL_COSTS[shortName]
   if (!costs) {
-    trackUnknownModelCost(model, shortName)
+    setHasUnknownModelCost()
     return (
       MODEL_COSTS[getCanonicalName(getDefaultMainLoopModelSetting())] ??
       DEFAULT_UNKNOWN_MODEL_COST
@@ -134,21 +134,22 @@ export function getModelCosts(model: string, usage: Usage): ModelCosts {
   return costs
 }
 
-function trackUnknownModelCost(model: string, shortName: ModelShortName): void {
-  setHasUnknownModelCost()
-}
-
-// Stub: cost calculation stripped. Returns 0 for third-party API providers.
-export function calculateUSDCost(_resolvedModel: string, _usage: Usage): number {
-  return 0
+// Calculate the cost of a query in US dollars.
+// Unknown models fall back to the configured main-loop model's pricing, then
+// the default tier, so total_cost_usd and --max-budget-usd remain meaningful
+// for third-party endpoints.
+export function calculateUSDCost(resolvedModel: string, usage: Usage): number {
+  const modelCosts = getModelCosts(resolvedModel)
+  return tokensToUSDCost(modelCosts, usage)
 }
 
 /**
- * Stub: cost calculation stripped. Returns 0.
+ * Calculate cost from raw token counts without requiring a full BetaUsage object.
+ * Useful for side queries (e.g. classifier) that track token counts independently.
  */
 export function calculateCostFromTokens(
-  _model: string,
-  _tokens: {
+  model: string,
+  tokens: {
     inputTokens: number
     outputTokens: number
     cacheReadInputTokens: number
@@ -156,12 +157,12 @@ export function calculateCostFromTokens(
   },
 ): number {
   const usage: Usage = {
-    input_tokens: _tokens.inputTokens,
-    output_tokens: _tokens.outputTokens,
-    cache_read_input_tokens: _tokens.cacheReadInputTokens,
-    cache_creation_input_tokens: _tokens.cacheCreationInputTokens,
+    input_tokens: tokens.inputTokens,
+    output_tokens: tokens.outputTokens,
+    cache_read_input_tokens: tokens.cacheReadInputTokens,
+    cache_creation_input_tokens: tokens.cacheCreationInputTokens,
   } as Usage
-  return calculateUSDCost(_model, usage)
+  return calculateUSDCost(model, usage)
 }
 
 function formatPrice(price: number): string {
