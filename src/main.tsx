@@ -2589,16 +2589,6 @@ async function run(): Promise<CommanderCommand> {
   // claude rollback (ant-only)
   // Rolls back to previous releases
 
-  // claude install
-  program.command('install [target]').description('Install Claudium native build. Use [target] to specify version (stable, latest, or specific version)').option('--force', 'Force installation even if already installed').action(async (target: string | undefined, options: {
-    force?: boolean;
-  }) => {
-    const {
-      installHandler
-    } = await import('./cli/handlers/util.js');
-    await installHandler(target, options);
-  });
-
   // ant-only commands
   profileCheckpoint('run_before_parse');
   await program.parseAsync(process.argv);
