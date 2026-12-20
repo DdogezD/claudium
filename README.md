@@ -178,12 +178,15 @@ export CLAUDE_CODE_SEARXNG_BASE_URL=http://localhost:8888/
 
 ## 隐私与安全边界
 
-- 内置 analytics、GrowthBook 和遥测上报实现已 stub。Claudium 只链接 Anthropic Marketplace。
-- claude.ai OAuth 登录、远程控制、远程环境和相关云服务 CLI 入口已移除或禁用；认证改为本地 Anthropic Messages API 端点。
+Claudium 是一个非常重视隐私与网络安全的 Agent。
+
+- claude.ai OAuth 登录、远程控制、远程环境和相关云服务 CLI 入口已移除，只能使用本地 Anthropic Messages API 端点。
+- Analytics、GrowthBook、OpenTelemetry 等遥测实现已移除。
 - cyber-risk prompt 不再从 CLI 注入。
+- Claudium 只默认连接 Anthropic Marketplace Github Repo 和你填写的 Anthropic Messages API 端点，且 Marketplace 并不会连接 Anthropic 官方 mirror。
 
 ## License
 
 原始 Claude Code 源码属于 Anthropic。
 
-本项目是基于公开 npm source snapshot 的个人 fork。Uses On Your Own Risk。
+本项目是基于公开 npm source snapshot 的个人 fork。
