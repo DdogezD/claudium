@@ -3,10 +3,10 @@ import { buildTool, type ToolDef, toolMatchesName } from 'src/Tool.js';
 import type { Message as MessageType, NormalizedUserMessage } from 'src/types/message.js';
 import { getQuerySourceForAgent } from 'src/utils/promptCategory.js';
 import { z } from 'zod/v4';
-import { clearInvokedSkillsForAgent, getSdkAgentProgressSummariesEnabled } from '../../bootstrap/state.js';
+import { clearInvokedSkillsForAgent } from '../../bootstrap/state.js';
 import { enhanceSystemPromptWithEnvDetails, getSystemPrompt } from '../../constants/prompts.js';
 import { isCoordinatorMode } from '../../coordinator/coordinatorMode.js';
-import { startAgentSummarization } from '../../services/AgentSummary/agentSummary.js';
+import { isAgentProgressSummariesEnabled, startAgentSummarization } from '../../services/AgentSummary/agentSummary.js';
 
 import { clearDumpState } from '../../services/api/dumpPrompts.js';
 import { completeAgentTask as completeAsyncAgent, createActivityDescriptionResolver, createProgressTracker, enqueueAgentNotification, failAgentTask as failAsyncAgent, getProgressUpdate, getTokenCountFromTracker, isLocalAgentTask, killAsyncAgent, registerAgentForeground, registerAsyncAgent, unregisterAgentForeground, updateAgentProgress as updateAsyncAgentProgress, updateProgressFromMessage } from '../../tasks/LocalAgentTask/LocalAgentTask.js';
@@ -654,7 +654,7 @@ export const AgentTool = buildTool({
         toolUseContext,
         rootSetAppState,
         agentIdForCleanup: asyncAgentId,
-        enableSummarization: isForkSubagentEnabled() || getSdkAgentProgressSummariesEnabled(),
+        enableSummarization: isAgentProgressSummariesEnabled(),
         getWorktreeResult: cleanupWorktreeIfNeeded
       })));
       const canReadOutputFile = toolUseContext.options.tools.some(t => toolMatchesName(t, FILE_READ_TOOL_NAME) || toolMatchesName(t, BASH_TOOL_NAME));
@@ -756,7 +756,7 @@ export const AgentTool = buildTool({
             ...runAgentParams.override,
             agentId: syncAgentId
           },
-          onCacheSafeParams: summaryTaskId && getSdkAgentProgressSummariesEnabled() ? (params: CacheSafeParams) => {
+          onCacheSafeParams: summaryTaskId && isAgentProgressSummariesEnabled() ? (params: CacheSafeParams) => {
             const {
               stop
             } = startAgentSummarization(summaryTaskId, syncAgentId, params, rootSetAppState);
@@ -838,7 +838,7 @@ export const AgentTool = buildTool({
                         agentId: asAgentId(backgroundedTaskId),
                         abortController: task.abortController
                       },
-                      onCacheSafeParams: getSdkAgentProgressSummariesEnabled() ? (params: CacheSafeParams) => {
+                      onCacheSafeParams: isAgentProgressSummariesEnabled() ? (params: CacheSafeParams) => {
                         const {
                           stop
                         } = startAgentSummarization(backgroundedTaskId, asAgentId(backgroundedTaskId), params, rootSetAppState);
@@ -959,10 +959,10 @@ export const AgentTool = buildTool({
               const lastToolName = getLastToolUseName(message);
               if (lastToolName) {
                 emitTaskProgress(syncTracker, foregroundTaskId, toolUseContext.toolUseId, description, agentStartTime, lastToolName);
-                // Keep AppState task.progress in sync when SDK summaries are
-                // enabled, so updateAgentSummary reads correct token/tool counts
-                // instead of zeros.
-                if (getSdkAgentProgressSummariesEnabled()) {
+                // Keep AppState task.progress in sync when progress
+                // summaries are enabled, so updateAgentSummary reads correct
+                // token/tool counts instead of zeros.
+                if (isAgentProgressSummariesEnabled()) {
                   updateAsyncAgentProgress(foregroundTaskId, getProgressUpdate(syncTracker), rootSetAppState);
                 }
               }
