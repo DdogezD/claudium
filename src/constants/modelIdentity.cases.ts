@@ -194,7 +194,7 @@ for (const userType of ['external', 'ant']) {
     const prompt = (await getSystemPrompt([], 'fixture-model')).join('\n')
     expect(prompt).toContain(`/help: Get help with using ${PRODUCT_NAME}`)
     expect(prompt).toContain('owner/repo#123')
-    expect(prompt).toContain(`Don't add features, refactor code, or make "improvements" beyond what was asked.`)
+    expect(prompt).toContain(`Don't add features, refactor, or introduce abstractions beyond what the task requires.`)
     expect(prompt).toContain('Match the scope of your actions to what was actually requested.')
     if (userType === 'external') {
       expect(prompt).toContain('Do NOT use the Bash to run commands when a relevant dedicated tool is provided.')

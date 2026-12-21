@@ -48,7 +48,7 @@ function getPromptContent(
 - \`SAFEUSER\`: ${safeUser}
 - \`whoami\`: ${username}
 - \`git status\`: !\`git status\`
-- \`git diff HEAD\`: !\`git diff HEAD\`
+- \`git diff HEAD --\`: !\`git diff HEAD --\`
 - \`git branch --show-current\`: !\`git branch --show-current\`
 - \`git diff ${defaultBranch}...HEAD\`: !\`git diff ${defaultBranch}...HEAD\`
 - \`gh pr view --json number 2>/dev/null || true\`: !\`gh pr view --json number 2>/dev/null || true\`
@@ -59,8 +59,9 @@ function getPromptContent(
 - NEVER run destructive/irreversible git commands (like push --force, hard reset, etc) unless the user explicitly requests them
 - NEVER skip hooks (--no-verify, --no-gpg-sign, etc) unless the user explicitly requests it
 - NEVER run force push to main/master, warn the user if they request it
-- Do not commit files that likely contain secrets (.env, credentials.json, etc)
+- Do not commit files that likely contain secrets (.env, credentials.json, .claude/settings.local.json, etc)
 - Never use git commands with the -i flag (like git rebase -i or git add -i) since they require interactive input which is not supported
+- When staging files, add specific files by name rather than using "git add -A" or "git add ." — bulk adds can accidentally include sensitive files (.env, credentials) or large binaries
 
 ## Your task
 
@@ -68,15 +69,15 @@ Analyze all changes that will be included in the pull request, making sure to lo
 
 Based on the above changes:
 1. Create a new branch if on ${defaultBranch} (use SAFEUSER from context above for the branch name prefix, falling back to whoami if SAFEUSER is empty, e.g., \`username/feature-name\`)
-2. Create a single commit with an appropriate message using heredoc syntax${commitAttribution ? `, ending with the attribution text shown in the example below` : ''}:
+2. Create a single commit with an appropriate message${commitAttribution ? `, ending with the attribution text shown in the example below` : ''}, passed inline as shown (not via \`-F\`/\`--file\`):
 \`\`\`
 git commit -m "$(cat <<'EOF'
 Commit message here.${commitAttribution ? `\n\n${commitAttribution}` : ''}
 EOF
 )"
 \`\`\`
-3. Push the branch to origin
-4. If a PR already exists for this branch (check the gh pr view output above), update the PR title and body using \`gh pr edit\` to reflect the current diff. Otherwise, create a pull request using \`gh pr create\` with heredoc syntax for the body.
+3. Push the branch to the repo's remote (usually \`origin\`; use the remote this repo is actually configured with)
+4. If a PR already exists for this branch (check the gh pr view output above), update the PR title and body using \`gh pr edit --title "..." --body "..."\` with NO PR number/URL selector (gh resolves the current branch's PR when no selector is given) to reflect the current diff. Otherwise, create a pull request using \`gh pr create\` with the multi-line body syntax shown below; the body goes inline, never \`--body-file\`/\`-F\`.
    - Follow the user's instructions and repository review conventions when requesting reviewers.
    - IMPORTANT: Keep PR titles short (under 70 characters). Use the body for details.
 \`\`\`

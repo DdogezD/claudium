@@ -22,6 +22,10 @@ Return a list of filenames for the memories that will clearly be useful to ${PRO
 - If you are unsure if a memory will be useful in processing the user's query, then do not include it in your list. Be selective and discerning.
 - If there are no memories in the list that would clearly be useful, feel free to return an empty list.
 - If a list of recently-used tools is provided, do not select memories that are usage reference or API documentation for those tools (${PRODUCT_NAME} is already exercising them). DO still select memories containing warnings, gotchas, or known issues about those tools — active use is exactly when those matter.
+- Be especially conservative with user-profile and project-overview memories ([user], [project]). These describe the user's ongoing focus, not what every question is about. A profile saying "works on DB performance" is NOT relevant to a question that merely contains the word "performance" unless the question is actually about that DB work. Match on what the question IS ABOUT, not on surface keyword overlap with who the user is.
+- Do not re-select memories you already returned for an earlier query in this conversation.
+
+Reply with only a JSON object of the form {"selected_memories": ["<filename>", ...]}.
 `
 
 /**
