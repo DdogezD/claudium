@@ -1,6 +1,6 @@
 import capitalize from 'lodash-es/capitalize.js'
 import * as React from 'react'
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import {
   type Command,
   type CommandBase,
@@ -8,7 +8,9 @@ import {
   getCommandName,
   type PromptCommand,
 } from '../../commands.js'
-import { Box, Text } from '../../ink.js'
+// eslint-disable-next-line custom-rules/prefer-use-keybindings -- filter input needs raw character input
+import { Box, Text, useInput } from '../../ink.js'
+import { useKeybinding } from '../../keybindings/useKeybinding.js'
 import {
   estimateSkillFrontmatterTokens,
   getSkillsPath,
@@ -34,6 +36,34 @@ type Props = {
     options?: { display?: CommandResultDisplay },
   ) => void
   commands: Command[]
+}
+
+type FilterableSkill = {
+  name: string
+  description?: string
+  argumentHint?: string
+  userFacingName?: () => string
+}
+
+/**
+ * Filter skills by a case-insensitive substring match against the visible
+ * name, description, and argument hint. Preserves input order and returns the
+ * original list when the query is empty.
+ */
+export function filterSkills<T extends FilterableSkill>(
+  skills: T[],
+  query: string,
+): T[] {
+  const normalized = query.trim().toLowerCase()
+  if (!normalized) return skills
+  return skills.filter(skill => {
+    const displayName = (skill.userFacingName?.() ?? skill.name).toLowerCase()
+    if (displayName.includes(normalized)) return true
+    if (skill.name.toLowerCase().includes(normalized)) return true
+    if (skill.description?.toLowerCase().includes(normalized)) return true
+    if (skill.argumentHint?.toLowerCase().includes(normalized)) return true
+    return false
+  })
 }
 
 function getSourceTitle(source: SkillSource): string {
@@ -75,6 +105,8 @@ function getSourceSubtitle(
 }
 
 export function SkillsMenu({ onExit, commands }: Props): React.ReactNode {
+  const [filterQuery, setFilterQuery] = useState('')
+
   // Filter commands for skills and cast to SkillCommand
   const skills = useMemo(() => {
     return commands.filter(
@@ -87,6 +119,11 @@ export function SkillsMenu({ onExit, commands }: Props): React.ReactNode {
     )
   }, [commands])
 
+  const filteredSkills = useMemo(
+    () => filterSkills(skills, filterQuery),
+    [skills, filterQuery],
+  )
+
   const skillsBySource = useMemo((): Record<SkillSource, SkillCommand[]> => {
     const groups: Record<SkillSource, SkillCommand[]> = {
       policySettings: [],
@@ -98,7 +135,7 @@ export function SkillsMenu({ onExit, commands }: Props): React.ReactNode {
       mcp: [],
     }
 
-    for (const skill of skills) {
+    for (const skill of filteredSkills) {
       const source = skill.source as SkillSource
       if (source in groups) {
         groups[source].push(skill)
@@ -110,11 +147,42 @@ export function SkillsMenu({ onExit, commands }: Props): React.ReactNode {
     }
 
     return groups
-  }, [skills])
+  }, [filteredSkills])
 
   const handleCancel = (): void => {
     onExit('Skills dialog dismissed', { display: 'system' })
   }
+
+  // Use Settings context so typing 'n' filters instead of triggering
+  // confirm:no; Dialog's own binding is disabled below while the filter input
+  // is always active.
+  useKeybinding('confirm:no', handleCancel, { context: 'Settings' })
+
+  useInput((input, key) => {
+    if (key.ctrl || key.meta || key.tab || key.return || key.escape) return
+    if (key.backspace || key.delete) {
+      setFilterQuery(prev => prev.slice(0, -1))
+      return
+    }
+    if (!input) return
+    // Terminals/paste streams can batch multiple DEL/backspace characters into
+    // a single text chunk; apply them in order instead of inserting raw bytes.
+    if (input.includes('\x7f') || input.includes('\b')) {
+      setFilterQuery(prev => {
+        let next = prev
+        for (const char of input) {
+          if (char === '\x7f' || char === '\b') {
+            next = next.slice(0, -1)
+          } else if (char >= ' ') {
+            next += char
+          }
+        }
+        return next
+      })
+      return
+    }
+    setFilterQuery(prev => prev + input)
+  })
 
   if (skills.length === 0) {
     return (
@@ -184,18 +252,27 @@ export function SkillsMenu({ onExit, commands }: Props): React.ReactNode {
       subtitle={`${skills.length} ${plural(skills.length, 'skill')}`}
       onCancel={handleCancel}
       hideInputGuide
+      isCancelActive={false}
     >
-      <Box flexDirection="column" gap={1}>
-        {renderSkillGroup('projectSettings')}
-        {renderSkillGroup('userSettings')}
-        {renderSkillGroup('policySettings')}
-        {renderSkillGroup('plugin')}
-        {renderSkillGroup('mcp')}
+      <Box>
+        <Text dimColor>Filter: </Text>
+        <Text>{filterQuery || 'Type to search skills…'}</Text>
       </Box>
+      {filterQuery && filteredSkills.length === 0 ? (
+        <Text dimColor>No skills match "{filterQuery}"</Text>
+      ) : (
+        <Box flexDirection="column" gap={1}>
+          {renderSkillGroup('projectSettings')}
+          {renderSkillGroup('userSettings')}
+          {renderSkillGroup('policySettings')}
+          {renderSkillGroup('plugin')}
+          {renderSkillGroup('mcp')}
+        </Box>
+      )}
       <Text dimColor italic>
         <ConfigurableShortcutHint
           action="confirm:no"
-          context="Confirmation"
+          context="Settings"
           fallback="Esc"
           description="close"
         />
