@@ -488,7 +488,7 @@ function ErrorsTabContent({
         // Synchronously clear all stale state for this marketplace so the UI
         // updates glitch-free. markPluginsChanged only sets needsRefresh —
         // it does not refresh plugins.errors, so this is the authoritative
-        // cleanup until the user runs /reload-plugins.
+        // cleanup until the user runs /reload.
         setAppState(prev => ({
           ...prev,
           plugins: {
@@ -770,12 +770,12 @@ export function PluginSettings({
     parsedCommand.target !== undefined
 
   // Signal that plugin state has changed on disk (Layer 2) and active
-  // components (Layer 3) are stale. User runs /reload-plugins to apply.
+  // components (Layer 3) are stale. User runs /reload to apply.
   // Previously this was updatePluginState() which did a partial refresh
   // (commands only — agents/hooks/MCP were silently skipped). Now all
   // Layer-3 refresh flows through the unified refreshActivePlugins()
-  // primitive via /reload-plugins, giving one consistent mental model:
-  // plugin changes require /reload-plugins.
+  // primitive via /reload, giving one consistent mental model:
+  // plugin changes require /reload.
   const markPluginsChanged = useCallback(() => {
     setAppState(prev =>
       prev.plugins.needsRefresh

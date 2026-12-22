@@ -682,7 +682,8 @@ function PromptInput({
     onHistoryUp,
     onHistoryDown,
     dismissSearchHint,
-    historyIndex
+    historyIndex,
+    rememberClearedDraft
   } = useArrowKeyHistory((value: string, historyMode: HistoryMode, pastedContents: Record<number, PastedContent>) => {
     onChange(value);
     onModeChange(historyMode);
@@ -1601,10 +1602,19 @@ function PromptInput({
     onHistoryReset: resetHistory,
     placeholder,
     onExit,
-    onExitMessage: (show, key) => setExitMessage({
-      show,
-      key
-    }),
+    onExitMessage: (show, key) => {
+      if (show && key === 'Ctrl-C' && input !== '') {
+        rememberClearedDraft({
+          display: input,
+          mode,
+          pastedContents
+        });
+      }
+      setExitMessage({
+        show,
+        key
+      });
+    },
     onImagePaste,
     columns: textInputColumns,
     maxVisibleLines,

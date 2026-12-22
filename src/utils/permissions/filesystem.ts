@@ -59,8 +59,11 @@ export const DANGEROUS_FILES = [
   '.gitmodules',
   '.bashrc',
   '.bash_profile',
+  '.bash_login',
   '.zshrc',
   '.zprofile',
+  '.zshenv',
+  '.zlogin',
   '.profile',
   '.ripgreprc',
   '.mcp.json',
@@ -430,8 +433,30 @@ function isScratchpadPath(absolutePath: string): boolean {
  * - Files in .vscode directories (to prevent VS Code settings manipulation and potential code execution)
  * - Files in .idea directories (to prevent JetBrains IDE settings manipulation)
  * - Shell configuration files (to prevent shell startup script manipulation)
+ * - User-level git configuration directory ($XDG_CONFIG_HOME/git or ~/.config/git)
  * - UNC paths (to prevent network file access and WebDAV attacks)
  */
+function isInUserGitConfigDirectory(absolutePath: string): boolean {
+  const absolutePathLower = normalizeCaseForComparison(absolutePath)
+  const candidates = [join(homedir(), '.config', 'git')]
+  const xdgConfigHome = process.env.XDG_CONFIG_HOME
+  if (xdgConfigHome) {
+    candidates.push(join(expandPath(xdgConfigHome), 'git'))
+  }
+  for (const candidate of candidates) {
+    const baseLower = normalizeCaseForComparison(expandPath(candidate))
+    for (const s of [sep, '/']) {
+      if (
+        absolutePathLower === baseLower ||
+        absolutePathLower.startsWith(baseLower + s)
+      ) {
+        return true
+      }
+    }
+  }
+  return false
+}
+
 function isDangerousFilePathToAutoEdit(path: string): boolean {
   const absolutePath = expandPath(path)
   const pathSegments = absolutePath.split(sep)
@@ -440,6 +465,11 @@ function isDangerousFilePathToAutoEdit(path: string): boolean {
   // Check for UNC paths (defense-in-depth to catch any patterns that might not be caught by containsVulnerableUncPath)
   // Block anything starting with \\ or // as these are potentially UNC paths that could access network resources
   if (path.startsWith('\\\\') || path.startsWith('//')) {
+    return true
+  }
+
+  // Check for user-level git configuration directory (e.g. ~/.config/git/config)
+  if (isInUserGitConfigDirectory(absolutePath)) {
     return true
   }
 

@@ -262,20 +262,20 @@ export function useManagePlugins({
   }, [initialPluginLoad, enabled])
 
   // Plugin state changed on disk (background reconcile, /plugin menu,
-  // external settings edit). Show a notification; user runs /reload-plugins
+  // external settings edit). Show a notification; user runs /reload
   // to apply. The previous auto-refresh here had a stale-cache bug (only
   // cleared loadAllPlugins, downstream memoized loaders returned old data)
-  // and was incomplete (no MCP, no agentDefinitions). /reload-plugins
+  // and was incomplete (no MCP, no agentDefinitions). /reload
   // handles all of that correctly via refreshActivePlugins().
   useEffect(() => {
     if (!enabled || !needsRefresh) return
     addNotification({
       key: 'plugin-reload-pending',
-      text: 'Plugins changed. Run /reload-plugins to activate.',
+      text: 'Plugins changed. Run /reload to activate.',
       color: 'suggestion',
       priority: 'low',
     })
-    // Do NOT auto-refresh. Do NOT reset needsRefresh — /reload-plugins
+    // Do NOT auto-refresh. Do NOT reset needsRefresh — /reload
     // consumes it via refreshActivePlugins().
   }, [enabled, needsRefresh, addNotification])
 }

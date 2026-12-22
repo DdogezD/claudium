@@ -8,7 +8,7 @@ import { onPluginsAutoUpdated } from '../../utils/plugins/pluginAutoupdate.js'
 
 /**
  * Hook that displays a notification when plugins have been auto-updated.
- * The notification tells the user to run /reload-plugins to apply the updates.
+ * The notification tells the user to run /reload to apply the updates.
  */
 export function usePluginAutoupdateNotification(): void {
   const { addNotification } = useNotifications()
@@ -53,7 +53,7 @@ export function usePluginAutoupdateNotification(): void {
             {pluginNames.length === 1 ? 'Plugin' : 'Plugins'} updated:{' '}
             {displayNames}
           </Text>
-          <Text dimColor> · Run /reload-plugins to apply</Text>
+          <Text dimColor> · Run /reload to apply</Text>
         </>
       ),
       priority: 'low',

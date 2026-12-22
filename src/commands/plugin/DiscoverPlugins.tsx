@@ -283,7 +283,7 @@ export function DiscoverPlugins({
     if (failureCount === 0) {
       const message =
         `✓ Installed ${successCount} ${plural(successCount, 'plugin')}. ` +
-        `Run /reload-plugins to activate.`
+        `Run /reload to activate.`
       setResult(message)
     } else if (successCount === 0) {
       setError(
@@ -293,7 +293,7 @@ export function DiscoverPlugins({
       const message =
         `✓ Installed ${successCount} of ${successCount + failureCount} plugins. ` +
         `Failed: ${formatFailureDetails(newFailedPlugins, false)}. ` +
-        `Run /reload-plugins to activate successfully installed plugins.`
+        `Run /reload to activate successfully installed plugins.`
       setResult(message)
     }
 
@@ -539,12 +539,12 @@ export function DiscoverPlugins({
           switch (outcome) {
             case 'configured':
               finish(
-                `✓ Installed and configured ${plugin.name}. Run /reload-plugins to apply.`,
+                `✓ Installed and configured ${plugin.name}. Run /reload to apply.`,
               )
               break
             case 'skipped':
               finish(
-                `✓ Installed ${plugin.name}. Run /reload-plugins to apply.`,
+                `✓ Installed ${plugin.name}. Run /reload to apply.`,
               )
               break
             case 'error':
