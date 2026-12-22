@@ -2,7 +2,10 @@ import type { ConfigScope } from 'src/services/mcp/types.js'
 import type { ZodError, ZodIssue } from 'zod/v4'
 import { jsonParse } from '../slowOperations.js'
 import { plural } from '../stringUtils.js'
-import { validatePermissionRule } from './permissionValidation.js'
+import {
+  type PermissionRuleBehavior,
+  validatePermissionRule,
+} from './permissionValidation.js'
 import { generateSettingsJSONSchema } from './schemaOutput.js'
 import type { SettingsJson } from './types.js'
 import { SettingsSchema } from './types.js'
@@ -60,6 +63,11 @@ export type ValidationError = {
   suggestion?: string
   /** Link to relevant documentation */
   docLink?: string
+  /**
+   * Non-fatal warning. The setting/rule remains active; startup surfaces it
+   * without blocking the session behind the invalid-settings dialog.
+   */
+  severity?: 'warning'
   /** MCP-specific metadata - only present for MCP configuration errors */
   mcpErrorMetadata?: {
     /** Which configuration scope this error came from */
@@ -245,7 +253,10 @@ export function filterInvalidPermissionRules(
         })
         return false
       }
-      const result = validatePermissionRule(rule)
+      const result = validatePermissionRule(
+        rule,
+        key as PermissionRuleBehavior,
+      )
       if (!result.valid) {
         let message = `Invalid permission rule "${rule}" was skipped`
         if (result.error) message += `: ${result.error}`
@@ -257,6 +268,16 @@ export function filterInvalidPermissionRules(
           invalidValue: rule,
         })
         return false
+      }
+      if (result.warning) {
+        // Non-fatal: keep the rule in place and surface a startup warning.
+        warnings.push({
+          file: filePath,
+          path: `permissions.${key}`,
+          message: result.warning,
+          invalidValue: rule,
+          severity: 'warning',
+        })
       }
       return true
     })

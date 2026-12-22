@@ -63,6 +63,10 @@ export const PermissionsSchema = lazySchema(() =>
         .array(z.string())
         .optional()
         .describe('Additional directories to include in the permission scope'),
+      disableBypassPermissionsMode: z
+        .boolean()
+        .optional()
+        .describe('Prevent using bypassPermissions mode'),
     })
     .passthrough(),
 )

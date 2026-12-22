@@ -75,7 +75,10 @@ function handleInteractivePermission(
   let channelUnsubscribe: (() => void) | undefined
 
   const permissionPromptStartTimeMs = Date.now()
-  const displayInput = result.updatedInput ?? ctx.input
+  let effectiveResult: PermissionDecision & { behavior: 'ask' } =
+    ctx.getPendingHookAsk() ?? result
+  let effectiveInput: Record<string, unknown> =
+    ctx.getEffectiveInput() ?? result.updatedInput ?? ctx.input
 
   function clearClassifierIndicator(): void {
     if (feature('BASH_CLASSIFIER')) {
@@ -87,10 +90,10 @@ function handleInteractivePermission(
     assistantMessage: ctx.assistantMessage,
     tool: ctx.tool,
     description,
-    input: displayInput,
+    input: effectiveInput,
     toolUseContext: ctx.toolUseContext,
     toolUseID: ctx.toolUseID,
-    permissionResult: result,
+    permissionResult: effectiveResult,
     permissionPromptStartTimeMs,
     ...(feature('BASH_CLASSIFIER')
       ? {
@@ -155,7 +158,7 @@ function handleInteractivePermission(
           feedback,
           permissionPromptStartTimeMs,
           contentBlocks,
-          result.decisionReason,
+          effectiveResult.decisionReason,
         ),
       )
     },
@@ -177,7 +180,7 @@ function handleInteractivePermission(
       if (isResolved()) return
       const freshResult = await hasPermissionsToUseTool(
         ctx.tool,
-        ctx.input,
+        effectiveInput,
         ctx.toolUseContext,
         ctx.assistantMessage,
         ctx.toolUseID,
@@ -192,7 +195,7 @@ function handleInteractivePermission(
         channelUnsubscribe?.()
         ctx.removeFromQueue()
         ctx.logDecision({ decision: 'accept', source: 'config' })
-        resolveOnce(ctx.buildAllow(freshResult.updatedInput ?? ctx.input))
+        resolveOnce(ctx.buildAllow(freshResult.updatedInput ?? effectiveInput))
       }
     },
   })
@@ -241,7 +244,7 @@ function handleInteractivePermission(
         request_id: channelRequestId,
         tool_name: ctx.tool.name,
         description,
-        input_preview: truncateForPreview(displayInput),
+        input_preview: truncateForPreview(effectiveInput),
       }
 
       for (const client of channelClients) {
@@ -283,7 +286,7 @@ function handleInteractivePermission(
               },
               { permissionPromptStartTimeMs },
             )
-            resolveOnce(ctx.buildAllow(displayInput))
+            resolveOnce(ctx.buildAllow(effectiveInput))
           } else {
             ctx.logDecision(
               {
@@ -322,10 +325,30 @@ function handleInteractivePermission(
         result.updatedInput,
         permissionPromptStartTimeMs,
       )
-      if (!hookDecision || !claim()) return
-      channelUnsubscribe?.()
-      ctx.removeFromQueue()
-      resolveOnce(hookDecision)
+      if (isResolved()) return
+      if (hookDecision) {
+        if (!claim()) return
+        channelUnsubscribe?.()
+        ctx.removeFromQueue()
+        resolveOnce(hookDecision)
+        return
+      }
+      const pendingHookAsk = ctx.getPendingHookAsk()
+      if (pendingHookAsk) {
+        // Hook allow was overridden by a settings ask rule: keep the dialog
+        // open, but switch it to the hook-updated input and ask reason.
+        effectiveResult = pendingHookAsk
+        const nextInput = ctx.getEffectiveInput()
+        if (nextInput) {
+          effectiveInput = nextInput
+        }
+        ctx.updateQueueItem({
+          input: effectiveInput,
+          permissionResult: effectiveResult,
+        })
+        clearClassifierChecking(ctx.toolUseID)
+        clearClassifierIndicator()
+      }
     })()
   }
 
@@ -334,7 +357,9 @@ function handleInteractivePermission(
     feature('BASH_CLASSIFIER') &&
     result.pendingClassifierCheck &&
     ctx.tool.name === BASH_TOOL_NAME &&
-    !awaitAutomatedChecksBeforeDialog
+    !awaitAutomatedChecksBeforeDialog &&
+    !ctx.isClassifierSuppressed() &&
+    !ctx.getPendingHookAsk()
   ) {
     // UI indicator for "classifier running" — set here (not in
     // toolExecution.ts) so commands that auto-allow via prefix rules
@@ -345,7 +370,11 @@ function handleInteractivePermission(
       ctx.toolUseContext.abortController.signal,
       ctx.toolUseContext.options.isNonInteractiveSession,
       {
-        shouldContinue: () => !isResolved() && !userInteracted,
+        shouldContinue: () =>
+          !isResolved() &&
+          !userInteracted &&
+          !ctx.isClassifierSuppressed() &&
+          !ctx.getPendingHookAsk(),
         onComplete: () => {
           clearClassifierChecking(ctx.toolUseID)
           clearClassifierIndicator()
@@ -361,7 +390,7 @@ function handleInteractivePermission(
             { decision: 'accept', source: { type: 'classifier' } },
             { permissionPromptStartTimeMs },
           )
-          resolveOnce(ctx.buildAllow(ctx.input, { decisionReason }))
+          resolveOnce(ctx.buildAllow(effectiveInput, { decisionReason }))
 
           // Keep checkmark visible, then remove dialog.
           // 3s if terminal is focused (user can see it), 1s if not.

@@ -13,6 +13,7 @@ import type { AssistantMessage } from '../../types/message.js'
 import type {
   PendingClassifierCheck,
   PermissionAllowDecision,
+  PermissionAskDecision,
   PermissionDecisionReason,
   PermissionDenyDecision,
 } from '../../types/permissions.js'
@@ -25,7 +26,12 @@ import {
   SUBAGENT_REJECT_MESSAGE_WITH_REASON_PREFIX,
   withMemoryCorrectionHint,
 } from '../../utils/messages.js'
+import {
+  checkRuleBasedPermissions,
+  createPermissionRequestMessage,
+} from '../../utils/permissions/permissions.js'
 import type { PermissionDecision } from '../../utils/permissions/PermissionResult.js'
+import { getSettingsForSource } from '../../utils/settings/settings.js'
 import {
   applyPermissionUpdates,
   persistPermissionUpdates,
@@ -88,6 +94,34 @@ function createResolveOnce<T>(resolve: (value: T) => void): ResolveOnce<T> {
   }
 }
 
+function isBypassPermissionsModeDisabledByPolicy(): boolean {
+  try {
+    return (
+      getSettingsForSource('policySettings')?.permissions
+        ?.disableBypassPermissionsMode === true
+    )
+  } catch {
+    // Policy settings unreadable -> default to allowing the update.
+    return false
+  }
+}
+
+function filterDisallowedPermissionUpdates(
+  updates: PermissionUpdate[],
+  bypassPermissionsDisabled = isBypassPermissionsModeDisabledByPolicy(),
+): PermissionUpdate[] {
+  if (!bypassPermissionsDisabled) return updates
+  return updates.filter(update => {
+    if (update.type === 'setMode' && update.mode === 'bypassPermissions') {
+      logForDebugging(
+        'Ignoring permission update: setMode bypassPermissions is disabled by policy',
+      )
+      return false
+    }
+    return true
+  })
+}
+
 function createPermissionContext(
   tool: ToolType,
   input: Record<string, unknown>,
@@ -98,6 +132,9 @@ function createPermissionContext(
   queueOps?: PermissionQueueOps,
 ) {
   const messageId = assistantMessage.message.id
+  let effectiveInput: Record<string, unknown> | undefined
+  let pendingHookAsk: PermissionAskDecision | null = null
+  let classifierSuppressed = false
   const ctx = {
     tool,
     input,
@@ -127,13 +164,25 @@ function createPermissionContext(
     logCancelled() {
     },
     async persistPermissions(updates: PermissionUpdate[]) {
-      if (updates.length === 0) return false
-      persistPermissionUpdates(updates)
+      const allowedUpdates = filterDisallowedPermissionUpdates(updates)
+      if (allowedUpdates.length === 0) return false
+      persistPermissionUpdates(allowedUpdates)
       const appState = toolUseContext.getAppState()
       setToolPermissionContext(
-        applyPermissionUpdates(appState.toolPermissionContext, updates),
+        applyPermissionUpdates(appState.toolPermissionContext, allowedUpdates),
       )
-      return updates.some(update => supportsPersistence(update.destination))
+      return allowedUpdates.some(update =>
+        supportsPersistence(update.destination),
+      )
+    },
+    getEffectiveInput(): Record<string, unknown> | undefined {
+      return effectiveInput
+    },
+    getPendingHookAsk(): PermissionAskDecision | null {
+      return pendingHookAsk
+    },
+    isClassifierSuppressed(): boolean {
+      return classifierSuppressed
     },
     resolveIfAborted(resolve: (decision: PermissionDecision) => void) {
       if (!toolUseContext.abortController.signal.aborted) return false
@@ -167,7 +216,12 @@ function createPermissionContext(
             pendingClassifierCheck: PendingClassifierCheck | undefined,
             updatedInput: Record<string, unknown> | undefined,
           ): Promise<PermissionDecision | null> {
-            if (tool.name !== BASH_TOOL_NAME || !pendingClassifierCheck) {
+            if (
+              tool.name !== BASH_TOOL_NAME ||
+              !pendingClassifierCheck ||
+              classifierSuppressed ||
+              pendingHookAsk
+            ) {
               return null
             }
             const classifierDecision = await awaitClassifierAutoApproval(
@@ -198,6 +252,8 @@ function createPermissionContext(
       updatedInput?: Record<string, unknown>,
       permissionPromptStartTimeMs?: number,
     ): Promise<PermissionDecision | null> {
+      pendingHookAsk = null
+      classifierSuppressed = false
       for await (const hookResult of executePermissionRequestHooks(
         tool.name,
         toolUseID,
@@ -211,11 +267,61 @@ function createPermissionContext(
           const decision = hookResult.permissionRequestResult
           if (decision.behavior === 'allow') {
             const finalInput = decision.updatedInput ?? updatedInput ?? input
-            return await this.handleHookAllow(
+            const requiresInteraction = tool.requiresUserInteraction?.()
+            const interactionSatisfied =
+              requiresInteraction && decision.updatedInput !== undefined
+            if (
+              (requiresInteraction && !interactionSatisfied) ||
+              toolUseContext.requireCanUseTool
+            ) {
+              // Hook approval cannot satisfy an interactive tool without
+              // updatedInput (mirrors resolveHookPermissionDecision).
+              effectiveInput = finalInput
+              pendingHookAsk = {
+                behavior: 'ask',
+                message: createPermissionRequestMessage(tool.name, {
+                  type: 'hook',
+                  hookName: 'PermissionRequest',
+                }),
+                decisionReason: {
+                  type: 'hook',
+                  hookName: 'PermissionRequest',
+                },
+                updatedInput: finalInput,
+              }
+              classifierSuppressed = true
+              return null
+            }
+            // Hook allow skips the prompt, but settings deny/ask rules still
+            // apply to the hook-updated input (mirrors PreToolUse hook handling).
+            const ruleCheck = await checkRuleBasedPermissions(
+              tool,
               finalInput,
-              decision.updatedPermissions ?? [],
-              permissionPromptStartTimeMs,
+              toolUseContext,
             )
+            if (ruleCheck === null) {
+              return await this.handleHookAllow(
+                finalInput,
+                decision.updatedPermissions ?? [],
+                permissionPromptStartTimeMs,
+              )
+            }
+            if (ruleCheck.behavior === 'deny') {
+              this.logDecision(
+                { decision: 'reject', source: 'config' },
+                { input: finalInput, permissionPromptStartTimeMs },
+              )
+              return this.buildDeny(ruleCheck.message, ruleCheck.decisionReason)
+            }
+            // Ask rule overrides hook approval: fall through to the normal
+            // permission prompt with the hook-updated input.
+            effectiveInput = finalInput
+            pendingHookAsk = {
+              ...ruleCheck,
+              updatedInput: finalInput,
+            }
+            classifierSuppressed = true
+            return null
           } else if (decision.behavior === 'deny') {
             this.logDecision(
               { decision: 'reject', source: { type: 'hook' } },
@@ -357,7 +463,13 @@ function createPermissionQueueOps(
   }
 }
 
-export { createPermissionContext, createPermissionQueueOps, createResolveOnce }
+export {
+  createPermissionContext,
+  createPermissionQueueOps,
+  createResolveOnce,
+  filterDisallowedPermissionUpdates,
+  isBypassPermissionsModeDisabledByPolicy,
+}
 export type {
   PermissionContext,
   PermissionApprovalSource,

@@ -45,6 +45,7 @@ async function handleSwarmWorkerPermission(
   }
 
   const { ctx, description, updatedInput, suggestions } = params
+  const effectiveInput = ctx.getEffectiveInput() ?? ctx.input
 
   // For bash commands, try classifier auto-approval before forwarding to
   // the leader. Agents await the classifier result (rather than racing it
@@ -71,7 +72,7 @@ async function handleSwarmWorkerPermission(
       const request = createPermissionRequest({
         toolName: ctx.tool.name,
         toolUseId: ctx.toolUseID,
-        input: ctx.input,
+        input: effectiveInput,
         description,
         permissionSuggestions: suggestions,
       })
@@ -94,7 +95,7 @@ async function handleSwarmWorkerPermission(
           const finalInput =
             allowedInput && Object.keys(allowedInput).length > 0
               ? allowedInput
-              : ctx.input
+              : effectiveInput
 
           resolveOnce(
             await ctx.handleUserAllow(

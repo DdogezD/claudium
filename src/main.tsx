@@ -1598,7 +1598,9 @@ async function run(): Promise<CommanderCommand> {
       const {
         errors
       } = getSettingsWithErrors();
-      const nonMcpErrors = errors.filter(e => !e.mcpErrorMetadata);
+      // Warnings are surfaced by the startup settings-errors notification
+      // instead of blocking the session behind this dialog.
+      const nonMcpErrors = errors.filter(e => !e.mcpErrorMetadata && e.severity !== 'warning');
       if (nonMcpErrors.length > 0) {
         await launchInvalidSettingsDialog(root, {
           settingsErrors: nonMcpErrors,

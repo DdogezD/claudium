@@ -36,6 +36,9 @@ async function handleCoordinatorPermission(
       updatedInput,
     )
     if (hookResult) return hookResult
+    // Hook allow overridden by a settings ask rule: fall through to the
+    // interactive dialog with the hook-updated input.
+    if (ctx.getPendingHookAsk()) return null
 
     // 2. Try classifier (slow, inference -- bash only)
     const classifierResult = feature('BASH_CLASSIFIER')
