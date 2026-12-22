@@ -11,7 +11,7 @@ import {
 import { uniq } from '../array.js'
 import { logForDebugging } from '../debug.js'
 import { logForDiagnosticsNoPII } from '../diagLogs.js'
-import { getClaudeConfigHomeDir, isEnvTruthy } from '../envUtils.js'
+import { getClaudeConfigHomeDir, isEnvTruthy, isSafeMode } from '../envUtils.js'
 import { getErrnoCode, isENOENT } from '../errors.js'
 import { writeFileSyncAndFlush_DEPRECATED } from '../file.js'
 import { readFileSync } from '../fileRead.js'
@@ -310,10 +310,31 @@ export function getSettingsForSource(
   source: SettingSource,
 ): SettingsJson | null {
   const cached = getCachedSettingsForSource(source)
-  if (cached !== undefined) return cached
+  if (cached !== undefined) {
+    return applySafeModeSettingsOverlay(source, cached)
+  }
   const result = getSettingsForSourceUncached(source)
   setCachedSettingsForSource(source, result)
-  return result
+  return applySafeModeSettingsOverlay(source, result)
+}
+
+/**
+ * --safe-mode / CLAUDE_CODE_SAFE_MODE disables all configurable hooks,
+ * including managed ones, by synthesizing a policy-level disableAllHooks
+ * override. Returns a shallow copy so cached/source objects are never
+ * mutated. Only applies to policySettings reads so callers like
+ * hooksConfigSnapshot see the override exactly as if managed settings set it.
+ */
+function applySafeModeSettingsOverlay(
+  source: SettingSource,
+  settings: SettingsJson | null,
+): SettingsJson | null {
+  if (source !== 'policySettings' || !isSafeMode()) {
+    return settings
+  }
+  // Keep policySettings reads non-null under safe mode so hooks snapshot
+  // sees disableAllHooks and matches shouldDisableAllHooksIncludingManaged.
+  return { ...(settings ?? {}), disableAllHooks: true }
 }
 
 function getSettingsForSourceUncached(
@@ -653,6 +674,14 @@ function applySessionModelProfiles(settings: SettingsJson | null): SettingsJson 
   return { ...settings, modelProfiles: profiles }
 }
 
+// User settings for these keys win over a project's .claude/settings.json,
+// but still lose to settings.local.json, CLI flags, and managed policy.
+const USER_OVERRIDES_PROJECT_KEYS = [
+  'disableAllHooks',
+  'disableSkillShellExecution',
+  'skipWebFetchPreflight',
+] as const
+
 // Flag to prevent infinite recursion when loading settings
 let isLoadingSettings = false
 
@@ -687,6 +716,9 @@ function loadSettingsFromDisk(): SettingsWithErrors {
     const allErrors: ValidationError[] = []
     const seenErrors = new Set<string>()
     const seenFiles = new Set<string>()
+    const userProtectedValues: Partial<
+      Record<(typeof USER_OVERRIDES_PROJECT_KEYS)[number], boolean>
+    > = {}
 
     // Merge settings from each source in priority order with deep merging
     for (const source of getEnabledSettingSources()) {
@@ -763,7 +795,24 @@ function loadSettingsFromDisk(): SettingsWithErrors {
 
           const layer = source === 'userSettings' ? applySessionModelProfiles(settings) : settings
           if (layer) {
+            if (source === 'userSettings') {
+              for (const key of USER_OVERRIDES_PROJECT_KEYS) {
+                if (typeof layer[key] === 'boolean') {
+                  userProtectedValues[key] = layer[key]
+                }
+              }
+            }
             mergedSettings = mergeWith(mergedSettings, layer, settingsMergeCustomizer)
+            if (source === 'projectSettings') {
+              // Restore user values for protected keys after project merge so
+              // user wins over project but local/flag/policy still override.
+              for (const key of USER_OVERRIDES_PROJECT_KEYS) {
+                if (typeof userProtectedValues[key] === 'boolean') {
+                  ;(mergedSettings as Record<string, unknown>)[key] =
+                    userProtectedValues[key]
+                }
+              }
+            }
           }
         }
       }
@@ -812,6 +861,9 @@ function loadSettingsFromDisk(): SettingsWithErrors {
  */
 export function getInitialSettings(): SettingsJson {
   const { settings } = getSettingsWithErrors()
+  if (isSafeMode()) {
+    return { ...(settings || {}), disableAllHooks: true }
+  }
   return settings || {}
 }
 

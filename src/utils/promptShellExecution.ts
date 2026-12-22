@@ -45,6 +45,17 @@ const getPowerShellTool = (() => {
 })()
 /* eslint-enable @typescript-eslint/no-require-imports */
 
+// Lazy: this file is on the startup import chain (main → commands →
+// loadSkillsDir → here). A static import of settings.ts would pull the
+// settings stack into startup evaluation, so defer until a prompt with
+// shell commands actually executes.
+/* eslint-disable @typescript-eslint/no-require-imports */
+function isSkillShellExecutionDisabled(): boolean {
+  const { getInitialSettings } = require('./settings/settings.js') as typeof import('./settings/settings.js')
+  return getInitialSettings().disableSkillShellExecution === true
+}
+/* eslint-enable @typescript-eslint/no-require-imports */
+
 // Pattern for code blocks: ```! command ```
 const BLOCK_PATTERN = /```!\s*\n?([\s\S]*?)\n?```/g
 
@@ -65,6 +76,10 @@ const INLINE_PATTERN = /(?<=^|\s)!`([^`]+)`/gm
  *   This is *never* read from settings.defaultShell — it comes from .md
  *   frontmatter (author's choice) or is undefined for built-in commands.
  *   See docs/design/ps-shell-selection.md §5.3.
+ *
+ * If settings.disableSkillShellExecution is true, no shell commands are
+ * executed and the text is returned unchanged (the embedded command syntax
+ * stays literal).
  */
 export async function executeShellCommandsInPrompt(
   text: string,
@@ -72,6 +87,13 @@ export async function executeShellCommandsInPrompt(
   slashCommandName: string,
   shell?: FrontmatterShell,
 ): Promise<string> {
+  if (isSkillShellExecutionDisabled()) {
+    logForDebugging(
+      `Skipping embedded shell commands in ${slashCommandName}: disableSkillShellExecution is enabled`,
+    )
+    return text
+  }
+
   let result = text
 
   // Resolve the tool once. `shell === undefined` and `shell === 'bash'` both

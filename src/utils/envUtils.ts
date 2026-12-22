@@ -65,6 +65,43 @@ export function isBareMode(): boolean {
 }
 
 /**
+ * Safe mode -- disables customizations (hooks, plugins, skills, MCP servers,
+ * and CLAUDE.md auto-discovery) without switching to the minimal bare mode.
+ * Checks argv directly as well because gates may run before main.tsx's action
+ * handler sets CLAUDE_CODE_SAFE_MODE=1 from --safe-mode.
+ */
+export function isSafeMode(): boolean {
+  return (
+    isEnvTruthy(process.env.CLAUDE_CODE_SAFE_MODE) ||
+    process.argv.includes('--safe-mode')
+  )
+}
+
+/**
+ * Activate safe mode env gates. Called early from cli.tsx/main.tsx and from
+ * SDK entrypoints that set CLAUDE_CODE_SAFE_MODE directly.
+ * Never sets CLAUDE_CODE_SIMPLE (bare mode): auth, tools, and normal settings
+ * stay intact; only customizations are disabled.
+ */
+export function applySafeModeEnv(): void {
+  process.env.CLAUDE_CODE_SAFE_MODE = '1'
+  // CLAUDE.md auto-discovery and auto-memory are gated by env vars in
+  // context.ts / memdir/paths.ts (unowned) rather than isSafeMode().
+  process.env.CLAUDE_CODE_DISABLE_CLAUDE_MDS = '1'
+  process.env.CLAUDE_CODE_DISABLE_AUTO_MEMORY = '1'
+}
+
+/**
+ * Apply safe-mode env gates if safe mode was requested via env or argv.
+ * Call once on the startup path before any gated work runs.
+ */
+export function ensureSafeModeEnv(): void {
+  if (isSafeMode()) {
+    applySafeModeEnv()
+  }
+}
+
+/**
  * Parses an array of environment variable strings into a key-value object
  * @param envVars Array of strings in KEY=VALUE format
  * @returns Object with key-value pairs

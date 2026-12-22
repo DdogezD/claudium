@@ -9,7 +9,7 @@ import {
 } from '../argumentSubstitution.js'
 import { logForDebugging } from '../debug.js'
 import { EFFORT_LEVELS, parseEffortValue } from '../effort.js'
-import { isBareMode } from '../envUtils.js'
+import { isBareMode, isSafeMode } from '../envUtils.js'
 import { isENOENT } from '../errors.js'
 import {
   coerceDescriptionToString,
@@ -408,6 +408,10 @@ function createPluginCommand(
 }
 
 export const getPluginCommands = memoize(async (): Promise<Command[]> => {
+  if (isSafeMode()) {
+    logForDebugging('[safe-mode] Skipping plugin command loading')
+    return []
+  }
   // --bare: skip marketplace plugin auto-load. Explicit --plugin-dir still
   // works — getInlinePlugins() is set by main.tsx from --plugin-dir.
   // loadAllPluginsCacheOnly already short-circuits to inline-only when
@@ -834,6 +838,10 @@ async function loadSkillsFromDirectory(
 }
 
 export const getPluginSkills = memoize(async (): Promise<Command[]> => {
+  if (isSafeMode()) {
+    logForDebugging('[safe-mode] Skipping plugin skill loading')
+    return []
+  }
   // --bare: same gate as getPluginCommands above — honor explicit
   // --plugin-dir, skip marketplace auto-load.
   if (isBareMode() && getInlinePlugins().length === 0) {

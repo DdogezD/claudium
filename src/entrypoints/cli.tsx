@@ -80,6 +80,15 @@ async function main(): Promise<void> {
     process.env.CLAUDE_CODE_SIMPLE = '1';
   }
 
+  // --safe-mode: set safe-mode env early so gates fire during module eval /
+  // commander option building. Never sets CLAUDE_CODE_SIMPLE.
+  if (args.includes('--safe-mode') || process.env.CLAUDE_CODE_SAFE_MODE) {
+    const {
+      ensureSafeModeEnv
+    } = await import('../utils/envUtils.js');
+    ensureSafeModeEnv();
+  }
+
   // No special flags detected, load and run the full CLI
   const {
     startCapturingEarlyInput

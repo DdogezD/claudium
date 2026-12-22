@@ -83,7 +83,7 @@ import type { Message as MessageType } from './types/message.js';
 import { getContextWindowForModel } from './utils/context.js';
 import { loadConversationForResume } from './utils/conversationRecovery.js';
 import { buildDeepLinkBanner } from './utils/deepLink/banner.js';
-import { hasNodeOption, isBareMode, isEnvTruthy, isInProtectedNamespace } from './utils/envUtils.js';
+import { applySafeModeEnv, hasNodeOption, isBareMode, isEnvTruthy, isInProtectedNamespace, isSafeMode } from './utils/envUtils.js';
 import type { FpsMetrics } from './utils/fpsTracker.js';
 import { getWorktreePaths } from './utils/getWorktreePaths.js';
 import { getGhAuthStatus } from './utils/github/ghAuthStatus.js';
@@ -222,6 +222,9 @@ if (true && isBeingDebugged()) {
  * call sites here rather than one here + one in QueryEngine.
  */
 function primePluginCache(): void {
+  if (isSafeMode()) {
+    return;
+  }
   void loadAllPluginsCacheOnly().catch(err => logError(err));
 }
 function getCertEnvVarTelemetry(): Record<string, boolean> {
@@ -301,7 +304,8 @@ export function startDeferredPrefetches(): void {
   // modelCapabilities, change detectors). Scripted -p calls don't have a
   // "user is typing" window to hide this work in — it's pure overhead on
   // the critical path.
-  isBareMode()) {
+  // --safe-mode: same prefetch suppression; customizations are disabled.
+  isBareMode() || isSafeMode()) {
     return;
   }
 
@@ -316,7 +320,7 @@ export function startDeferredPrefetches(): void {
 
   // File change detectors deferred from init() to unblock first render
   void settingsChangeDetector.initialize();
-  if (!isBareMode()) {
+  if (!isBareMode() && !isSafeMode()) {
     void skillChangeDetector.initialize();
   }
 
@@ -521,6 +525,11 @@ export async function main() {
 
   // Parse and load settings flags early, before init()
   eagerLoadSettings();
+  if (isSafeMode()) {
+    // Ensure dependent env gates are set even when main() is invoked directly
+    // (e.g. SDK/tests) with --safe-mode or CLAUDE_CODE_SAFE_MODE.
+    applySafeModeEnv();
+  }
   profileCheckpoint('main_before_run');
   await run();
   profileCheckpoint('main_after_run');
@@ -650,7 +659,7 @@ async function run(): Promise<CommanderCommand> {
     // builds the type as options are added. Narrow with a runtime guard;
     // the collect accumulator + [] default guarantee string[] in practice.
     const pluginDir = thisCommand.getOptionValue('pluginDir');
-    if (Array.isArray(pluginDir) && pluginDir.length > 0 && pluginDir.every(p => typeof p === 'string')) {
+    if (!isSafeMode() && Array.isArray(pluginDir) && pluginDir.length > 0 && pluginDir.every(p => typeof p === 'string')) {
       setInlinePlugins(pluginDir);
       clearPluginCache('preAction: --plugin-dir inline plugins');
     }
@@ -670,7 +679,7 @@ async function run(): Promise<CommanderCommand> {
     // If not provided but flag is present, value will be true
     // The actual filtering is handled in debug.ts by parsing process.argv
     return true;
-  }).addOption(new Option('-D, --debug-to-stderr', 'Enable debug mode (to stderr)').argParser(Boolean).hideHelp()).option('--debug-file <path>', 'Write debug logs to a specific file path (implicitly enables debug mode)', () => true).option('--verbose', 'Override verbose mode setting from config', () => true).option('-p, --print', 'Print response and exit (useful for pipes). Note: The workspace trust dialog is skipped when Claudium is run with the -p mode. Only use this flag in directories you trust.', () => true).option('--bare', 'Minimal mode: skip hooks, LSP, plugin sync, attribution, auto-memory, background prefetches, and CLAUDE.md auto-discovery. Sets CLAUDE_CODE_SIMPLE=1. Anthropic auth is strictly ANTHROPIC_API_KEY or apiKeyHelper via --settings. Skills still resolve via /skill-name. Explicitly provide context via: --system-prompt, --append-system-prompt, --add-dir (CLAUDE.md dirs), --mcp-config, --settings, --agents, --plugin-dir.', () => true).addOption(new Option('--init', 'Run Setup hooks with init trigger, then continue').hideHelp()).addOption(new Option('--init-only', 'Run Setup and SessionStart:startup hooks, then exit').hideHelp()).addOption(new Option('--maintenance', 'Run Setup hooks with maintenance trigger, then continue').hideHelp()).addOption(new Option('--output-format <format>', 'Output format (only works with --print): "text" (default), "json" (single result), or "stream-json" (realtime streaming)').choices(['text', 'json', 'stream-json'])).addOption(new Option('--json-schema <schema>', 'JSON Schema for structured output validation. ' + 'Example: {"type":"object","properties":{"name":{"type":"string"}},"required":["name"]}').argParser(value => {
+  }).addOption(new Option('-D, --debug-to-stderr', 'Enable debug mode (to stderr)').argParser(Boolean).hideHelp()).option('--debug-file <path>', 'Write debug logs to a specific file path (implicitly enables debug mode)', () => true).option('--verbose', 'Override verbose mode setting from config', () => true).option('-p, --print', 'Print response and exit (useful for pipes). Note: The workspace trust dialog is skipped when Claudium is run with the -p mode. Only use this flag in directories you trust.', () => true).option('--bare', 'Minimal mode: skip hooks, LSP, plugin sync, attribution, auto-memory, background prefetches, and CLAUDE.md auto-discovery. Sets CLAUDE_CODE_SIMPLE=1. Anthropic auth is strictly ANTHROPIC_API_KEY or apiKeyHelper via --settings. Skills still resolve via /skill-name. Explicitly provide context via: --system-prompt, --append-system-prompt, --add-dir (CLAUDE.md dirs), --mcp-config, --settings, --agents, --plugin-dir.', () => true).option('--safe-mode', 'Start with all customizations disabled (CLAUDE.md auto-discovery, auto-memory, plugins, skills, hooks, MCP servers) for troubleshooting. Does not set CLAUDE_CODE_SIMPLE.', () => true).addOption(new Option('--init', 'Run Setup hooks with init trigger, then continue').hideHelp()).addOption(new Option('--init-only', 'Run Setup and SessionStart:startup hooks, then exit').hideHelp()).addOption(new Option('--maintenance', 'Run Setup hooks with maintenance trigger, then continue').hideHelp()).addOption(new Option('--output-format <format>', 'Output format (only works with --print): "text" (default), "json" (single result), or "stream-json" (realtime streaming)').choices(['text', 'json', 'stream-json'])).addOption(new Option('--json-schema <schema>', 'JSON Schema for structured output validation. ' + 'Example: {"type":"object","properties":{"name":{"type":"string"}},"required":["name"]}').argParser(value => {
       try {
         JSON.parse(value);
       } catch (error) {
@@ -713,6 +722,14 @@ async function run(): Promise<CommanderCommand> {
       bare?: boolean;
     }).bare) {
       process.env.CLAUDE_CODE_SIMPLE = '1';
+    }
+
+    // --safe-mode disables customizations without setting CLAUDE_CODE_SIMPLE,
+    // which would switch to the minimal tool/auth surface.
+    if ((options as {
+      safeMode?: boolean;
+    }).safeMode || isSafeMode()) {
+      applySafeModeEnv();
     }
 
     // Ignore "code" as a prompt - treat it the same as no prompt
@@ -1202,7 +1219,8 @@ async function run(): Promise<CommanderCommand> {
     // --bare skips auto-discovered MCP (.mcp.json, user settings, plugins) —
     // only explicit --mcp-config works. dynamicMcpConfig is spread onto
     // allMcpConfigs downstream so it survives this skip.
-    const mcpConfigPromise = (strictMcpConfig || isBareMode() ? Promise.resolve({
+    // --safe-mode disables all MCP servers, including explicit --mcp-config.
+    const mcpConfigPromise = (strictMcpConfig || isBareMode() || isSafeMode() ? Promise.resolve({
       servers: {} as Record<string, ScopedMcpServerConfig>
     }) : getClaudeCodeMcpConfigs(dynamicMcpConfig)).then(result => {
       mcpConfigResolvedMs = Date.now() - mcpConfigStart;
@@ -1303,6 +1321,8 @@ async function run(): Promise<CommanderCommand> {
     // pure in-memory array pushes (<1ms, zero I/O) that getBundledSkills()
     // reads synchronously. Previously ran inside setup() after ~20ms of
     // await points, so the parallel getCommands() memoized an empty list.
+    // --safe-mode keeps registration intact but hides the entries via the
+    // getters, so the registry survives if safe mode is lifted.
     if (process.env.CLAUDE_CODE_ENTRYPOINT !== 'local-agent') {
       initBuiltinPlugins();
       initBundledSkills();
@@ -1590,7 +1610,10 @@ async function run(): Promise<CommanderCommand> {
     // where trust is implicit). This prevents plugin LSP servers from executing
     // code in untrusted directories before user consent.
     // Must be after inline plugins are set (if any) so --plugin-dir LSP servers are included.
-    initializeLspServerManager();
+    // --safe-mode: skip LSP manager initialization (plugin/custom LSP servers).
+    if (!isSafeMode()) {
+      initializeLspServerManager();
+    }
 
     // Show settings validation errors after trust is established
     // MCP config errors don't block settings from loading, so exclude them
@@ -1616,7 +1639,7 @@ async function run(): Promise<CommanderCommand> {
     // first-turn responsiveness (quota, passes, bootstrap data).
     const bgRefreshThrottleMs = 0;
     const lastPrefetched = getGlobalConfig().startupPrefetchedAt ?? 0;
-    const skipStartupPrefetches = isBareMode() || bgRefreshThrottleMs > 0 && Date.now() - lastPrefetched < bgRefreshThrottleMs;
+    const skipStartupPrefetches = isBareMode() || isSafeMode() || bgRefreshThrottleMs > 0 && Date.now() - lastPrefetched < bgRefreshThrottleMs;
     if (!skipStartupPrefetches) {
       const lastPrefetchedInfo = lastPrefetched > 0 ? ` last ran ${Math.round((Date.now() - lastPrefetched) / 1000)}s ago` : '';
       logForDebugging(`Starting background startup prefetches${lastPrefetchedInfo}`);
@@ -1638,7 +1661,7 @@ async function run(): Promise<CommanderCommand> {
     } = await mcpConfigPromise;
     logForDebugging(`[STARTUP] MCP configs resolved in ${mcpConfigResolvedMs}ms (awaited at +${Date.now() - mcpConfigStart}ms)`);
     // CLI flag (--mcp-config) should override file-based configs, matching settings precedence
-    const allMcpConfigs = {
+    const allMcpConfigs = isSafeMode() ? {} : {
       ...existingMcpConfigs,
       ...dynamicMcpConfig
     };
@@ -1672,7 +1695,7 @@ async function run(): Promise<CommanderCommand> {
     // (handled via setupTrigger), and resume/continue (conversationRecovery.ts
     // fires 'resume' instead — without this guard, hooks fire TWICE on /resume
     // and the second systemMessage clobbers the first. gh-30825)
-    const hooksPromise = initOnly || init || maintenance || isNonInteractiveSession || options.continue || options.resume ? null : processSessionStartHooks('startup', {
+    const hooksPromise = isSafeMode() || initOnly || init || maintenance || isNonInteractiveSession || options.continue || options.resume ? null : processSessionStartHooks('startup', {
       agentType: mainThreadAgentDefinition?.agentType,
       model: resolvedInitialModel
     });
@@ -1782,7 +1805,7 @@ async function run(): Promise<CommanderCommand> {
     // are install/upgrade bookkeeping that scripted calls don't need —
     // the next interactive session will reconcile. The await here was
     // blocking -p on a marketplace round-trip.
-    if (isBareMode()) {
+    if (isBareMode() || isSafeMode()) {
       // skip — no-op
     } else if (isNonInteractiveSession) {
       // In headless mode, await to ensure plugin sync completes before CLI exits
@@ -1801,12 +1824,14 @@ async function run(): Promise<CommanderCommand> {
     const setupTrigger = initOnly || init ? 'init' : maintenance ? 'maintenance' : null;
     if (initOnly) {
       applyConfigEnvironmentVariables();
-      await processSetupHooks('init', {
-        forceSyncExecution: true
-      });
-      await processSessionStartHooks('startup', {
-        forceSyncExecution: true
-      });
+      if (!isSafeMode()) {
+        await processSetupHooks('init', {
+          forceSyncExecution: true
+        });
+        await processSessionStartHooks('startup', {
+          forceSyncExecution: true
+        });
+      }
       gracefulShutdownSync(0);
       return;
     }
@@ -1830,7 +1855,11 @@ async function run(): Promise<CommanderCommand> {
       // undefined and the ?? fallback runs). Also skip when setupTrigger is
       // set — those paths run setup hooks first (print.ts:544), and session
       // start hooks must wait until setup completes.
-      const sessionStartHooksPromise = options.continue || options.resume || setupTrigger ? undefined : processSessionStartHooks('startup');
+      const sessionStartHooksPromise = isSafeMode()
+        ? Promise.resolve([])
+        : options.continue || options.resume || setupTrigger
+          ? undefined
+          : processSessionStartHooks('startup');
       // Suppress transient unhandledRejection if this rejects before
       // loadInitialMessages awaits it. Downstream await still observes the
       // rejection — this just prevents the spurious global handler fire.
@@ -1915,7 +1944,7 @@ async function run(): Promise<CommanderCommand> {
       // backgroundHousekeeping (initExtractMemories, pruneShellSnapshots,
       // cleanupOldMessageFiles) and sdkHeapDumpMonitor are all bookkeeping
       // that scripted calls don't need — the next interactive session reconciles.
-      if (!isBareMode()) {
+      if (!isBareMode() && !isSafeMode()) {
         startDeferredPrefetches();
         void import('./utils/backgroundHousekeeping.js').then(m => m.startBackgroundHousekeeping());
       }
@@ -1949,7 +1978,7 @@ async function run(): Promise<CommanderCommand> {
         rewindFiles: options.rewindFiles,
         agent: agentCli,
         workload: options.workload,
-        setupTrigger: setupTrigger ?? undefined,
+        setupTrigger: isSafeMode() ? undefined : setupTrigger ?? undefined,
         sessionStartHooksPromise
       });
       return;
@@ -2105,8 +2134,8 @@ async function run(): Promise<CommanderCommand> {
       autoConnectIdeFlag: ide,
       mainThreadAgentDefinition,
       disableSlashCommands,
-      dynamicMcpConfig,
-      strictMcpConfig,
+      dynamicMcpConfig: isSafeMode() ? {} : dynamicMcpConfig,
+      strictMcpConfig: strictMcpConfig || isSafeMode(),
       systemPrompt,
       appendSystemPrompt,
       taskListId,

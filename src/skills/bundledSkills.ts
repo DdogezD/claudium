@@ -5,6 +5,7 @@ import { dirname, isAbsolute, join, normalize, sep as pathSep } from 'path'
 import type { ToolUseContext } from '../Tool.js'
 import type { Command } from '../types/command.js'
 import { logForDebugging } from '../utils/debug.js'
+import { isEnvTruthy, isSafeMode } from '../utils/envUtils.js'
 import { getBundledSkillsRoot } from '../utils/permissions/filesystem.js'
 import type { HooksSettings } from '../utils/settings/types.js'
 
@@ -101,9 +102,21 @@ export function registerBundledSkill(definition: BundledSkillDefinition): void {
 
 /**
  * Get all registered bundled skills.
- * Returns a copy to prevent external mutation.
+ * Returns a copy to prevent external mutation. Returns an empty list when
+ * bundled skills are disabled via CLAUDE_CODE_DISABLE_BUNDLED_SKILLS, the
+ * disableBundledSkills setting, or safe mode. Registration is unaffected so
+ * the underlying registry stays intact if the gate is later lifted.
  */
 export function getBundledSkills(): Command[] {
+  if (isEnvTruthy(process.env.CLAUDE_CODE_DISABLE_BUNDLED_SKILLS) || isSafeMode()) {
+    return []
+  }
+  // Lazy require to avoid loading settings.ts on the startup import chain.
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { getInitialSettings } = require('../utils/settings/settings.js') as typeof import('../utils/settings/settings.js')
+  if (getInitialSettings().disableBundledSkills === true) {
+    return []
+  }
   return [...bundledSkills]
 }
 

@@ -30,6 +30,7 @@ import {
   getClaudeConfigHomeDir,
   isBareMode,
   isEnvTruthy,
+  isSafeMode,
 } from '../utils/envUtils.js'
 import { isENOENT, isFsInaccessible } from '../utils/errors.js'
 import {
@@ -631,6 +632,10 @@ async function loadSkillsFromCommandsDir(
  */
 export const getSkillDirCommands = memoize(
   async (cwd: string): Promise<Command[]> => {
+    if (isSafeMode()) {
+      logForDebugging('[safe-mode] Skipping skill dir discovery')
+      return []
+    }
     const userSkillsDir = join(getClaudeConfigHomeDir(), 'skills')
     const managedSkillsDir = join(getManagedFilePath(), '.claude', 'skills')
     const projectSkillsDirs = getProjectDirsUpToHome('skills', cwd)
@@ -845,6 +850,14 @@ export function onDynamicSkillsLoaded(callback: () => void): () => void {
 }
 
 /**
+ * Notify listeners that skills were reloaded (e.g. from /reload) so their
+ * command caches and UI command lists are refreshed.
+ */
+export function notifySkillsLoaded(): void {
+  skillsLoaded.emit()
+}
+
+/**
  * Discovers skill directories by walking up from file paths to cwd.
  * Only discovers directories below cwd (cwd-level skills are loaded at startup).
  *
@@ -856,6 +869,9 @@ export async function discoverSkillDirsForPaths(
   filePaths: string[],
   cwd: string,
 ): Promise<string[]> {
+  if (isSafeMode()) {
+    return []
+  }
   const fs = getFsImplementation()
   const resolvedCwd = cwd.endsWith(pathSep) ? cwd.slice(0, -1) : cwd
   const newDirs: string[] = []
@@ -915,6 +931,10 @@ export async function discoverSkillDirsForPaths(
  * @param dirs Array of skill directories to load from (should be sorted deepest first)
  */
 export async function addSkillDirectories(dirs: string[]): Promise<void> {
+  if (isSafeMode()) {
+    logForDebugging('[safe-mode] Dynamic skill discovery skipped')
+    return
+  }
   if (
     !isSettingSourceEnabled('projectSettings') ||
     isRestrictedToPluginOnly('skills')
@@ -963,6 +983,9 @@ export async function addSkillDirectories(dirs: string[]): Promise<void> {
  * These are skills discovered from file paths during the session.
  */
 export function getDynamicSkills(): Command[] {
+  if (isSafeMode()) {
+    return []
+  }
   return Array.from(dynamicSkills.values())
 }
 
@@ -982,7 +1005,7 @@ export function activateConditionalSkillsForPaths(
   filePaths: string[],
   cwd: string,
 ): string[] {
-  if (conditionalSkills.size === 0) {
+  if (isSafeMode() || conditionalSkills.size === 0) {
     return []
   }
 

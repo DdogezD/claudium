@@ -5,6 +5,7 @@ import type { PermissionUpdate } from '../../types/permissions.js'
 import { formatFileSize } from '../../utils/format.js'
 import { lazySchema } from '../../utils/lazySchema.js'
 import type { PermissionDecision } from '../../utils/permissions/PermissionResult.js'
+import { isEnvTruthy } from '../../utils/envUtils.js'
 import { getRuleByContentsForTool } from '../../utils/permissions/permissions.js'
 import { findDomainPermissionRule } from './domainPermissionRule.js'
 import { isPreapprovedHost } from './preapproved.js'
@@ -93,6 +94,9 @@ export const WebFetchTool = buildTool({
   },
   get outputSchema(): OutputSchema {
     return outputSchema()
+  },
+  isEnabled() {
+    return !isEnvTruthy(process.env.CLAUDE_CODE_DISABLE_WEB_FETCH)
   },
   isConcurrencySafe() {
     return true
@@ -192,6 +196,13 @@ export const WebFetchTool = buildTool({
 ${DESCRIPTION}`
   },
   async validateInput(input) {
+    if (isEnvTruthy(process.env.CLAUDE_CODE_DISABLE_WEB_FETCH)) {
+      return {
+        result: false,
+        message: 'Error: WebFetch is disabled because CLAUDE_CODE_DISABLE_WEB_FETCH is set.',
+        errorCode: 2,
+      }
+    }
     const { url } = input
     try {
       new URL(url)
@@ -210,8 +221,16 @@ ${DESCRIPTION}`
   renderToolResultMessage,
   async call(
     { url, prompt },
-    { abortController, options: { isNonInteractiveSession } },
+    context,
   ) {
+    // Re-check on every call: CLAUDE_CODE_DISABLE_WEB_FETCH can change during
+    // the session, and callers may bypass validateInput.
+    if (isEnvTruthy(process.env.CLAUDE_CODE_DISABLE_WEB_FETCH)) {
+      throw new Error(
+        'WebFetch is disabled because CLAUDE_CODE_DISABLE_WEB_FETCH is set.',
+      )
+    }
+    const { abortController, options: { isNonInteractiveSession } } = context
     const start = Date.now()
 
     const response = await getURLMarkdownContent(url, abortController)
