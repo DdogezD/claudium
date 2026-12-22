@@ -23,7 +23,11 @@ import { count } from '../../utils/array.js'
 import { shouldHideTasksFooter } from '../tasks/taskStatusUtils.js'
 import { isAgentSwarmsEnabled } from '../../utils/agentSwarmsEnabled.js'
 import { TeamStatus } from '../teams/TeamStatus.js'
-import { getGoal, subscribeGoalChanges } from '../../services/goal/goalState.js'
+import {
+  getGoal,
+  goalKindLabel,
+  subscribeGoalChanges,
+} from '../../services/goal/goalState.js'
 import { useSyncExternalStore } from 'react'
 import { isInProcessEnabled } from '../../utils/swarm/backends/registry.js'
 import { useAppState } from 'src/state/AppState.js'
@@ -547,7 +551,8 @@ function GoalStatusPill({
   onClick?: () => void
 }): React.ReactNode {
   const [hover, setHover] = useState(false)
-  const label = goal.status === 'paused' ? 'goal paused' : 'goal running'
+  const noun = goalKindLabel(goal)
+  const label = goal.status === 'paused' ? `${noun} paused` : `${noun} running`
   const content = (
     <Text color="background" inverse={goalSelected || hover}>
       {label}

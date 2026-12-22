@@ -6,15 +6,21 @@ import { wrapAnsi } from '../ink/wrapAnsi.js'
 import {
   type GoalState,
   getGoal,
+  getGoalDisplayText,
+  goalKindLabel,
   subscribeGoalChanges,
 } from '../services/goal/goalState.js'
 import { formatDuration, truncateToWidth } from '../utils/format.js'
 import { useTerminalSize } from '../hooks/useTerminalSize.js'
 import { MessageResponse } from './MessageResponse.js'
 
-const GOAL_LABEL = 'Goal:'
-const GOAL_LABEL_WIDTH = GOAL_LABEL.length + 1 // label + trailing space
+const GOAL_LABEL_WIDTH = 'Goal:'.length + 1 // label + trailing space
 const MAX_GOAL_ROW_LINES = 3
+
+/** Label shown before the status detail: "Goal:" or "Plan:". */
+export function formatGoalStatusLabel(goal: GoalState): string {
+  return goalKindLabel(goal) === 'plan' ? 'Plan:' : 'Goal:'
+}
 
 /**
  * Detail text for the goal status row (condition plus elapsed time). Kept
@@ -22,14 +28,14 @@ const MAX_GOAL_ROW_LINES = 3
  */
 export function formatGoalStatusDetail(goal: GoalState, now: number): string {
   const elapsedMs = Math.max(0, now - goal.createdAt)
-  return `${goal.condition} (${formatDuration(elapsedMs, { hideTrailingZeros: true })})`
+  return `${getGoalDisplayText(goal)} (${formatDuration(elapsedMs, { hideTrailingZeros: true })})`
 }
 
 /**
  * Plain-text form of the full row, with the label included.
  */
 export function formatGoalStatusLine(goal: GoalState, now: number): string {
-  return `${GOAL_LABEL} ${formatGoalStatusDetail(goal, now)}`
+  return `${formatGoalStatusLabel(goal)} ${formatGoalStatusDetail(goal, now)}`
 }
 
 /**
@@ -96,7 +102,7 @@ export function GoalStatusRow(): React.ReactNode {
             {index === 0 ? (
               <>
                 <Text color="claude" bold>
-                  {GOAL_LABEL}
+                  {formatGoalStatusLabel(goal)}
                 </Text>
                 <Text dimColor> </Text>
               </>

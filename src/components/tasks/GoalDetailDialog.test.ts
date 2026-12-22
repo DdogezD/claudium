@@ -37,3 +37,14 @@ test('buildGoalTaskItem hides completed goals', () => {
   const completed = completeGoal(SESSION, 'done')
   expect(buildGoalTaskItem(completed)).toBeNull()
 })
+
+test('buildGoalTaskItem labels plan goals as plan with their title', () => {
+  const plan = setGoal('Implement the approved plan: Ship it', {
+    sessionId: SESSION,
+    kind: 'plan',
+    title: 'Ship it',
+  })
+  const item = buildGoalTaskItem(plan)
+  expect(item?.kind).toBe('plan')
+  expect(item?.label).toBe('Ship it')
+})

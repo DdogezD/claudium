@@ -15,9 +15,16 @@ import { createSignal } from '../../utils/signal.js'
 
 export type GoalStatus = 'active' | 'completed' | 'paused'
 
+/** Where a session goal came from; drives its UI label (Goal vs Plan). */
+export type GoalKind = 'goal' | 'plan'
+
 export type GoalState = {
   condition: string
   status: GoalStatus
+  /** Defaults to 'goal'; plan approvals create a 'plan' goal. */
+  kind: GoalKind
+  /** Short display text for plan goals (title / summary). Falls back to condition. */
+  title?: string
   checks: number
   continuations: number
   maxChecks: number
@@ -65,9 +72,23 @@ export function getActiveGoal(
   return goal?.status === 'active' ? goal : undefined
 }
 
+export function goalKindLabel(goal: { kind?: GoalKind }): 'goal' | 'plan' {
+  return goal.kind === 'plan' ? 'plan' : 'goal'
+}
+
+/** Display text for a goal row / list item. Plan goals show their title. */
+export function getGoalDisplayText(goal: GoalState): string {
+  return goal.title ?? goal.condition
+}
+
 export function setGoal(
   condition: string,
-  options?: { maxChecks?: number; sessionId?: string },
+  options?: {
+    maxChecks?: number
+    sessionId?: string
+    kind?: GoalKind
+    title?: string
+  },
 ): GoalState {
   const trimmed = condition.trim()
   if (!trimmed) {
@@ -77,6 +98,8 @@ export function setGoal(
   const goal: GoalState = {
     condition: trimmed,
     status: 'active',
+    kind: options?.kind ?? 'goal',
+    ...(options?.title ? { title: options.title } : {}),
     checks: 0,
     continuations: 0,
     maxChecks: options?.maxChecks ?? DEFAULT_GOAL_MAX_CHECKS,

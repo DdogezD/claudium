@@ -143,6 +143,23 @@ export function getPlan(agentId?: AgentId): string | null {
   }
 }
 
+const MAX_PLAN_TITLE_LENGTH = 80
+
+/**
+ * Extract a short display title from plan markdown: the first heading if
+ * present, otherwise the first non-empty line. Falls back to an empty string.
+ */
+export function extractPlanTitle(plan: string): string {
+  const lines = plan.split('\n')
+  const heading = lines.find(line => /^#{1,6}\s+\S/.test(line.trim()))
+  const first = lines.find(line => line.trim() !== '')
+  const raw = (heading ?? first ?? '').trim().replace(/^#{1,6}\s+/, '')
+  if (!raw) return ''
+  return raw.length > MAX_PLAN_TITLE_LENGTH
+    ? `${raw.slice(0, MAX_PLAN_TITLE_LENGTH - 1)}…`
+    : raw
+}
+
 /**
  * Extract the plan slug from a log's message history.
  */

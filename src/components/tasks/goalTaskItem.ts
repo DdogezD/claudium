@@ -1,10 +1,16 @@
-import type { GoalState } from '../../services/goal/goalState.js'
+import {
+  type GoalKind,
+  type GoalState,
+  getGoalDisplayText,
+  goalKindLabel,
+} from '../../services/goal/goalState.js'
 
 export const GOAL_TASK_ITEM_ID = '__goal__'
 
 export type GoalTaskItem = {
   id: typeof GOAL_TASK_ITEM_ID
   type: 'goal'
+  kind: GoalKind
   label: string
   status: 'active' | 'paused'
   goal: GoalState
@@ -22,7 +28,8 @@ export function buildGoalTaskItem(
   return {
     id: GOAL_TASK_ITEM_ID,
     type: 'goal',
-    label: goal.condition,
+    kind: goalKindLabel(goal),
+    label: getGoalDisplayText(goal),
     status: goal.status,
     goal,
   }

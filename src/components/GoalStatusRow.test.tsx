@@ -42,6 +42,17 @@ test('formatGoalStatusDetail does not show the turn count', () => {
   )
 })
 
+test('formatGoalStatusLine uses Plan: for plan goals and their title', () => {
+  const goal = setGoal('Implement the approved plan: Ship it', {
+    sessionId: SESSION,
+    kind: 'plan',
+    title: 'Ship it',
+  })
+  expect(formatGoalStatusLine(goal, goal.createdAt + 2_000)).toBe(
+    'Plan: Ship it (2s)',
+  )
+})
+
 test('goal state notifies subscribers on every mutation', () => {
   let events = 0
   const unsubscribe = subscribeGoalChanges(() => {

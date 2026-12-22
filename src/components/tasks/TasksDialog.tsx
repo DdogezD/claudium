@@ -38,7 +38,12 @@ import { intersperse } from 'src/utils/array.js'
 import { TEAM_LEAD_NAME } from 'src/utils/swarm/constants.js'
 import type { CommandResultDisplay } from '../../commands.js'
 import { useRegisterOverlay } from '../../context/overlayContext.js'
-import { getGoal, pauseGoal, subscribeGoalChanges } from '../../services/goal/goalState.js'
+import {
+  getGoal,
+  goalKindLabel,
+  pauseGoal,
+  subscribeGoalChanges,
+} from '../../services/goal/goalState.js'
 import { useSyncExternalStore } from 'react'
 import type { ExitState } from '../../hooks/useExitOnCtrlCDWithKeybindings.js'
 import type { KeyboardEvent } from '../../ink/events/keyboard-event.js'
@@ -321,15 +326,19 @@ export function TasksDialog({
         if (currentSelection.status === 'paused') {
           return
         }
+        const noun = goalKindLabel(currentSelection.goal)
         if (!goalStopConfirm) {
           setGoalStopConfirm(true)
           return
         }
         setGoalStopConfirm(false)
         pauseGoal(undefined, 'Stopped from /tasks')
-        onDone('Goal stopped. Run /goal <condition> to set another.', {
-          display: 'system',
-        })
+        onDone(
+          noun === 'plan'
+            ? 'Plan stopped. Press r to resume.'
+            : 'Goal stopped. Run /goal <condition> to set another.',
+          { display: 'system' },
+        )
       }
     } else {
       setGoalStopConfirm(false)
@@ -347,7 +356,11 @@ export function TasksDialog({
       return
     }
 
-    if (e.key === 'e' && currentSelection.type === 'goal') {
+    if (
+      e.key === 'e' &&
+      currentSelection.type === 'goal' &&
+      currentSelection.kind !== 'plan'
+    ) {
       e.preventDefault()
       onDone(undefined, {
         display: 'skip',
@@ -437,17 +450,22 @@ export function TasksDialog({
     if (!goalItem) {
       return null
     }
+    const noun = goalKindLabel(goalItem.goal)
     return (
       <GoalDetailDialog
         goal={goalItem.goal}
         onDone={onDone}
         onBack={goBackToList}
-        onEditGoal={condition => {
-          onDone(undefined, {
-            display: 'skip',
-            nextInput: `/goal ${condition}`,
-          })
-        }}
+        onEditGoal={
+          noun === 'plan'
+            ? undefined
+            : condition => {
+                onDone(undefined, {
+                  display: 'skip',
+                  nextInput: `/goal ${condition}`,
+                })
+              }
+        }
         onResume={
           goalItem.status === 'paused'
             ? () => {
@@ -463,9 +481,12 @@ export function TasksDialog({
           goalItem.status === 'active'
             ? () => {
                 pauseGoal(undefined, 'Stopped from /tasks')
-                onDone('Goal stopped. Run /goal <condition> to set another.', {
-                  display: 'system',
-                })
+                onDone(
+                  noun === 'plan'
+                    ? 'Plan stopped. Press r to resume.'
+                    : 'Goal stopped. Run /goal <condition> to set another.',
+                  { display: 'system' },
+                )
               }
             : undefined
         }
@@ -602,7 +623,8 @@ export function TasksDialog({
         ]
       : []),
     ...(currentSelection?.type === 'goal' &&
-    currentSelection.status !== 'paused'
+    currentSelection.status !== 'paused' &&
+    currentSelection.kind !== 'plan'
       ? [
           <KeyboardShortcutHint
             key="goal-edit"
@@ -677,7 +699,10 @@ export function TasksDialog({
             {goalItem && (
               <Box flexDirection="column" marginBottom={teammateTasks.length > 0 || bashTasks.length > 0 || agentTasks.length > 0 || workflowTasks.length > 0 || mcpMonitors.length > 0 || dreamTasks.length > 0 ? 1 : 0}>
                 <Text dimColor>
-                  <Text bold>{'  '}Goal</Text>
+                  <Text bold>
+                    {'  '}
+                    {goalItem.kind === 'plan' ? 'Plan' : 'Goal'}
+                  </Text>
                 </Text>
                 <Box flexDirection="column">
                   <Box flexDirection="row">

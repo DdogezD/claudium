@@ -25,6 +25,8 @@ import {
   DEFAULT_GOAL_MAX_CHECKS,
   getActiveGoal,
   getGoal,
+  getGoalDisplayText,
+  goalKindLabel,
   pauseGoal,
   recordGoalCheck,
   recordGoalContinuation,
@@ -232,9 +234,17 @@ export type RunGoalStopCheckOptions = {
   checker?: GoalChecker
 }
 
-function limitReachedMessage(maxChecks: number): SystemInformationalMessage {
+function goalKindName(goal: { kind?: 'goal' | 'plan' }): 'Goal' | 'Plan' {
+  return goalKindLabel(goal) === 'plan' ? 'Plan' : 'Goal'
+}
+
+function limitReachedMessage(
+  maxChecks: number,
+  goal?: { kind?: 'goal' | 'plan' },
+): SystemInformationalMessage {
+  const name = goal ? goalKindName(goal) : 'Goal'
   return createSystemMessage(
-    `Goal paused: reached the turn limit (${maxChecks} checks).`,
+    `${name} paused: reached the turn limit (${maxChecks} checks).`,
     'warning',
   )
 }
@@ -281,7 +291,9 @@ export async function runGoalStopCheck({
       `reached the turn limit (${activeGoal.maxChecks} checks)`,
     )
     return {
-      systemMessages: [limitReachedMessage(activeGoal.maxChecks)],
+      systemMessages: [
+        limitReachedMessage(activeGoal.maxChecks, activeGoal),
+      ],
     }
   }
 
@@ -329,10 +341,11 @@ export async function runGoalStopCheck({
       setGoalLastReason(sessionId, verdict.reason)
     }
     const completed = completeGoal(sessionId, verdict.reason)
+    const metGoal = completed ?? checkedGoal
     return {
       systemMessages: [
         createSystemMessage(
-          `Goal met: ${completed?.condition ?? checkedGoal.condition}`,
+          `${goalKindName(checkedGoal)} met: ${getGoalDisplayText(metGoal)}`,
           'info',
         ),
       ],
@@ -347,7 +360,9 @@ export async function runGoalStopCheck({
       `reached the turn limit (${latestGoal.maxChecks} checks)`,
     )
     return {
-      systemMessages: [limitReachedMessage(latestGoal.maxChecks)],
+      systemMessages: [
+        limitReachedMessage(latestGoal.maxChecks, latestGoal),
+      ],
     }
   }
 
@@ -355,7 +370,7 @@ export async function runGoalStopCheck({
   const reason = verdict.reason?.trim() || 'The condition is not met yet.'
   setGoalLastReason(sessionId, reason)
   const blockingMessage = createUserMessage({
-    content: `Goal not met: ${latestGoal.condition}. ${reason} Continue working toward it.`,
+    content: `${goalKindName(latestGoal)} not met: ${getGoalDisplayText(latestGoal)}. ${reason} Continue working toward it.`,
     isMeta: true,
   })
 

@@ -2,6 +2,8 @@ import { getSessionId } from '../../bootstrap/state.js'
 import {
   clearGoal,
   getGoal,
+  getGoalDisplayText,
+  goalKindLabel,
   resumeGoal,
   setGoal,
 } from '../../services/goal/goalState.js'
@@ -13,8 +15,8 @@ export function buildGoalKickoffPrompt(condition: string): string {
   return `A session-scoped Stop hook is now active with condition: "${condition}". Briefly acknowledge the goal, then immediately start (or continue) working toward it — treat the condition itself as your directive and do not pause to ask the user what to do. The hook will block stopping until the condition holds. It auto-clears once the condition is met — do not tell the user to run \`/goal clear\` after success; that's only for clearing a goal early.`
 }
 
-function buildResumePrompt(condition: string): string {
-  return `The session goal was resumed: "${condition}". Continue working toward it — treat the goal as your directive and do not pause to ask the user what to do. The hook will block stopping until it is met.`
+function buildResumePrompt(displayText: string): string {
+  return `The session goal was resumed: "${displayText}". Continue working toward it — treat the goal as your directive and do not pause to ask the user what to do. The hook will block stopping until it is met.`
 }
 
 export const call: LocalCommandCall = async (args, _context) => {
@@ -30,13 +32,14 @@ export const call: LocalCommandCall = async (args, _context) => {
         value: `No goal set. ${USAGE}`,
       }
     }
+    const noun = goalKindLabel(goal)
     const statusLine = goal.reason
       ? `${goal.status} (${goal.reason})`
       : goal.status
     return {
       type: 'text',
       value: [
-        `Goal: ${goal.condition}`,
+        `${noun === 'plan' ? 'Plan' : 'Goal'}: ${getGoalDisplayText(goal)}`,
         `Status: ${statusLine}`,
         `Checks: ${goal.checks}/${goal.maxChecks}`,
       ].join('\n'),
@@ -74,8 +77,8 @@ export const call: LocalCommandCall = async (args, _context) => {
     }
     return {
       type: 'query',
-      value: `Goal resumed: ${resumed.condition}`,
-      prompt: buildResumePrompt(resumed.condition),
+      value: `Goal resumed: ${getGoalDisplayText(resumed)}`,
+      prompt: buildResumePrompt(getGoalDisplayText(resumed)),
     }
   }
 

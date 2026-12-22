@@ -27,7 +27,8 @@ import { createPromptRuleContent, isClassifierPermissionsEnabled, PROMPT_PREFIX 
 import { type PermissionMode, toExternalPermissionMode } from '../../../utils/permissions/PermissionMode.js';
 import type { PermissionUpdate } from '../../../utils/permissions/PermissionUpdateSchema.js';
 import { getPewterLedgerVariant, isPlanModeInterviewPhaseEnabled } from '../../../utils/planModeV2.js';
-import { getPlan, getPlanFilePath } from '../../../utils/plans.js';
+import { extractPlanTitle, getPlan, getPlanFilePath } from '../../../utils/plans.js';
+import { setGoal } from '../../../services/goal/goalState.js';
 import { editFileInEditor, editPromptInEditor } from '../../../utils/promptEditor.js';
 import { getCurrentSessionTitle, getTranscriptPath, saveAgentName, saveCustomTitle } from '../../../utils/sessionStorage.js';
 import { getSettings_DEPRECATED } from '../../../utils/settings/settings.js';
@@ -42,7 +43,7 @@ import type { PastedContent } from '../../../utils/config.js';
 import type { ImageDimensions } from '../../../utils/imageResizer.js';
 import { maybeResizeAndDownsampleImageBlock } from '../../../utils/imageResizer.js';
 import { cacheImagePath, storeImage } from '../../../utils/imageStore.js';
-type ResponseValue = 'yes-bypass-permissions' | 'yes-accept-edits' | 'yes-accept-edits-keep-context' | 'yes-default-keep-context' | 'yes-resume-auto-mode' | 'yes-auto-clear-context' | 'no';
+type ResponseValue = 'yes-bypass-permissions' | 'yes-accept-edits' | 'yes-accept-edits-keep-context' | 'yes-default-keep-context' | 'yes-persist-plan' | 'yes-resume-auto-mode' | 'yes-auto-clear-context' | 'no';
 
 /**
  * Build permission updates for plan approval, including prompt-based rules if provided.
@@ -272,7 +273,7 @@ export function ExitPlanModePermissionRequest({
     // Clear-context options: set pending plan implementation and reject the dialog
     // The REPL will handle context clear and trigger a fresh query
     // Keep-context options skip this block and go through the normal flow below
-    const isKeepContextOption = value === 'yes-accept-edits-keep-context' || value === 'yes-default-keep-context';
+    const isKeepContextOption = value === 'yes-accept-edits-keep-context' || value === 'yes-default-keep-context' || value === 'yes-persist-plan';
     if (value !== 'no') {
       autoNameSessionFromPlan(currentPlan, setAppState, !isKeepContextOption);
     }
@@ -321,14 +322,24 @@ export function ExitPlanModePermissionRequest({
     }
 
     // Handle keep-context options (goes through normal onAllow flow)
+    const isPersistPlan = value === 'yes-persist-plan';
     const keepContextModes: Record<string, PermissionMode> = {
       'yes-accept-edits-keep-context': 'bypassPermissions',
       'yes-default-keep-context': 'default',
+      'yes-persist-plan': 'bypassPermissions',
     };
     const keepContextMode = keepContextModes[value];
     if (keepContextMode) {
       setHasExitedPlanMode(true);
       setNeedsPlanModeExitAttachment(true);
+      if (isPersistPlan) {
+        const title = extractPlanTitle(currentPlan);
+        setGoal(`The approved plan is fully implemented: ${title || 'plan'}`, {
+          sessionId: getSessionId(),
+          kind: 'plan',
+          ...(title ? { title } : {}),
+        });
+      }
       onDone();
       toolUseConfirm.onAllow(updatedInput, buildPermissionUpdates(keepContextMode, allowedPrompts), acceptFeedback);
       return;
@@ -523,6 +534,11 @@ export function buildPlanApprovalOptions({
     });
   }
 
+  options.push({
+    label: 'Yes, and keep working until done',
+    value: 'yes-persist-plan',
+    description: 'Starts a plan goal that keeps pushing across turns until the plan is implemented'
+  });
   options.push({
     label: 'Yes, and bypass permissions',
     value: 'yes-accept-edits-keep-context'

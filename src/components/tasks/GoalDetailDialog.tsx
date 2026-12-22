@@ -4,7 +4,10 @@ import type { CommandResultDisplay } from '../../commands.js'
 import type { KeyboardEvent } from '../../ink/events/keyboard-event.js'
 import { Box, Text } from '../../ink.js'
 import { useKeybindings } from '../../keybindings/useKeybinding.js'
-import type { GoalState } from '../../services/goal/goalState.js'
+import {
+  type GoalState,
+  goalKindLabel,
+} from '../../services/goal/goalState.js'
 import { formatDuration } from '../../utils/format.js'
 import { Byline } from '../design-system/Byline.js'
 import { Dialog } from '../design-system/Dialog.js'
@@ -30,10 +33,12 @@ export function GoalDetailDialog({
   onResume,
   onEditGoal,
 }: Props): React.ReactNode {
+  const noun = goalKindLabel(goal)
+  const title = noun === 'plan' ? 'Plan details' : 'Goal details'
   const [, setTick] = useState(0)
   useInterval(() => setTick(t => t + 1), goal.status === 'active' ? 1000 : null)
 
-  const handleClose = () => onDone('Goal details dismissed', { display: 'system' })
+  const handleClose = () => onDone(`${title} dismissed`, { display: 'system' })
 
   useKeybindings(
     {
@@ -71,7 +76,7 @@ export function GoalDetailDialog({
       onKeyDown={handleKeyDown}
     >
       <Dialog
-        title="Goal details"
+        title={title}
         onCancel={handleClose}
         color="background"
         inputGuide={exitState =>
@@ -81,7 +86,7 @@ export function GoalDetailDialog({
             <Byline>
               {onBack && <KeyboardShortcutHint shortcut="←" action="go back" />}
               {onResume && <KeyboardShortcutHint shortcut="r" action="resume" />}
-              {onEditGoal && <KeyboardShortcutHint shortcut="e" action="edit goal" />}
+              {onEditGoal && <KeyboardShortcutHint shortcut="e" action={`edit ${noun}`} />}
               <KeyboardShortcutHint shortcut="Esc/Enter/Space" action="close" />
               {onStop && <KeyboardShortcutHint shortcut="x" action="stop" />}
             </Byline>
@@ -95,6 +100,11 @@ export function GoalDetailDialog({
               {goal.status === 'active' ? 'active' : goal.status}
             </Text>
           </Text>
+          {noun === 'plan' && goal.title ? (
+            <Text>
+              <Text bold>Title:</Text> {goal.title}
+            </Text>
+          ) : null}
           <Text>
             <Text bold>Condition:</Text> {goal.condition}
           </Text>
