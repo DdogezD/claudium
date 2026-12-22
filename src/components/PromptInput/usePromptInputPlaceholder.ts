@@ -38,9 +38,9 @@ export function usePromptInputPlaceholder({
         (getGlobalConfig().queuedCommandUpHintCount || 0) <
         NUM_TIMES_QUEUE_HINT_SHOWN
       ) {
-        return 'Press up to edit queued messages, Enter to send now'
+        return '↑ to edit queued messages, enter to send it now'
       }
-      return 'Enter to send queued messages now'
+      return 'enter to send queued messages now'
     }
   }, [input, queuedCommands, viewingAgentName])
 
