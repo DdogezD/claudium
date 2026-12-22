@@ -67,6 +67,18 @@ export const PermissionsSchema = lazySchema(() =>
         .boolean()
         .optional()
         .describe('Prevent using bypassPermissions mode'),
+      blockWritesOutsideWorkingDirectories: z
+        .boolean()
+        .optional()
+        .describe(
+          'When true, Write, Edit, and NotebookEdit refuse paths outside the working directories in every permission mode, including bypassPermissions.',
+        ),
+      blockReadsOutsideWorkingDirectories: z
+        .boolean()
+        .optional()
+        .describe(
+          'When true, Read, Grep, Glob, and LSP refuse reads outside the working directories in every permission mode, including bypassPermissions.',
+        ),
     })
     .passthrough(),
 )

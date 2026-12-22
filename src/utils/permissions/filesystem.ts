@@ -31,11 +31,16 @@ import {
 import { getPlanSlug, getPlansDirectory } from '../plans.js'
 import { getPlatform } from '../platform.js'
 import { getProjectDir } from '../sessionStorage.js'
-import { SETTING_SOURCES } from '../settings/constants.js'
+import {
+  getEnabledSettingSources,
+  SETTING_SOURCES,
+} from '../settings/constants.js'
 import {
   getSettingsFilePathForSource,
+  getSettingsForSource,
   getSettingsRootPathForSource,
 } from '../settings/settings.js'
+import { getSessionSettingsCache } from '../settings/settingsCache.js'
 import { containsVulnerableUncPath } from '../shell/readOnlyCommandValidation.js'
 import { getToolResultsDir } from '../toolResultStorage.js'
 import { windowsPathToPosixPath } from '../windowsPaths.js'
@@ -222,6 +227,75 @@ export function isClaudeSettingsPath(filePath: string): boolean {
   // Both paths are now absolute and normalized for consistent comparison
   return getSettingsPaths().some(
     settingsPath => normalizeCaseForComparison(settingsPath) === normalizedPath,
+  )
+}
+
+export type WorkingDirectoryBlockSetting =
+  | 'blockWritesOutsideWorkingDirectories'
+  | 'blockReadsOutsideWorkingDirectories'
+
+/**
+ * Returns true when a working-directory block setting is enabled in any
+ * loaded settings source. Unlike the merged cascade, a `true` in any file
+ * wins even when a higher-priority file sets `false` or omits the key: a
+ * repository can turn the block on for itself but cannot lift it.
+ */
+export function isWorkingDirectoryBlockEnabled(
+  settingName: WorkingDirectoryBlockSetting,
+  toolPermissionContext?: ToolPermissionContext,
+): boolean {
+  // Support an optional flag on the permission context for callers/tests
+  // that carry the setting directly on the context.
+  if (toolPermissionContext) {
+    const contextFlag = (
+      toolPermissionContext as unknown as Record<string, unknown>
+    )[settingName]
+    if (contextFlag === true) {
+      return true
+    }
+  }
+
+  try {
+    const sessionSettings = getSessionSettingsCache()?.settings
+    if (sessionSettings?.permissions?.[settingName] === true) {
+      return true
+    }
+    for (const source of getEnabledSettingSources()) {
+      if (getSettingsForSource(source)?.permissions?.[settingName] === true) {
+        return true
+      }
+    }
+  } catch {
+    // Settings unreadable: fail closed? Treat as disabled to match policy
+    // flag readers that default to permissive behavior on read errors.
+    return false
+  }
+  return false
+}
+
+const SETTINGS_FILE_WRITE_BLOCK_MESSAGE =
+  'Writes to Claude Code settings files are blocked while permissions.blockWritesOutsideWorkingDirectories is on, because a settings file can lift that block. Remove that setting if you need to edit Claude Code settings files.'
+const WRITE_OUTSIDE_WORKING_DIRS_MESSAGE =
+  'Writes outside the working directories are blocked (permissions.blockWritesOutsideWorkingDirectories). Add the directory with /add-dir, or remove that setting.'
+const READ_OUTSIDE_WORKING_DIRS_MESSAGE =
+  'Reads outside the working directories are blocked (permissions.blockReadsOutsideWorkingDirectories). Add the directory with /add-dir, or remove that setting.'
+
+/**
+ * Paths Claude Code itself needs to read under ~/.claude even when reads
+ * outside working directories are blocked: skills, plugins, rules, agents,
+ * commands, and the user CLAUDE.md memory file.
+ */
+function isClaudeInternalReadablePath(absolutePath: string): boolean {
+  const normalizedPath = normalize(absolutePath)
+  const configHome = normalize(getClaudeConfigHomeDir())
+  for (const dirName of ['skills', 'plugins', 'rules', 'agents', 'commands']) {
+    if (pathInWorkingPath(normalizedPath, join(configHome, dirName))) {
+      return true
+    }
+  }
+  return (
+    normalizeCaseForComparison(normalizedPath) ===
+    normalizeCaseForComparison(join(configHome, 'CLAUDE.md'))
   )
 }
 
@@ -695,11 +769,32 @@ export function checkPathSafetyForAutoEdit(
   return { safe: true }
 }
 
+function getSettingsAdditionalDirectories(): string[] {
+  const directories = new Set<string>()
+  try {
+    const sessionSettings = getSessionSettingsCache()?.settings
+    for (const directory of sessionSettings?.permissions
+      ?.additionalDirectories ?? []) {
+      directories.add(directory)
+    }
+    for (const source of getEnabledSettingSources()) {
+      for (const directory of getSettingsForSource(source)?.permissions
+        ?.additionalDirectories ?? []) {
+        directories.add(directory)
+      }
+    }
+  } catch {
+    // Settings unreadable: rely on the directories already in context.
+  }
+  return Array.from(directories)
+}
+
 export function allWorkingDirectories(
   context: ToolPermissionContext,
 ): Set<string> {
   return new Set([
     getOriginalCwd(),
+    ...getSettingsAdditionalDirectories(),
     ...context.additionalWorkingDirectories.keys(),
   ])
 }
@@ -1131,6 +1226,50 @@ export function checkReadPermissionForTool(
     }
   }
 
+  // 3.5. Working-directory read block. Applies in every mode (including
+  // bypassPermissions) and cannot be bypassed by allow rules. Internal paths
+  // Claude Code itself needs remain readable.
+  if (
+    isWorkingDirectoryBlockEnabled(
+      'blockReadsOutsideWorkingDirectories',
+      toolPermissionContext,
+    )
+  ) {
+    const isInWorkingDirForBlock = pathInAllowedWorkingPath(
+      path,
+      toolPermissionContext,
+      pathsToCheck,
+    )
+    if (!isInWorkingDirForBlock) {
+      const absolutePathForReadBlock = expandPath(path)
+      const internalReadBlockResult = checkReadableInternalPath(
+        absolutePathForReadBlock,
+        input,
+      )
+      if (internalReadBlockResult.behavior !== 'passthrough') {
+        return internalReadBlockResult
+      }
+      if (isClaudeInternalReadablePath(absolutePathForReadBlock)) {
+        return {
+          behavior: 'allow',
+          updatedInput: input,
+          decisionReason: {
+            type: 'other',
+            reason: 'Claude Code internal files are allowed for reading',
+          },
+        }
+      }
+      return {
+        behavior: 'deny',
+        message: READ_OUTSIDE_WORKING_DIRS_MESSAGE,
+        decisionReason: {
+          type: 'other',
+          reason: 'Path is outside allowed working directories',
+        },
+      }
+    }
+  }
+
   // 4. Check for READ-SPECIFIC ask rules - check both the original path and resolved symlink path
   // SECURITY: This must come before implicit allow checks to ensure explicit ask rules are honored
   for (const pathToCheck of pathsToCheck) {
@@ -1278,6 +1417,40 @@ export function checkWritePermissionForTool<Input extends AnyObject>(
   )
   if (internalEditResult.behavior !== 'passthrough') {
     return internalEditResult
+  }
+
+  // 1.55. Working-directory write block. Applies in every mode (including
+  // bypassPermissions) and cannot be bypassed by allow rules. Settings files
+  // stay refused even when they sit inside a working directory.
+  if (
+    isWorkingDirectoryBlockEnabled(
+      'blockWritesOutsideWorkingDirectories',
+      toolPermissionContext,
+    )
+  ) {
+    for (const pathToCheck of pathsToCheck) {
+      if (isClaudeSettingsPath(pathToCheck)) {
+        return {
+          behavior: 'deny',
+          message: SETTINGS_FILE_WRITE_BLOCK_MESSAGE,
+          decisionReason: {
+            type: 'other',
+            reason:
+              'Claude Code settings files cannot be written while blockWritesOutsideWorkingDirectories is on',
+          },
+        }
+      }
+    }
+    if (!pathInAllowedWorkingPath(path, toolPermissionContext, pathsToCheck)) {
+      return {
+        behavior: 'deny',
+        message: WRITE_OUTSIDE_WORKING_DIRS_MESSAGE,
+        decisionReason: {
+          type: 'other',
+          reason: 'Path is outside allowed working directories',
+        },
+      }
+    }
   }
 
   // 1.6. Check for .claude/** allow rules BEFORE safety checks
