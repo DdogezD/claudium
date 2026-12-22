@@ -25,11 +25,39 @@ import { getRuntimeMainLoopModel, type ModelName, renderModelName } from '../uti
 import { getCurrentSessionTitle } from '../utils/sessionStorage.js';
 import { doesMostRecentAssistantMessageExceed200k, getCurrentUsage } from '../utils/tokens.js';
 import { getCurrentWorktreeSession } from '../utils/worktree.js';
+import { getFsImplementation } from '../utils/fsOperations.js';
+import { findGitRoot } from '../utils/git.js';
+import { basename, dirname, join, resolve } from 'path';
 import { isVimModeEnabled } from './PromptInput/utils.js';
 export function statusLineShouldDisplay(settings: ReadonlySettings): boolean {
   return settings?.statusLine !== undefined;
 }
-function buildStatusLineCommandInput(permissionMode: PermissionMode, exceeds200kTokens: boolean, settings: ReadonlySettings, messages: Message[], addedDirs: string[], mainLoopModel: ModelName, vimMode?: VimMode): StatusLineCommandInput {
+/**
+ * Detect the current linked git worktree name from the .git file's
+ * `gitdir: .../.git/worktrees/<name>` pointer. Returns undefined for regular
+ * repositories, submodules, and non-git directories.
+ */
+export function detectGitWorktreeName(cwd: string = getCwd()): string | undefined {
+  try {
+    const root = findGitRoot(cwd);
+    if (!root) return undefined;
+    const gitPath = join(root, '.git');
+    const fs = getFsImplementation();
+    if (!fs.statSync(gitPath).isFile()) return undefined;
+    const content = fs.readFileSync(gitPath, { encoding: 'utf8' }).trim();
+    if (!content.startsWith('gitdir:')) return undefined;
+    const rawGitDir = content.slice('gitdir:'.length).trim();
+    if (!rawGitDir) return undefined;
+    const gitDir = resolve(root, rawGitDir);
+    if (basename(dirname(gitDir)).toLowerCase() !== 'worktrees') return undefined;
+    const name = basename(gitDir);
+    return name || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export function buildStatusLineCommandInput(permissionMode: PermissionMode, exceeds200kTokens: boolean, settings: ReadonlySettings, messages: Message[], addedDirs: string[], mainLoopModel: ModelName, vimMode?: VimMode): StatusLineCommandInput {
   const agentType = getMainThreadAgentType();
   const worktreeSession = getCurrentWorktreeSession();
   const runtimeModel = getRuntimeMainLoopModel({
@@ -43,6 +71,7 @@ function buildStatusLineCommandInput(permissionMode: PermissionMode, exceeds200k
   const contextPercentages = calculateContextPercentages(currentUsage, contextWindowSize);
   const sessionId = getSessionId();
   const sessionName = getCurrentSessionTitle(sessionId);
+  const gitWorktreeName = detectGitWorktreeName();
   return {
     ...createBaseHookInput(),
     ...(sessionName && {
@@ -55,7 +84,10 @@ function buildStatusLineCommandInput(permissionMode: PermissionMode, exceeds200k
     workspace: {
       current_dir: getCwd(),
       project_dir: getOriginalCwd(),
-      added_dirs: addedDirs
+      added_dirs: addedDirs,
+      ...(gitWorktreeName && {
+        git_worktree: gitWorktreeName
+      })
     },
     version: MACRO.VERSION,
     output_style: {

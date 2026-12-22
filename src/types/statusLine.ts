@@ -22,6 +22,7 @@ export type StatusLineCommandInput = {
     current_dir: string
     project_dir: string
     added_dirs: string[]
+    git_worktree?: string
   }
   version: string
   output_style: {
