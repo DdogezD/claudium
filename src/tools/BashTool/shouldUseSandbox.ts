@@ -1,4 +1,8 @@
 import { splitCommand_DEPRECATED } from '../../utils/bash/commands.js'
+import type {
+  PermissionDecisionReason,
+  PermissionResult,
+} from '../../utils/permissions/PermissionResult.js'
 import { SandboxManager } from '../../utils/sandbox/sandbox-adapter.js'
 import { getSettings_DEPRECATED } from '../../utils/settings/settings.js'
 import {
@@ -119,4 +123,62 @@ export function shouldUseSandbox(input: Partial<SandboxInput>): boolean {
   }
 
   return true
+}
+
+/**
+ * True when a permission result was produced solely by explicit permission
+ * rules (or a set of subcommand results that all were). Such results reflect
+ * a deliberate user choice, so bypassing the sandbox for them does not need a
+ * separate confirmation.
+ */
+function isRuleBasedDecision(
+  decisionReason: PermissionDecisionReason | undefined,
+): boolean {
+  if (!decisionReason) return false
+  if (decisionReason.type === 'rule') return true
+  if (decisionReason.type === 'subcommandResults') {
+    let sawAny = false
+    for (const sub of decisionReason.reasons.values()) {
+      if (sub.behavior === 'ask' || sub.behavior === 'passthrough') {
+        continue
+      }
+      if (!isRuleBasedDecision(sub.decisionReason)) return false
+      sawAny = true
+    }
+    return sawAny
+  }
+  return false
+}
+
+/**
+ * SECURITY: `dangerouslyDisableSandbox` turns off the sandbox for a command.
+ * When the command would have been sandboxed otherwise, any allow decision was
+ * made on the assumption the sandbox restricted it (read-only allowlist,
+ * sandbox auto-allow, acceptEdits, ...). Escalate that allow into an explicit
+ * "Run outside of the sandbox" approval. Explicit rule-based decisions are
+ * respected as-is, as are results that already prompt or deny.
+ */
+export function applySandboxOverridePermission(
+  input: Partial<SandboxInput>,
+  result: PermissionResult,
+): PermissionResult {
+  if (!input.dangerouslyDisableSandbox) return result
+  if (result.behavior === 'deny' || result.behavior === 'ask') return result
+  if (result.behavior !== 'allow') return result
+  if (isRuleBasedDecision(result.decisionReason)) return result
+  // Only escalate when the override actually takes the command out of the
+  // sandbox: `shouldUseSandbox` is false with the override and true without it.
+  if (shouldUseSandbox(input)) return result
+  if (!shouldUseSandbox({ ...input, dangerouslyDisableSandbox: false })) {
+    return result
+  }
+  const decisionReason: PermissionDecisionReason = {
+    type: 'sandboxOverride',
+    reason: 'dangerouslyDisableSandbox',
+  }
+  return {
+    behavior: 'ask',
+    message: 'Run outside of the sandbox',
+    decisionReason,
+  }
 }

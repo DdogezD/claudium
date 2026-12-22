@@ -20,7 +20,10 @@ import {
   splitCommand_DEPRECATED,
 } from '../../utils/bash/commands.js'
 import { parseCommandRaw } from '../../utils/bash/parser.js'
-import { tryParseShellCommand } from '../../utils/bash/shellQuote.js'
+import {
+  findMalformedShellQuoteTokens,
+  tryParseShellCommand,
+} from '../../utils/bash/shellQuote.js'
 import { getCwd } from '../../utils/cwd.js'
 import { logForDebugging } from '../../utils/debug.js'
 import { isEnvTruthy } from '../../utils/envUtils.js'
@@ -658,6 +661,91 @@ export function stripAllLeadingEnvVars(
   return stripped.trim()
 }
 
+/**
+ * Extract the inner command from wrapper words the permission matcher cannot
+ * statically analyze (`env [opts] CMD...`, `eval STR`, `command CMD...`).
+ * Used only for deny/ask rule matching (2.1.268): a deny rule like `Bash(rm:*)`
+ * must still match `env -C /tmp rm -rf /` or `eval "rm -rf /"`.
+ *
+ * Returns candidate strings for the wrapped command(s); empty when the prefix
+ * cannot be unwrapped.
+ */
+function unwrapDenyCandidates(cmd: string): string[] {
+  const parsed = tryParseShellCommand(cmd)
+  if (!parsed.success) return []
+  const tokens = parsed.tokens.filter(
+    (t): t is string => typeof t === 'string',
+  )
+  if (tokens.length < 2) return []
+  const head = tokens[0]!.toLowerCase()
+  const rest = tokens.slice(1)
+  const out: string[] = []
+
+  if (head === 'env') {
+    let i = 0
+    while (i < rest.length) {
+      const tok = rest[i]!
+      if (tok === '--') {
+        i++
+        break
+      }
+      if (tok.startsWith('-')) {
+        if (
+          ['-u', '-C', '--unset', '--chdir', '-S'].includes(tok) ||
+          /^-[uC]$/.test(tok)
+        ) {
+          i += 2
+          continue
+        }
+        if (tok.startsWith('--unset=') || tok.startsWith('--chdir=')) {
+          i++
+          continue
+        }
+        if (tok === '-S' || tok === '--split-string') {
+          // -S takes the remainder as the command string
+          i++
+          continue
+        }
+        i++
+        continue
+      }
+      if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(tok)) {
+        i++
+        continue
+      }
+      break
+    }
+    if (i < rest.length) out.push(rest.slice(i).join(' '))
+  } else if (head === 'eval') {
+    const joined = rest.join(' ')
+    out.push(joined)
+    // Also unwrap when eval's argument is itself a full command string that
+    // tokenizes; the joined string already matches prefix rules, but include
+    // the first command word so wildcard rules can match too.
+    const inner = tryParseShellCommand(joined)
+    if (inner.success) {
+      const innerTokens = inner.tokens.filter(
+        (t): t is string => typeof t === 'string',
+      )
+      if (innerTokens.length > 0) out.push(innerTokens.join(' '))
+    }
+  } else if (head === 'command') {
+    let i = 0
+    while (i < rest.length && rest[i]!.startsWith('-')) {
+      if (rest[i] === '-p') {
+        i++
+        continue
+      }
+      // -v/-V inspect rather than execute; no inner command to unwrap
+      if (rest[i] === '-v' || rest[i] === '-V') return []
+      i++
+    }
+    if (i < rest.length) out.push(rest.slice(i).join(' '))
+  }
+
+  return out.filter(s => s.trim().length > 0)
+}
+
 function filterRulesByContentsMatchingInput(
   input: z.infer<typeof BashTool.inputSchema>,
   rules: Map<string, PermissionRule>,
@@ -723,6 +811,15 @@ function filterRulesByContentsMatchingInput(
         if (!seen.has(envStripped)) {
           commandsToTry.push(envStripped)
           seen.add(envStripped)
+        }
+        // SECURITY (2.1.268): unwrap env/eval/command prefixes so deny/ask
+        // rules still match a denied command hidden behind an analyzer the
+        // permission checker cannot follow.
+        for (const inner of unwrapDenyCandidates(cmd)) {
+          if (!seen.has(inner)) {
+            commandsToTry.push(inner)
+            seen.add(inner)
+          }
         }
         // Try stripping safe wrappers
         const wrapperStripped = stripSafeWrappers(cmd)
@@ -1679,6 +1776,21 @@ export async function bashToolHasPermission(
       const decisionReason = {
         type: 'other' as const,
         reason: `Command contains malformed syntax that cannot be parsed: ${parseResult.error}`,
+      }
+      return {
+        behavior: 'ask',
+        decisionReason,
+        message: createPermissionRequestMessage(BashTool.name, decisionReason),
+      }
+    }
+    // SECURITY: shell-quote returns success for malformed commands with a
+    // dangling `&&` / `||` / `|` operator (operator becomes a stray token).
+    // Require approval instead of letting read-only/allow paths pass it.
+    const malformedReason = findMalformedShellQuoteTokens(parseResult.tokens)
+    if (malformedReason !== null) {
+      const decisionReason = {
+        type: 'other' as const,
+        reason: `Command contains malformed shell syntax: ${malformedReason}`,
       }
       return {
         behavior: 'ask',

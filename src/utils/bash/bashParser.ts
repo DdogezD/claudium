@@ -734,15 +734,8 @@ function parseProgram(P: ParseState): TsNode {
       // Couldn't parse — emit ERROR and skip one token
       const errTok = nextToken(P.L, 'cmd')
       if (errTok.type === 'EOF') break
-      // Stray `;;` at program level (e.g., `var=;;` outside case) — tree-sitter
-      // silently elides. Keep leading `;` as ERROR (security: paste artifact).
-      if (
-        errTok.type === 'OP' &&
-        errTok.value === ';;' &&
-        children.length > 0
-      ) {
-        continue
-      }
+      // Stray `;;` at program level (outside case) or other leftover
+      // metacharacters must remain ERROR so structural validation fails closed.
       children.push(mk(P, 'ERROR', errTok.start, errTok.end, []))
     }
   }
@@ -884,7 +877,7 @@ function parseAndOr(P: ParseState): TsNode | null {
     const t = nextToken(P.L, 'cmd')
     if (t.type === 'OP' && (t.value === '&&' || t.value === '||')) {
       const op = leaf(P, t.value, t)
-      skipNewlines(P)
+      skipOperatorContinuation(P)
       const right = parsePipeline(P)
       if (!right) {
         left = mk(P, 'list', left.startIndex, op.endIndex, [left, op])
@@ -930,6 +923,29 @@ function skipNewlines(P: ParseState): void {
 }
 
 /**
+ * Skip line continuations after a binary operator: newlines and comments.
+ * `echo a && # comment\nb` is valid bash — the comment is ignored and `b`
+ * continues the list. Pending heredoc bodies are scanned on newline (same as
+ * parseStatements) so a heredoc before `&&` doesn't leave its body in the
+ * token stream.
+ */
+function skipOperatorContinuation(P: ParseState): void {
+  while (true) {
+    const save = saveLex(P.L)
+    const t = nextToken(P.L, 'cmd')
+    if (t.type === 'NEWLINE') {
+      if (P.L.heredocs.length > 0) {
+        scanHeredocBodies(P)
+      }
+      continue
+    }
+    if (t.type === 'COMMENT') continue
+    restoreLex(P.L, save)
+    break
+  }
+}
+
+/**
  * Parse commands joined by | or |&. Flat children with operator leaves.
  * tree-sitter quirk: `a | b 2>nul | c` hoists the redirect on `b` to wrap
  * the preceding pipeline fragment — pipeline(redirected_statement(
@@ -944,7 +960,7 @@ function parsePipeline(P: ParseState): TsNode | null {
     const t = nextToken(P.L, 'cmd')
     if (t.type === 'OP' && (t.value === '|' || t.value === '|&')) {
       const op = leaf(P, t.value, t)
-      skipNewlines(P)
+      skipOperatorContinuation(P)
       const next = parseCommand(P)
       if (!next) {
         parts.push(op)
@@ -1732,7 +1748,9 @@ function tryParseRedirect(P: ParseState, greedy = false): TsNode | null {
       // nests the pipeline as a child of heredoc_redirect. ast.ts
       // walkHeredocRedirect fails closed on pipeline/command via tooComplex.
       if (tc === '|' && peek(P.L, 1) !== '|') {
+        const opStart = P.L.b
         advance(P.L)
+        const opEnd = P.L.b
         skipBlanks(P.L)
         const pipeCmds: TsNode[] = []
         while (true) {
@@ -1755,6 +1773,10 @@ function tryParseRedirect(P: ParseState, greedy = false): TsNode | null {
           kids.push(
             mk(P, 'pipeline', pipeCmds[0]!.startIndex, pl.endIndex, pipeCmds),
           )
+        } else {
+          // Dangling `|` after heredoc delimiter — preserve as ERROR so the
+          // structural validator rejects it instead of dropping the operator.
+          kids.push(mk(P, 'ERROR', opStart, opEnd, []))
         }
         continue
       }
@@ -1764,11 +1786,14 @@ function tryParseRedirect(P: ParseState, greedy = false): TsNode | null {
         (tc === '&' && peek(P.L, 1) === '&') ||
         (tc === '|' && peek(P.L, 1) === '|')
       ) {
+        const opStart = P.L.b
         advance(P.L)
         advance(P.L)
+        const opEnd = P.L.b
         skipBlanks(P.L)
         const rhs = parseCommand(P)
         if (rhs) kids.push(rhs)
+        else kids.push(mk(P, 'ERROR', opStart, opEnd, []))
         continue
       }
       // Terminator / unhandled metachar — consume rest of line as ERROR so
@@ -4433,4 +4458,369 @@ function isArithStop(P: ParseState, stop: string): boolean {
   if (stop === '}') return c === '}'
   if (stop === ':}') return c === ':' || c === '}'
   return c === '' || c === '\n'
+}
+
+// ───────────────────── Structural malformed-syntax checks ─────────────────────
+
+const LIST_OPERATORS = new Set(['&&', '||'])
+const PIPELINE_OPERATORS = new Set(['|', '|&'])
+const REDIRECT_OPERATORS = new Set(['>', '>>', '<', '>&', '<&', '>|', '&>', '&>>'])
+const CLOSE_FD_OPERATORS = new Set(['>&-', '<&-'])
+const PROGRAM_STRAY_OPERATORS = new Set([
+  '&&',
+  '||',
+  '|',
+  '|&',
+  ';;',
+  ';&',
+  ';;&',
+])
+// Node types that are valid as a bash function body (a compound command).
+const FUNCTION_BODY_TYPES = new Set([
+  'compound_statement',
+  'subshell',
+  'if_statement',
+  'while_statement',
+  'for_statement',
+  'c_style_for_statement',
+  'case_statement',
+])
+
+function nonEmptyToken(node: TsNode): boolean {
+  return node.endIndex > node.startIndex
+}
+
+/**
+ * Validate that a parsed command tree contains no malformed shell syntax that
+ * must fail closed (e.g. dangling `&&`/`||`/`|` operators, unclosed
+ * constructs, redirects without a target). Returns a short reason string when
+ * malformed, or null when the tree is structurally well-formed.
+ *
+ * The pure-TS parser is error-recovering: a dangling binary operator ends up
+ * as a 2-child `list`/`pipeline` with the operator as the final child instead
+ * of an ERROR node. Walking the tree catches that here so permission checks
+ * can require approval instead of auto-approving a malformed command.
+ */
+export function findMalformedCommandSyntax(root: TsNode): string | null {
+  return checkMalformedNode(root)
+}
+
+function checkMalformedNode(node: TsNode): string | null {
+  switch (node.type) {
+    case 'ERROR':
+      return `Malformed shell syntax near '${node.text || 'error'}'`
+
+    case 'list':
+    case 'pipeline': {
+      const operators = node.type === 'list' ? LIST_OPERATORS : PIPELINE_OPERATORS
+      let expectOperand = true
+      for (const child of node.children) {
+        const isOperator = operators.has(child.type)
+        if (expectOperand) {
+          if (
+            isOperator ||
+            PROGRAM_STRAY_OPERATORS.has(child.type)
+          ) {
+            return `Missing command operand around '${child.text}' operator`
+          }
+        } else if (!isOperator) {
+          return `Missing operator between commands near '${child.text}'`
+        }
+        expectOperand = !expectOperand
+      }
+      if (expectOperand) {
+        return node.type === 'list'
+          ? 'Dangling && or || operator'
+          : 'Dangling pipe operator'
+      }
+      break
+    }
+
+    case 'program': {
+      let sawCommand = false
+      let sawSeparator = false
+      for (const child of node.children) {
+        if (child.type === 'comment') continue
+        if (PROGRAM_STRAY_OPERATORS.has(child.type)) {
+          return `Stray operator '${child.text}' at program level`
+        }
+        if (child.type === ';' || child.type === '&') {
+          if (!sawCommand || sawSeparator) {
+            return `Unexpected separator '${child.type}'`
+          }
+          sawSeparator = true
+          continue
+        }
+        sawCommand = true
+        sawSeparator = false
+      }
+      break
+    }
+
+    case 'subshell': {
+      const first = node.children[0]
+      const last = node.children[node.children.length - 1]
+      if (!first || !first.text.startsWith('(')) {
+        return 'Malformed subshell'
+      }
+      if (!last || last.type !== ')' || !nonEmptyToken(last)) {
+        return 'Unterminated subshell — missing )'
+      }
+      break
+    }
+
+    case 'compound_statement': {
+      const first = node.children[0]
+      const last = node.children[node.children.length - 1]
+      const opener = first?.type
+      const expectedCloser = opener === '((' ? '))' : opener === '{' ? '}' : null
+      if (!expectedCloser || !first) return 'Malformed compound command'
+      if (!last || last.type !== expectedCloser || !nonEmptyToken(last)) {
+        return `Unterminated compound command — missing ${expectedCloser}`
+      }
+      break
+    }
+
+    case 'if_statement': {
+      const hasThen = node.children.some(
+        c => c.type === 'then' && nonEmptyToken(c),
+      )
+      const hasFi = node.children.some(c => c.type === 'fi' && nonEmptyToken(c))
+      if (!hasThen) return 'Malformed if statement — missing then'
+      if (!hasFi) return 'Unterminated if statement — missing fi'
+      break
+    }
+
+    case 'elif_clause': {
+      if (
+        !node.children.some(c => c.type === 'then' && nonEmptyToken(c))
+      ) {
+        return 'Malformed elif clause — missing then'
+      }
+      break
+    }
+
+    case 'while_statement': {
+      const hasBody = node.children.some(c => c.type === 'do_group')
+      if (!hasBody) return 'Malformed while/until loop — missing do ... done'
+      break
+    }
+
+    case 'do_group': {
+      const hasDo = node.children.some(c => c.type === 'do' && nonEmptyToken(c))
+      const hasDone = node.children.some(
+        c => c.type === 'done' && nonEmptyToken(c),
+      )
+      if (!hasDo) return 'Malformed do group — missing do'
+      if (!hasDone) return 'Unterminated do group — missing done'
+      break
+    }
+
+    case 'for_statement': {
+      const varChild = node.children.find(c => c.type === 'variable_name')
+      if (
+        !varChild ||
+        !/^[A-Za-z_][A-Za-z0-9_]*$/.test(varChild.text)
+      ) {
+        return 'Malformed for loop variable'
+      }
+      if (!node.children.some(c => c.type === 'do_group')) {
+        return 'Malformed for loop — missing do ... done'
+      }
+      break
+    }
+
+    case 'c_style_for_statement': {
+      const closers = node.children.filter(c => c.type === '))')
+      if (closers.length === 0 || !closers.some(nonEmptyToken)) {
+        return 'Unterminated C-style for loop — missing ))'
+      }
+      const hasBody = node.children.some(
+        c => c.type === 'do_group' || c.type === 'compound_statement',
+      )
+      if (!hasBody) return 'Malformed C-style for loop — missing body'
+      break
+    }
+
+    case 'case_statement': {
+      if (!node.children.some(c => c.type === 'in' && nonEmptyToken(c))) {
+        return 'Malformed case statement — missing in'
+      }
+      if (!node.children.some(c => c.type === 'esac' && nonEmptyToken(c))) {
+        return 'Unterminated case statement — missing esac'
+      }
+      break
+    }
+
+    case 'case_item': {
+      if (!node.children.some(c => c.type === ')' && nonEmptyToken(c))) {
+        return 'Malformed case pattern — missing )'
+      }
+      break
+    }
+
+    case 'function_definition': {
+      const hasBody = node.children.some(c => FUNCTION_BODY_TYPES.has(c.type))
+      if (!hasBody) return 'Malformed function definition — missing body'
+      break
+    }
+
+    case 'test_command': {
+      const first = node.children[0]
+      const last = node.children[node.children.length - 1]
+      if (first?.text === '[[') {
+        if (!last || last.type !== ']]' || !nonEmptyToken(last)) {
+          return 'Unterminated [[ test command — missing ]]'
+        }
+      }
+      break
+    }
+
+    case 'command_substitution': {
+      const first = node.children[0]
+      const last = node.children[node.children.length - 1]
+      const opener = first?.type
+      if (opener === '$(') {
+        if (!last || last.type !== ')' || !nonEmptyToken(last)) {
+          return 'Unterminated command substitution — missing )'
+        }
+      } else if (opener === '`') {
+        if (!last || last.type !== '`' || !nonEmptyToken(last)) {
+          return 'Unterminated backtick command substitution'
+        }
+      }
+      break
+    }
+
+    case 'process_substitution': {
+      const last = node.children[node.children.length - 1]
+      if (!last || last.type !== ')' || !nonEmptyToken(last)) {
+        return 'Unterminated process substitution — missing )'
+      }
+      break
+    }
+
+    case 'string': {
+      const first = node.children[0]
+      const last = node.children[node.children.length - 1]
+      if (first?.type === '"') {
+        if (!last || last.type !== '"' || !nonEmptyToken(last)) {
+          return 'Unterminated double-quoted string'
+        }
+      }
+      break
+    }
+
+    case 'raw_string': {
+      if (
+        node.text.startsWith("'") &&
+        !(node.text.length >= 2 && node.text.endsWith("'"))
+      ) {
+        return 'Unterminated single-quoted string'
+      }
+      break
+    }
+
+    case 'ansi_c_string': {
+      if (
+        node.text.startsWith("$'") &&
+        !(node.text.length >= 3 && node.text.endsWith("'"))
+      ) {
+        return "Unterminated ANSI-C quoted string"
+      }
+      break
+    }
+
+    case 'expansion': {
+      const last = node.children[node.children.length - 1]
+      if (!last || last.type !== '}' || !nonEmptyToken(last)) {
+        return 'Unterminated parameter expansion — missing }'
+      }
+      break
+    }
+
+    case 'arithmetic_expansion': {
+      const first = node.children[0]
+      const last = node.children[node.children.length - 1]
+      if (first?.text === '$((') {
+        if (!last || last.type !== '))' || !nonEmptyToken(last)) {
+          return 'Unterminated arithmetic expansion — missing ))'
+        }
+      } else if (first?.text === '$[') {
+        if (!last || last.type !== ']' || !nonEmptyToken(last)) {
+          return 'Unterminated arithmetic expansion — missing ]'
+        }
+      }
+      break
+    }
+
+    case 'parenthesized_expression': {
+      const last = node.children[node.children.length - 1]
+      if (!last || last.type !== ')' || !nonEmptyToken(last)) {
+        return 'Unterminated parenthesized expression — missing )'
+      }
+      break
+    }
+
+    case 'subscript': {
+      const last = node.children[node.children.length - 1]
+      if (!last || last.type !== ']' || !nonEmptyToken(last)) {
+        return 'Unterminated subscript — missing ]'
+      }
+      break
+    }
+
+    case 'file_redirect': {
+      let opIdx = -1
+      let opType: string | null = null
+      for (let i = 0; i < node.children.length; i++) {
+        const t = node.children[i]!.type
+        if (REDIRECT_OPERATORS.has(t) || CLOSE_FD_OPERATORS.has(t)) {
+          opIdx = i
+          opType = t
+          break
+        }
+      }
+      if (opIdx === -1 || opType === null) {
+        return 'Malformed redirection — missing operator'
+      }
+      if (!CLOSE_FD_OPERATORS.has(opType)) {
+        const hasTarget = node.children
+          .slice(opIdx + 1)
+          .some(c => c.type !== 'file_descriptor')
+        if (!hasTarget) {
+          return `Malformed redirection '${opType}' — missing target`
+        }
+      }
+      break
+    }
+
+    case 'herestring_redirect': {
+      const hasTarget = node.children.some(
+        c => c.type !== '<<<' && c.type !== 'file_descriptor',
+      )
+      if (!hasTarget) {
+        return 'Malformed here-string — missing content'
+      }
+      break
+    }
+
+    case 'heredoc_redirect': {
+      const start = node.children.find(c => c.type === 'heredoc_start')
+      if (!start || start.text === '') {
+        return 'Malformed here-document — missing delimiter'
+      }
+      break
+    }
+
+    default:
+      break
+  }
+
+  for (const child of node.children) {
+    if (!child) continue
+    const err = checkMalformedNode(child)
+    if (err) return err
+  }
+  return null
 }

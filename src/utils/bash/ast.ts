@@ -18,7 +18,7 @@
  * argv[0] against permission rules and flag allowlists. If no, ask the user.
  */
 
-import { SHELL_KEYWORDS } from './bashParser.js'
+import { findMalformedCommandSyntax, SHELL_KEYWORDS } from './bashParser.js'
 import type { Node } from './parser.js'
 import { PARSE_ABORTED, parseCommandRaw } from './parser.js'
 
@@ -134,18 +134,44 @@ const SAFE_ENV_VARS = new Set([
   'UID', // user id
   'EUID', // effective user id
   'PPID', // parent process id
-  'RANDOM', // random number (bash builtin)
-  'SECONDS', // seconds since shell start
-  'LINENO', // current line number
   'TMPDIR', // temp directory
   // Special bash variables — always set, values are shell-controlled:
   'BASH_VERSION', // bash version string
-  'BASHPID', // current bash process id
   'SHLVL', // shell nesting level
   'HISTFILE', // history file path
   'IFS', // field separator (NOTE: only safe INSIDE strings; as bare arg
   //       $IFS is the classic injection primitive and the insideString
   //       gate in resolveSimpleExpansion correctly blocks it)
+])
+
+/**
+ * SECURITY: Shell variables whose assignment either triggers bash/zsh
+ * evaluation semantics (arithmetic, prompt/timing expansion, argv0 rewrite)
+ * or whose value cannot be treated as a simple literal. Assigning these with
+ * a non-trivial value can execute command substitutions hidden from argv — e.g.
+ * `OPTIND=1/0`, `RANDOM=2+2`, `REPORTMEMORY=$(id)`, `BASH_ARGV0=id`.
+ * Always reject assignment to the shell-special set; integer-like variables
+ * are allowed only for plain decimal literal values.
+ */
+const ALWAYS_REJECT_ASSIGN_VARS = new Set([
+  'BASH_ARGV0',
+  'REPORTTIME',
+  'REPORTMEMORY',
+  'DIRSTACKSIZE',
+  'BASH_ARGC',
+  'BASH_ARGV',
+  'BASH_SUBSHELL',
+  'BASHPID',
+])
+const INTEGER_SPECIAL_VARS = new Set([
+  'OPTIND',
+  'RANDOM',
+  'SECONDS',
+  'LINENO',
+])
+const DYNAMIC_VAR_NAMES = new Set([
+  ...ALWAYS_REJECT_ASSIGN_VARS,
+  ...INTEGER_SPECIAL_VARS,
 ])
 
 /**
@@ -456,6 +482,21 @@ export function parseForSecurityFromAst(
     }
   }
 
+  // SECURITY: The parser is error-recovering — malformed commands with a
+  // dangling `&&`/`||`/`|` operator, unterminated construct, or redirect
+  // missing its target can still produce a mostly-valid tree whose operator
+  // is dropped or represented as a 2-child list/pipeline. Reject those
+  // structurally so they require approval instead of running through the
+  // auto-allow paths.
+  const malformed = findMalformedCommandSyntax(root)
+  if (malformed !== null) {
+    return {
+      kind: 'too-complex',
+      reason: `Command contains malformed shell syntax: ${malformed}`,
+      nodeType: 'malformed_syntax',
+    }
+  }
+
   return walkProgram(root)
 }
 
@@ -624,11 +665,25 @@ function collectCommands(
             (argv[0] === 'declare' ||
               argv[0] === 'typeset' ||
               argv[0] === 'local') &&
-            /^-[a-zA-Z]*[niaA]/.test(arg)
+            /^-[a-zA-Z]*[niaAlu]/.test(arg)
           ) {
             return {
               kind: 'too-complex',
-              reason: `declare flag ${arg} changes assignment semantics (nameref/integer/array)`,
+              reason: `declare flag ${arg} changes assignment semantics (nameref/integer/array/case)`,
+              nodeType: 'declaration_command',
+            }
+          }
+          // SECURITY: export/readonly -f treats NAME as function name lookup
+          // and -a/-n etc. on variables can change assignment semantics or
+          // resolve names through function definitions. Fail closed for
+          // any non-inert flag on export/readonly as well.
+          if (
+            (argv[0] === 'export' || argv[0] === 'readonly') &&
+            /^-[a-zA-Z]*[fFnaA]/.test(arg)
+          ) {
+            return {
+              kind: 'too-complex',
+              reason: `declaration flag ${arg} on ${argv[0]} changes assignment semantics`,
               nodeType: 'declaration_command',
             }
           }
@@ -1850,6 +1905,31 @@ function walkVariableAssignment(
       nodeType: 'variable_assignment',
     }
   }
+  // SECURITY: Special shell variables whose assignment changes shell
+  // behavior or triggers evaluation we cannot model statically. Even a
+  // literal value is rejected for the always-reject set (e.g. BASH_ARGV0
+  // rewrites $0; REPORTTIME/DIRSTACKSIZE can run command substitutions in
+  // zsh; BASH_ARGC/BASH_ARGV/BASH_SUBSHELL/BASHPID are shell-managed).
+  if (ALWAYS_REJECT_ASSIGN_VARS.has(name)) {
+    return {
+      kind: 'too-complex',
+      reason: `Assignment to special shell variable ${name} cannot be statically verified`,
+      nodeType: 'variable_assignment',
+    }
+  }
+  // SECURITY: Integer/special variables (OPTIND, RANDOM, SECONDS, LINENO)
+  // evaluate arithmetic on assignment and may be referenced later. Allow
+  // only plain decimal literal values; arithmetic expressions (`1/0`,
+  // `2+2`), subscripts, expansions, and appends all reject.
+  if (INTEGER_SPECIAL_VARS.has(name)) {
+    if (isAppend || !/^\d+$/.test(value)) {
+      return {
+        kind: 'too-complex',
+        reason: `Assignment to integer shell variable ${name} with non-literal value cannot be statically verified`,
+        nodeType: 'variable_assignment',
+      }
+    }
+  }
   // SECURITY: PS4 is expanded via promptvars (default on) on every command
   // traced after `set -x`. A raw_string value containing $(cmd) or `cmd`
   // executes at trace time: `PS4='$(id)' && set -x && :` runs id, but our
@@ -1953,6 +2033,14 @@ function resolveSimpleExpansion(
     }
   }
   if (varName === null) return tooComplex(node)
+  // SECURITY: References to shell-managed/dynamic variables (RANDOM,
+  // BASHPID, BASH_ARGV0, etc.) are not safe to resolve statically even when
+  // tracked or inside a string — their values or side effects cannot be
+  // modeled. Reject before the tracked-var lookup so literal tracking cannot
+  // mask them.
+  if (DYNAMIC_VAR_NAMES.has(varName)) {
+    return tooComplex(node)
+  }
   // Tracked vars: check stored value. Literal strings (VAR=/tmp) are
   // returned DIRECTLY so downstream path validation sees the real path.
   // Non-literal values (containing any placeholder — loop vars, $() output,

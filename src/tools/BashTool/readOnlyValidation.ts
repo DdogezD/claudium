@@ -4,7 +4,10 @@ import {
   extractOutputRedirections,
   splitCommand_DEPRECATED,
 } from '../../utils/bash/commands.js'
-import { tryParseShellCommand } from '../../utils/bash/shellQuote.js'
+import {
+  findMalformedShellQuoteTokens,
+  tryParseShellCommand,
+} from '../../utils/bash/shellQuote.js'
 import { getCwd } from '../../utils/cwd.js'
 import { isCurrentDirectoryBareGitRepo } from '../../utils/git.js'
 import type { PermissionResult } from '../../utils/permissions/PermissionResult.js'
@@ -1819,6 +1822,16 @@ export function checkReadOnlyConstraints(
     return {
       behavior: 'passthrough',
       message: 'Command cannot be parsed, requires further permission checks',
+    }
+  }
+
+  // SECURITY: shell-quote accepts malformed commands with a dangling
+  // `&&` / `||` / `|` operator (operator becomes a stray token). They must
+  // not take the read-only auto-allow path — hand off to the permission flow.
+  if (findMalformedShellQuoteTokens(result.tokens) !== null) {
+    return {
+      behavior: 'passthrough',
+      message: 'Command contains malformed shell syntax, requires approval',
     }
   }
 

@@ -44,6 +44,78 @@ export function tryParseShellCommand(
   }
 }
 
+/**
+ * Binary command-joining operators that need a command on both sides.
+ * A dangling `&&`/`||`/`|` (or one at the start / between two operators)
+ * means the command is malformed; bash's shell-quote parser still returns
+ * success with the stray operator as a token, so callers must check here.
+ */
+const DANGLE_OPERATORS = new Set(['&&', '||', '|', '|&'])
+
+/**
+ * Detect malformed shell syntax that the shell-quote parser accepts but bash
+ * would reject (dangling binary operators). Returns a reason string when the
+ * token stream is malformed, or null when it looks structurally valid.
+ *
+ * The detector is deliberately conservative: it only flags an operator that
+ * has no command token on its left or right (ignoring comments, redirect
+ * operators, and grouping tokens). Valid forms like `a && b`, `ls | wc -l`,
+ * `echo a &`, `ls;`, `(a && b)` and `test -f a && ls` are not flagged.
+ */
+export function findMalformedShellQuoteTokens(
+  tokens: readonly ParseEntry[],
+): string | null {
+  const hasOperandBefore = (index: number): boolean => {
+    for (let i = index - 1; i >= 0; i--) {
+      const t = tokens[i]
+      if (typeof t === 'string') return true
+      if (!t) continue
+      if ('comment' in t) continue
+      const op = (t as { op?: string }).op
+      if (!op) continue
+      // A redirect operator's target is not a command operand: a redirect
+      // takes a following word, which itself counts as an operand only for
+      // the command it is attached to. Treat `>`/`<`/`>>` as transparent.
+      if (op === '>' || op === '>>' || op === '<' || op === '>&' || op === '&>') {
+        continue
+      }
+      // Grouping tokens do not start a command.
+      if (op === '(' || op === ')') continue
+      // Another binary operator or separator means no operand was between.
+      return false
+    }
+    return false
+  }
+  const hasOperandAfter = (index: number): boolean => {
+    for (let i = index + 1; i < tokens.length; i++) {
+      const t = tokens[i]
+      if (typeof t === 'string') return true
+      if (!t) continue
+      if ('comment' in t) continue
+      const op = (t as { op?: string }).op
+      if (!op) continue
+      if (op === '>' || op === '>>' || op === '<' || op === '>&' || op === '&>') {
+        continue
+      }
+      if (op === '(' || op === ')') continue
+      return false
+    }
+    return false
+  }
+
+  for (let i = 0; i < tokens.length; i++) {
+    const t = tokens[i]
+    if (typeof t === 'string' || !t) continue
+    if ('comment' in t) continue
+    const op = (t as { op?: string }).op
+    if (!op || !DANGLE_OPERATORS.has(op)) continue
+    if (!hasOperandBefore(i) || !hasOperandAfter(i)) {
+      return `Dangling '${op}' operator with no command operand`
+    }
+  }
+  return null
+}
+
 export function tryQuoteShellArgs(args: unknown[]): ShellQuoteResult {
   try {
     const validated: string[] = args.map((arg, index) => {

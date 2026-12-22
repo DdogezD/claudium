@@ -43,6 +43,7 @@ export type PathCommand =
   | 'cut'
   | 'paste'
   | 'column'
+  | 'fmt'
   | 'tr'
   | 'file'
   | 'stat'
@@ -136,6 +137,53 @@ function filterOutFlags(args: string[]): string[] {
     }
   }
   return result
+}
+
+/**
+ * Path extractor for `fmt`. Known options that take a value are skipped
+ * together with their value; any unknown option is treated as taking no value
+ * so the token after it is still validated as a path (SECURITY: otherwise an
+ * unrecognized option could hide the file argument from the read check).
+ * Numeric options only consume a numeric value: `fmt -w /etc/passwd` treats
+ * the token as a file to validate, matching the read check expectation.
+ */
+const FMT_NUMERIC_FLAGS = new Set(['-w', '--width', '-g', '--goal'])
+const FMT_STRING_FLAGS = new Set(['-p', '--prefix'])
+function fmtPaths(args: string[]): string[] {
+  const paths: string[] = []
+  let afterDoubleDash = false
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i]
+    if (arg === undefined) continue
+    if (afterDoubleDash) {
+      paths.push(arg)
+      continue
+    }
+    if (arg === '--') {
+      afterDoubleDash = true
+      continue
+    }
+    if (arg.startsWith('-')) {
+      const flag = arg.split('=')[0] ?? ''
+      const attached = arg.includes('=')
+      if (FMT_STRING_FLAGS.has(flag) && !attached && i + 1 < args.length) {
+        i++
+        continue
+      }
+      if (
+        FMT_NUMERIC_FLAGS.has(flag) &&
+        !attached &&
+        i + 1 < args.length &&
+        /^\d+$/.test(args[i + 1] ?? '')
+      ) {
+        i++
+        continue
+      }
+      continue
+    }
+    paths.push(arg)
+  }
+  return paths
 }
 
 // Helper: Parse grep/rg style commands (pattern then paths)
@@ -284,6 +332,10 @@ export const PATH_EXTRACTORS: Record<
   cut: filterOutFlags,
   paste: filterOutFlags,
   column: filterOutFlags,
+  // fmt: text formatter; option values (width/goal/prefix) must not be
+  // mistaken for file paths. Fall back to flag filtering, but unknown
+  // flags that take a value are handled below by fmtArgs.
+  fmt: fmtPaths,
   file: filterOutFlags,
   stat: filterOutFlags,
   diff: filterOutFlags,
@@ -529,6 +581,7 @@ const ACTION_VERBS: Record<PathCommand, string> = {
   cut: 'extract columns from files in',
   paste: 'merge files from',
   column: 'format files from',
+  fmt: 'format text from files in',
   tr: 'transform text from files in',
   file: 'examine file types in',
   stat: 'read file stats from',
@@ -568,6 +621,7 @@ export const COMMAND_OPERATION_TYPE: Record<PathCommand, FileOperationType> = {
   cut: 'read',
   paste: 'read',
   column: 'read',
+  fmt: 'read',
   tr: 'read',
   file: 'read',
   stat: 'read',
