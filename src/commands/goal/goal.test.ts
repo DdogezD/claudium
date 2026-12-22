@@ -33,7 +33,7 @@ describe('/goal command metadata', () => {
     if (goal.type === 'local') {
       expect(goal.supportsNonInteractive).toBe(true)
     }
-    expect(goal.argumentHint).toBe('["clear" | <condition>]')
+    expect(goal.argumentHint).toBe('["clear" | "resume" | <condition>]')
     expect(goal.description).toBe(
       'Set a completion condition and keep working across turns until it is met',
     )
@@ -44,7 +44,7 @@ describe('/goal command metadata', () => {
 describe('/goal command behavior', () => {
   test('reports usage when no goal is set', async () => {
     expect(textOf(await callGoal(''))).toBe(
-      'No goal set. Usage: /goal <condition>',
+      'No goal set. Usage: /goal [clear | resume | <condition>]',
     )
   })
 
@@ -107,6 +107,33 @@ describe('/goal command behavior', () => {
 
   test('reports when clear is called with no goal', async () => {
     expect(textOf(await callGoal('clear'))).toBe('No goal set.')
+  })
+
+  test('resumes a paused goal without resetting its identity', async () => {
+    await callGoal('All tests pass')
+    const { pauseGoal } = await import('../../services/goal/goalState.js')
+    pauseGoal(undefined, 'Stopped')
+    const result = await callGoal('resume')
+    expect(result.type).toBe('query')
+    if (result.type === 'query') {
+      expect(result.value).toBe('Goal resumed: All tests pass')
+      expect(result.prompt).toContain('All tests pass')
+    }
+    const state = getGoal()
+    expect(state?.status).toBe('active')
+    expect(state?.checks).toBe(0)
+    expect(state?.condition).toBe('All tests pass')
+  })
+
+  test('resume reports when the goal is not paused', async () => {
+    await callGoal('All tests pass')
+    expect(textOf(await callGoal('resume'))).toBe(
+      'Goal is not paused (active).',
+    )
+  })
+
+  test('resume reports when no goal is set', async () => {
+    expect(textOf(await callGoal('resume'))).toContain('No goal set')
   })
 
   test('shows status info when called without arguments', async () => {

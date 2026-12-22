@@ -18,6 +18,7 @@ type Props = {
   ) => void
   onBack?: () => void
   onStop?: () => void
+  onResume?: () => void
   onEditGoal?: (condition: string) => void
 }
 
@@ -26,6 +27,7 @@ export function GoalDetailDialog({
   onDone,
   onBack,
   onStop,
+  onResume,
   onEditGoal,
 }: Props): React.ReactNode {
   const [, setTick] = useState(0)
@@ -50,6 +52,9 @@ export function GoalDetailDialog({
     } else if (e.key === 'x' && onStop) {
       e.preventDefault()
       onStop()
+    } else if (e.key === 'r' && onResume) {
+      e.preventDefault()
+      onResume()
     } else if (e.key === 'e' && onEditGoal) {
       e.preventDefault()
       onEditGoal(goal.condition)
@@ -75,6 +80,7 @@ export function GoalDetailDialog({
           ) : (
             <Byline>
               {onBack && <KeyboardShortcutHint shortcut="←" action="go back" />}
+              {onResume && <KeyboardShortcutHint shortcut="r" action="resume" />}
               {onEditGoal && <KeyboardShortcutHint shortcut="e" action="edit goal" />}
               <KeyboardShortcutHint shortcut="Esc/Enter/Space" action="close" />
               {onStop && <KeyboardShortcutHint shortcut="x" action="stop" />}

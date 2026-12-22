@@ -1578,10 +1578,17 @@ function PromptInput({
   if (showTasksDialog) {
     return (
       <TasksDialog
-        onDone={(result, options) => {
+        onDone={(_result, options) => {
           setShowTasksDialog(false);
           if (options?.nextInput !== undefined) {
             const next = options.nextInput;
+            if (options.submitNextInput) {
+              // Resume-style commands want to start a turn right away, same
+              // as submitting from the prompt.
+              onModeChange('prompt');
+              void onSubmit(next, true);
+              return;
+            }
             onModeChange('prompt');
             trackAndSetInput(next);
             setCursorOffset(next.length);

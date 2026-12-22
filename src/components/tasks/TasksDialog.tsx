@@ -62,7 +62,11 @@ type ViewState = { mode: 'list' } | { mode: 'detail'; itemId: string }
 type Props = {
   onDone: (
     result?: string,
-    options?: { display?: CommandResultDisplay; nextInput?: string },
+    options?: {
+      display?: CommandResultDisplay
+      nextInput?: string
+      submitNextInput?: boolean
+    },
   ) => void
   initialDetailTaskId?: string
 }
@@ -314,6 +318,9 @@ export function TasksDialog({
       ) {
         void killDreamTask(currentSelection.id)
       } else if (currentSelection.type === 'goal') {
+        if (currentSelection.status === 'paused') {
+          return
+        }
         if (!goalStopConfirm) {
           setGoalStopConfirm(true)
           return
@@ -326,6 +333,18 @@ export function TasksDialog({
       }
     } else {
       setGoalStopConfirm(false)
+    }
+
+    if (e.key === 'r' && currentSelection.type === 'goal') {
+      e.preventDefault()
+      if (currentSelection.status === 'paused') {
+        onDone(undefined, {
+          display: 'skip',
+          nextInput: '/goal resume',
+          submitNextInput: true,
+        })
+      }
+      return
     }
 
     if (e.key === 'e' && currentSelection.type === 'goal') {
@@ -429,6 +448,17 @@ export function TasksDialog({
             nextInput: `/goal ${condition}`,
           })
         }}
+        onResume={
+          goalItem.status === 'paused'
+            ? () => {
+                onDone(undefined, {
+                  display: 'skip',
+                  nextInput: '/goal resume',
+                  submitNextInput: true,
+                })
+              }
+            : undefined
+        }
         onStop={
           goalItem.status === 'active'
             ? () => {
@@ -561,7 +591,18 @@ export function TasksDialog({
           />,
         ]
       : []),
-    ...(currentSelection?.type === 'goal' && !goalStopConfirm
+    ...(currentSelection?.type === 'goal' &&
+    currentSelection.status === 'paused'
+      ? [
+          <KeyboardShortcutHint
+            key="goal-resume"
+            shortcut="r"
+            action="resume"
+          />,
+        ]
+      : []),
+    ...(currentSelection?.type === 'goal' &&
+    currentSelection.status !== 'paused'
       ? [
           <KeyboardShortcutHint
             key="goal-edit"
@@ -570,7 +611,9 @@ export function TasksDialog({
           />,
         ]
       : []),
-    ...(currentSelection?.type === 'goal' && goalStopConfirm
+    ...(currentSelection?.type === 'goal' &&
+    currentSelection.status !== 'paused' &&
+    goalStopConfirm
       ? [
           <KeyboardShortcutHint
             key="goal-confirm"
@@ -586,7 +629,9 @@ export function TasksDialog({
       currentSelection?.type === 'monitor_mcp' ||
       currentSelection?.type === 'dream') &&
     currentSelection.status === 'running') ||
-    (currentSelection?.type === 'goal' && !goalStopConfirm)
+    (currentSelection?.type === 'goal' &&
+      currentSelection.status !== 'paused' &&
+      !goalStopConfirm)
       ? [<KeyboardShortcutHint key="kill" shortcut="x" action="stop" />]
       : []),
     ...(agentTasks.some(t => t.status === 'running')

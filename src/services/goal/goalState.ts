@@ -178,3 +178,25 @@ export function pauseGoal(
   goalChanged.emit()
   return next
 }
+
+/**
+ * Resume a paused goal: back to active with a fresh check budget so it
+ * cannot immediately re-pause on the next stop hook. Keeps the original
+ * condition, kind, title and creation time.
+ */
+export function resumeGoal(
+  sessionId: string = getSessionId(),
+): GoalState | undefined {
+  const goal = goals.get(sessionId)
+  if (!goal || goal.status !== 'paused') return undefined
+  const next: GoalState = {
+    ...goal,
+    status: 'active',
+    checks: 0,
+    reason: undefined,
+    updatedAt: Date.now(),
+  }
+  goals.set(sessionId, next)
+  goalChanged.emit()
+  return next
+}
