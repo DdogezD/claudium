@@ -25,6 +25,7 @@ import { InterruptedByUser } from '../InterruptedByUser.js'
 import { Markdown } from '../Markdown.js'
 import { MessageResponse } from '../MessageResponse.js'
 import { MessageActionsSelectedContext } from '../messageActions.js'
+import { useMessageDisplay } from '../../hooks/useMessageDisplay.js'
 
 const MAX_API_ERROR_CHARS = 1000
 
@@ -34,6 +35,48 @@ type Props = {
   shouldShowDot: boolean
   verbose: boolean
   width?: number | string
+}
+
+function AssistantTextRow({
+  text,
+  verbose,
+  isSelected,
+  addMargin,
+  shouldShowDot,
+}: {
+  text: string
+  verbose: boolean
+  isSelected: boolean
+  addMargin: boolean
+  shouldShowDot: boolean
+}): React.ReactNode {
+  const { pending, hidden, displayText } = useMessageDisplay({ text, verbose })
+  if (hidden || pending) {
+    return null
+  }
+  return (
+    <Box
+      alignItems="flex-start"
+      flexDirection="row"
+      justifyContent="space-between"
+      marginTop={addMargin ? 1 : 0}
+      width="100%"
+      backgroundColor={isSelected ? 'messageActionsBackground' : undefined}
+    >
+      <Box flexDirection="row">
+        {shouldShowDot && (
+          <NoSelect fromLeftEdge minWidth={2}>
+            <Text color={isSelected ? 'suggestion' : 'text'}>
+              {BLACK_CIRCLE}
+            </Text>
+          </NoSelect>
+        )}
+        <Box flexDirection="column">
+          <Markdown>{displayText}</Markdown>
+        </Box>
+      </Box>
+    </Box>
+  )
 }
 
 function InvalidApiKeyMessage(): React.ReactNode {
@@ -159,27 +202,13 @@ export function AssistantTextMessage({
         )
       }
       return (
-        <Box
-          alignItems="flex-start"
-          flexDirection="row"
-          justifyContent="space-between"
-          marginTop={addMargin ? 1 : 0}
-          width="100%"
-          backgroundColor={isSelected ? 'messageActionsBackground' : undefined}
-        >
-          <Box flexDirection="row">
-            {shouldShowDot && (
-              <NoSelect fromLeftEdge minWidth={2}>
-                <Text color={isSelected ? 'suggestion' : 'text'}>
-                  {BLACK_CIRCLE}
-                </Text>
-              </NoSelect>
-            )}
-            <Box flexDirection="column">
-              <Markdown>{text}</Markdown>
-            </Box>
-          </Box>
-        </Box>
+        <AssistantTextRow
+          text={text}
+          verbose={verbose}
+          isSelected={isSelected}
+          addMargin={addMargin}
+          shouldShowDot={shouldShowDot}
+        />
       )
   }
 }

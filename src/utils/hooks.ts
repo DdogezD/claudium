@@ -4918,3 +4918,384 @@ export async function executeWorktreeRemoveHook(
 
   return true
 }
+
+/**
+ * MessageDisplay hooks run while assistant message text is rendered. The
+ * event is display-only: hooks receive the text delta and may replace or hide
+ * what is shown on screen without changing the stored transcript or what the
+ * model sees.
+ *
+ * Protocol:
+ * - Input (JSON on stdin for command hooks, first argument for callbacks):
+ *   `{ ...common hook fields, hook_event_name: "MessageDisplay", turn_id,
+ *   message_id, index, final, delta }`. `turn_id`/`message_id` are UUIDs stable
+ *   for the turn/message, `index` is the zero-based display batch index,
+ *   `final` is true on the last batch, and `delta` is the text to display.
+ * - Output (JSON object on stdout/HTTP body/callback return):
+ *   - `hookSpecificOutput: { hookEventName: "MessageDisplay",
+ *     displayContent: "..." }` replaces the displayed text (upstream naming).
+ *   - `hookSpecificOutput: { hookEventName: "MessageDisplay",
+ *     displayText: "..." }` is accepted as an alias for `displayContent`.
+ *   - `{ "hide": true }` hides the text entirely. `hide` is also accepted
+ *     inside a valid `hookSpecificOutput`; it takes precedence over any
+ *     replacement text from the same hook.
+ *   - Top-level `displayContent` / `displayText` are accepted as fallbacks.
+ *   - Omitting all of these displays the original text unchanged.
+ * - Multiple hooks run in parallel and in configuration order. If any hook
+ *   hides the text, the result is hidden; otherwise the last replacement text
+ *   wins. `systemMessage`, `continue`, `decision`, and other generic hook
+ *   fields are ignored.
+ * - Failure, timeout, non-zero exit status, or invalid JSON falls back to the
+ *   original text and is logged only to the debug log. Matchers are not
+ *   evaluated for this event. The default timeout is 10 seconds; a hook's
+ *   `timeout` field (seconds) overrides it.
+ */
+export const MESSAGE_DISPLAY_HOOK_TIMEOUT_MS = 10_000
+
+const MESSAGE_DISPLAY_HOOK_EVENT = 'MessageDisplay' as unknown as HookEvent
+const MESSAGE_DISPLAY_HOOK_NAME = 'MessageDisplay'
+
+export type MessageDisplayHookInput = ReturnType<typeof createBaseHookInput> & {
+  hook_event_name: 'MessageDisplay'
+  turn_id: string
+  message_id: string
+  index: number
+  final: boolean
+  delta: string
+}
+
+export type MessageDisplayResult = {
+  /** True when a hook asked to hide the text entirely. */
+  hidden: boolean
+  /** Replacement text; undefined means display the original text. */
+  text?: string
+}
+
+/**
+ * Fast configuration check used by the render path so unconfigured sessions
+ * pay only a map lookup per render. Full policy/trust checks happen in
+ * executeMessageDisplayHooks().
+ */
+export function hasMessageDisplayHook(
+  appState?: AppState,
+  sessionId: string = getSessionId(),
+): boolean {
+  if (isEnvTruthy(process.env.CLAUDE_CODE_SIMPLE)) {
+    return false
+  }
+  return hasHookForEvent(MESSAGE_DISPLAY_HOOK_EVENT, appState, sessionId)
+}
+
+/**
+ * Parse a MessageDisplay hook output (already-parsed object or JSON string).
+ * Returns undefined when the hook did not request a display change, which
+ * includes invalid or unrecognized output.
+ */
+export function parseMessageDisplayHookOutput(
+  raw: unknown,
+): MessageDisplayResult | undefined {
+  let value = raw
+  if (typeof value === 'string') {
+    const trimmed = value.trim()
+    if (!trimmed.startsWith('{')) {
+      return undefined
+    }
+    try {
+      value = jsonParse(trimmed)
+    } catch (error) {
+      logForDebugging(
+        `MessageDisplay hook returned invalid JSON: ${errorMessage(error)}`,
+      )
+      return undefined
+    }
+  }
+
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return undefined
+  }
+
+  const output = value as Record<string, unknown>
+  let hidden = output.hide === true
+  let nestedDisplayContent: string | undefined
+  let nestedDisplayText: string | undefined
+
+  const specific = output.hookSpecificOutput
+  if (
+    typeof specific === 'object' &&
+    specific !== null &&
+    !Array.isArray(specific)
+  ) {
+    const specificOutput = specific as Record<string, unknown>
+    if (specificOutput.hookEventName === 'MessageDisplay') {
+      if (specificOutput.hide === true) {
+        hidden = true
+      }
+      if (typeof specificOutput.displayContent === 'string') {
+        nestedDisplayContent = specificOutput.displayContent
+      } else if (typeof specificOutput.displayText === 'string') {
+        nestedDisplayText = specificOutput.displayText
+      }
+    }
+  }
+
+  let text: string | undefined
+  if (nestedDisplayContent !== undefined) {
+    text = nestedDisplayContent
+  } else if (nestedDisplayText !== undefined) {
+    text = nestedDisplayText
+  } else if (typeof output.displayContent === 'string') {
+    text = output.displayContent
+  } else if (typeof output.displayText === 'string') {
+    text = output.displayText
+  }
+
+  if (!hidden && text === undefined) {
+    return undefined
+  }
+  return hidden ? { hidden: true } : { hidden: false, text }
+}
+
+function aggregateMessageDisplayResults(
+  results: Array<MessageDisplayResult | undefined>,
+): MessageDisplayResult {
+  if (results.some(result => result?.hidden === true)) {
+    return { hidden: true }
+  }
+  let text: string | undefined
+  for (const result of results) {
+    if (result && result.text !== undefined) {
+      text = result.text
+    }
+  }
+  return text !== undefined ? { hidden: false, text } : { hidden: false }
+}
+
+function awaitWithAbort<T>(
+  promise: Promise<T>,
+  signal: AbortSignal,
+): Promise<T> {
+  if (signal.aborted) {
+    return Promise.reject(new Error('MessageDisplay hook cancelled'))
+  }
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => {
+      reject(new Error('MessageDisplay hook cancelled'))
+    }
+    signal.addEventListener('abort', onAbort, { once: true })
+    promise.then(
+      value => {
+        signal.removeEventListener('abort', onAbort)
+        resolve(value)
+      },
+      error => {
+        signal.removeEventListener('abort', onAbort)
+        reject(error)
+      },
+    )
+  })
+}
+
+/**
+ * Run configured MessageDisplay hooks for a batch of assistant message text.
+ * Always resolves: failures fall back to the original text. Returns quickly
+ * without building hook input when no MessageDisplay hook is configured.
+ */
+export async function executeMessageDisplayHooks({
+  delta,
+  turnId,
+  messageId,
+  index = 0,
+  final = true,
+  signal,
+  appState,
+  timeoutMs = MESSAGE_DISPLAY_HOOK_TIMEOUT_MS,
+}: {
+  delta: string
+  turnId: string
+  messageId: string
+  index?: number
+  final?: boolean
+  signal?: AbortSignal
+  appState?: AppState
+  timeoutMs?: number
+}): Promise<MessageDisplayResult> {
+  const original: MessageDisplayResult = { hidden: false }
+
+  if (isEnvTruthy(process.env.CLAUDE_CODE_SIMPLE)) {
+    return original
+  }
+  if (shouldDisableAllHooksIncludingManaged()) {
+    return original
+  }
+  if (shouldSkipHookDueToTrust()) {
+    return original
+  }
+  if (signal?.aborted) {
+    return original
+  }
+
+  const sessionId = getSessionId()
+  if (!hasHookForEvent(MESSAGE_DISPLAY_HOOK_EVENT, appState, sessionId)) {
+    return original
+  }
+
+  const hookInput: MessageDisplayHookInput = {
+    ...createBaseHookInput(undefined, sessionId),
+    hook_event_name: 'MessageDisplay',
+    turn_id: turnId,
+    message_id: messageId,
+    index,
+    final,
+    delta,
+  }
+
+  const matchingHooks = await getMatchingHooks(
+    appState,
+    sessionId,
+    MESSAGE_DISPLAY_HOOK_EVENT,
+    hookInput as unknown as HookInput,
+  )
+  if (matchingHooks.length === 0) {
+    return original
+  }
+
+  let jsonInput: string
+  try {
+    jsonInput = jsonStringify(hookInput)
+  } catch (error) {
+    logForDebugging(
+      `MessageDisplay hook input serialization failed: ${errorMessage(error)}`,
+    )
+    return original
+  }
+
+  const toolUseID = `${messageId}-${index}`
+  const hookResults = await Promise.all(
+    matchingHooks.map(
+      async (
+        { hook, pluginRoot, pluginId, skillRoot },
+        hookIndex,
+      ): Promise<MessageDisplayResult | undefined> => {
+        const hookTimeoutMs = hook.timeout
+          ? hook.timeout * 1000
+          : timeoutMs
+
+        if (hook.type === 'callback') {
+          const { signal: abortSignal, cleanup } = createCombinedAbortSignal(
+            signal,
+            { timeoutMs: hookTimeoutMs },
+          )
+          try {
+            const json = await awaitWithAbort(
+              Promise.resolve(
+                hook.callback(
+                  hookInput as unknown as HookInput,
+                  toolUseID,
+                  abortSignal,
+                  hookIndex,
+                ),
+              ),
+              abortSignal,
+            )
+            return parseMessageDisplayHookOutput(json)
+          } catch (error) {
+            logForDebugging(
+              `MessageDisplay hook failed; displaying original text: ${errorMessage(error)}`,
+            )
+            return undefined
+          } finally {
+            cleanup()
+          }
+        }
+
+        if (hook.type === 'command') {
+          const { signal: abortSignal, cleanup } = createCombinedAbortSignal(
+            signal,
+            { timeoutMs: hookTimeoutMs },
+          )
+          try {
+            const result = await execCommandHook(
+              hook,
+              MESSAGE_DISPLAY_HOOK_EVENT,
+              MESSAGE_DISPLAY_HOOK_NAME,
+              jsonInput,
+              abortSignal,
+              randomUUID(),
+              hookIndex,
+              pluginRoot,
+              pluginId,
+              skillRoot,
+              // Display is synchronous UI work; never background the hook.
+              true,
+            )
+            if (result.aborted) {
+              logForDebugging(
+                'MessageDisplay hook cancelled; displaying original text',
+              )
+              return undefined
+            }
+            if (result.status !== 0) {
+              logForDebugging(
+                `MessageDisplay hook exited with status ${result.status}; displaying original text`,
+              )
+              return undefined
+            }
+            return parseMessageDisplayHookOutput(result.stdout)
+          } catch (error) {
+            logForDebugging(
+              `MessageDisplay hook failed; displaying original text: ${errorMessage(error)}`,
+            )
+            return undefined
+          } finally {
+            cleanup()
+          }
+        }
+
+        if (hook.type === 'http') {
+          const { signal: abortSignal, cleanup } = createCombinedAbortSignal(
+            signal,
+            { timeoutMs: hookTimeoutMs },
+          )
+          try {
+            const httpResult = await execHttpHook(
+              hook,
+              MESSAGE_DISPLAY_HOOK_EVENT,
+              jsonInput,
+              abortSignal,
+            )
+            if (httpResult.aborted) {
+              logForDebugging(
+                'MessageDisplay hook cancelled; displaying original text',
+              )
+              return undefined
+            }
+            if (httpResult.error || !httpResult.ok) {
+              logForDebugging(
+                `MessageDisplay hook failed; displaying original text: ${
+                  httpResult.error || `HTTP ${httpResult.statusCode}`
+                }`,
+              )
+              return undefined
+            }
+            return parseMessageDisplayHookOutput(httpResult.body)
+          } catch (error) {
+            logForDebugging(
+              `MessageDisplay hook failed; displaying original text: ${errorMessage(error)}`,
+            )
+            return undefined
+          } finally {
+            cleanup()
+          }
+        }
+
+        // Prompt/agent/function hooks are not supported for display rendering.
+        logForDebugging(
+          `Skipping unsupported ${hook.type} hook for MessageDisplay; displaying original text`,
+        )
+        return undefined
+      },
+    ),
+  )
+
+  return aggregateMessageDisplayResults(hookResults)
+}

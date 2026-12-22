@@ -9,6 +9,7 @@ import {
 import type { Tool, ToolPermissionContext, ToolUseContext } from '../../Tool.js'
 import { shouldUseSandbox } from '../../tools/BashTool/shouldUseSandbox.js'
 import { BASH_TOOL_NAME } from '../../tools/BashTool/toolName.js'
+import { POWERSHELL_TOOL_NAME } from '../../tools/PowerShellTool/toolName.js'
 import { extractOutputRedirections } from '../bash/commands.js'
 import { logForDebugging } from '../debug.js'
 import { AbortError, toError } from '../errors.js'
@@ -43,6 +44,8 @@ import type {
   PermissionUpdateDestination,
 } from './PermissionUpdateSchema.js'
 import {
+  matchesParamRuleContent,
+  parseParamRuleContent,
   permissionRuleValueFromString,
   permissionRuleValueToString,
 } from './permissionRuleParser.js'
@@ -185,29 +188,29 @@ export function getAskRules(context: ToolPermissionContext): PermissionRule[] {
  * For example, this matches "Bash" but not "Bash(prefix:*)" for BashTool
  * This also matches MCP tools with a server name, e.g. the rule "mcp__server1"
  */
-function toolMatchesRule(
-  tool: Pick<Tool, 'name' | 'mcpInfo'>,
-  rule: PermissionRule,
+/**
+ * Shell tools keep their own rule-content syntax (exact/prefix/wildcard
+ * commands), so parameter-style rules only apply to non-shell tools.
+ */
+function isShellToolForParamMatching(toolName: string): boolean {
+  return toolName === BASH_TOOL_NAME || toolName === POWERSHELL_TOOL_NAME
+}
+
+/**
+ * Check if a tool name matches a rule's tool name (direct or MCP server-level).
+ */
+function toolNameMatchesRule(
+  nameForRuleMatch: string,
+  ruleToolName: string,
 ): boolean {
-  // Rule must not have content to match the entire tool
-  if (rule.ruleValue.ruleContent !== undefined) {
-    return false
-  }
-
-  // MCP tools are matched by their fully qualified mcp__server__tool name. In
-  // skip-prefix mode (CLAUDE_AGENT_SDK_MCP_NO_PREFIX), MCP tools have unprefixed
-  // display names (e.g., "Write") that collide with builtin names; rules targeting
-  // builtins should not match their MCP replacements.
-  const nameForRuleMatch = getToolNameForPermissionCheck(tool)
-
   // Direct tool name match
-  if (rule.ruleValue.toolName === nameForRuleMatch) {
+  if (ruleToolName === nameForRuleMatch) {
     return true
   }
 
   // MCP server-level permission: rule "mcp__server1" matches tool "mcp__server1__tool1"
   // Also supports wildcard: rule "mcp__server1__*" matches all tools from server1
-  const ruleInfo = mcpInfoFromString(rule.ruleValue.toolName)
+  const ruleInfo = mcpInfoFromString(ruleToolName)
   const toolInfo = mcpInfoFromString(nameForRuleMatch)
 
   return (
@@ -218,6 +221,37 @@ function toolMatchesRule(
   )
 }
 
+function toolMatchesRule(
+  tool: Pick<Tool, 'name' | 'mcpInfo'>,
+  rule: PermissionRule,
+  input?: { [key: string]: unknown },
+): boolean {
+  // MCP tools are matched by their fully qualified mcp__server__tool name. In
+  // skip-prefix mode (CLAUDE_AGENT_SDK_MCP_NO_PREFIX), MCP tools have unprefixed
+  // display names (e.g., "Write") that collide with builtin names; rules targeting
+  // builtins should not match their MCP replacements.
+  const nameForRuleMatch = getToolNameForPermissionCheck(tool)
+  const ruleContent = rule.ruleValue.ruleContent
+
+  if (ruleContent === undefined) {
+    return toolNameMatchesRule(nameForRuleMatch, rule.ruleValue.toolName)
+  }
+
+  // Parameter-style rules, e.g. Agent(model:opus), are matched against the
+  // tool input at permission-check time. Shell tools keep their own syntax,
+  // and rules without input (e.g. tool-list filtering) never match them.
+  if (!input || isShellToolForParamMatching(nameForRuleMatch)) {
+    return false
+  }
+  if (!parseParamRuleContent(ruleContent)) {
+    return false
+  }
+  if (!toolNameMatchesRule(nameForRuleMatch, rule.ruleValue.toolName)) {
+    return false
+  }
+  return matchesParamRuleContent(ruleContent, input)
+}
+
 /**
  * Check if the entire tool is listed in the always allow rules
  * For example, this finds "Bash" but not "Bash(prefix:*)" for BashTool
@@ -225,9 +259,11 @@ function toolMatchesRule(
 export function toolAlwaysAllowedRule(
   context: ToolPermissionContext,
   tool: Pick<Tool, 'name' | 'mcpInfo'>,
+  input?: { [key: string]: unknown },
 ): PermissionRule | null {
   return (
-    getAllowRules(context).find(rule => toolMatchesRule(tool, rule)) || null
+    getAllowRules(context).find(rule => toolMatchesRule(tool, rule, input)) ||
+    null
   )
 }
 
@@ -237,8 +273,12 @@ export function toolAlwaysAllowedRule(
 export function getDenyRuleForTool(
   context: ToolPermissionContext,
   tool: Pick<Tool, 'name' | 'mcpInfo'>,
+  input?: { [key: string]: unknown },
 ): PermissionRule | null {
-  return getDenyRules(context).find(rule => toolMatchesRule(tool, rule)) || null
+  return (
+    getDenyRules(context).find(rule => toolMatchesRule(tool, rule, input)) ||
+    null
+  )
 }
 
 /**
@@ -247,8 +287,12 @@ export function getDenyRuleForTool(
 export function getAskRuleForTool(
   context: ToolPermissionContext,
   tool: Pick<Tool, 'name' | 'mcpInfo'>,
+  input?: { [key: string]: unknown },
 ): PermissionRule | null {
-  return getAskRules(context).find(rule => toolMatchesRule(tool, rule)) || null
+  return (
+    getAskRules(context).find(rule => toolMatchesRule(tool, rule, input)) ||
+    null
+  )
 }
 
 /**
@@ -284,7 +328,8 @@ export function filterDeniedAgents<T extends { agentType: string }>(
   for (const rule of getDenyRules(context)) {
     if (
       rule.ruleValue.toolName === agentToolName &&
-      rule.ruleValue.ruleContent !== undefined
+      rule.ruleValue.ruleContent !== undefined &&
+      !parseParamRuleContent(rule.ruleValue.ruleContent)
     ) {
       deniedAgentTypes.add(rule.ruleValue.ruleContent)
     }
@@ -489,7 +534,11 @@ export async function checkRuleBasedPermissions(
   const appState = context.getAppState()
 
   // 1a. Entire tool is denied by rule
-  const denyRule = getDenyRuleForTool(appState.toolPermissionContext, tool)
+  const denyRule = getDenyRuleForTool(
+    appState.toolPermissionContext,
+    tool,
+    input,
+  )
   if (denyRule) {
     return {
       behavior: 'deny',
@@ -502,7 +551,11 @@ export async function checkRuleBasedPermissions(
   }
 
   // 1b. Entire tool has an ask rule
-  const askRule = getAskRuleForTool(appState.toolPermissionContext, tool)
+  const askRule = getAskRuleForTool(
+    appState.toolPermissionContext,
+    tool,
+    input,
+  )
   if (askRule) {
     const canSandboxAutoAllow =
       tool.name === BASH_TOOL_NAME &&
@@ -581,7 +634,11 @@ async function hasPermissionsToUseToolInner(
 
   // 1. Check if the tool is denied
   // 1a. Entire tool is denied
-  const denyRule = getDenyRuleForTool(appState.toolPermissionContext, tool)
+  const denyRule = getDenyRuleForTool(
+    appState.toolPermissionContext,
+    tool,
+    input,
+  )
   if (denyRule) {
     return {
       behavior: 'deny',
@@ -594,7 +651,11 @@ async function hasPermissionsToUseToolInner(
   }
 
   // 1b. Check if the entire tool should always ask for permission
-  const askRule = getAskRuleForTool(appState.toolPermissionContext, tool)
+  const askRule = getAskRuleForTool(
+    appState.toolPermissionContext,
+    tool,
+    input,
+  )
   if (askRule) {
     // When autoAllowBashIfSandboxed is on, sandboxed commands skip the ask rule and
     // auto-allow via Bash's checkPermissions. Commands that won't be sandboxed (excluded
@@ -693,10 +754,11 @@ async function hasPermissionsToUseToolInner(
     }
   }
 
-  // 2b. Entire tool is allowed
+  // 2b. Entire tool or parameter-matched tool input is allowed
   const alwaysAllowedRule = toolAlwaysAllowedRule(
     appState.toolPermissionContext,
     tool,
+    input,
   )
   if (alwaysAllowedRule) {
     return {

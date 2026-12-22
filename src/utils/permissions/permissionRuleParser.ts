@@ -3,6 +3,7 @@ import { AGENT_TOOL_NAME } from '../../tools/AgentTool/constants.js'
 import { TASK_OUTPUT_TOOL_NAME } from '../../tools/TaskOutputTool/constants.js'
 import { TASK_STOP_TOOL_NAME } from '../../tools/TaskStopTool/prompt.js'
 import type { PermissionRuleValue } from './PermissionRule.js'
+import { matchWildcardPattern } from './shellRuleMatching.js'
 
 // Dead code elimination: ant-only tool names are conditionally required so
 // their strings don't leak into external builds. Static imports always bundle.
@@ -57,6 +58,69 @@ export function escapeRuleContent(content: string): string {
     .replace(/\\/g, '\\\\') // Escape backslashes first
     .replace(/\(/g, '\\(') // Escape opening parentheses
     .replace(/\)/g, '\\)') // Escape closing parentheses
+}
+
+/**
+ * Parameter-style rule content, e.g. "model:opus" in "Agent(model:opus)".
+ * The value may contain wildcards handled by matchWildcardPattern.
+ */
+export type ParsedParamRuleContent = {
+  param: string
+  value: string
+}
+
+// Matches "<identifier>:<non-empty value>". The colon is intentionally only
+// recognized at the start of the content, so values like "echo a:b" (without
+// a valid leading identifier) are never parsed as parameter rules.
+const PARAM_RULE_CONTENT_PATTERN = /^([A-Za-z_][A-Za-z0-9_]*):([\s\S]+)$/
+
+/**
+ * Parse "param:value" permission rule content.
+ * Returns null when the content is not parameter-style syntax.
+ * This does not alter how rule content is stored or serialized.
+ */
+export function parseParamRuleContent(
+  ruleContent: string,
+): ParsedParamRuleContent | null {
+  const match = PARAM_RULE_CONTENT_PATTERN.exec(ruleContent)
+  if (!match) {
+    return null
+  }
+  const param = match[1]
+  const value = match[2]
+  if (!param || !value || value.trim() === '') {
+    return null
+  }
+  return { param, value }
+}
+
+/**
+ * Match parameter-style rule content against a tool input object.
+ * Exact values must match; `*` (and other matchWildcardPattern wildcards)
+ * match input field values. Missing or non-primitive input fields never match.
+ */
+export function matchesParamRuleContent(
+  ruleContent: string,
+  input: { [key: string]: unknown },
+): boolean {
+  const parsed = parseParamRuleContent(ruleContent)
+  if (!parsed) {
+    return false
+  }
+  const rawValue = input[parsed.param]
+  if (rawValue === undefined || rawValue === null) {
+    return false
+  }
+  const fieldValue =
+    typeof rawValue === 'string' ||
+    typeof rawValue === 'number' ||
+    typeof rawValue === 'boolean'
+      ? String(rawValue)
+      : null
+  if (fieldValue === null) {
+    return false
+  }
+  return matchWildcardPattern(parsed.value, fieldValue)
 }
 
 /**

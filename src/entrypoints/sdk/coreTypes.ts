@@ -31,8 +31,8 @@ export type {
 // Re-export utility types that can't be expressed as Zod schemas
 export type { NonNullableUsage } from './sdkUtilityTypes.js'
 
-// Const arrays for runtime usage
-export const HOOK_EVENTS = [
+// Const arrays for runtime usage.
+const GENERATED_HOOK_EVENT_NAMES = [
   'PreToolUse',
   'PostToolUse',
   'PostToolUseFailure',
@@ -61,6 +61,15 @@ export const HOOK_EVENTS = [
   'CwdChanged',
   'FileChanged',
 ] as const
+
+// Include MessageDisplay at runtime so settings validation and hook-event
+// emission accept it. The generated HookEvent union in this snapshot predates
+// the event, so keep the array's static tuple type aligned with that union
+// (runtime MessageDisplay handling uses dedicated types in utils/hooks.ts).
+export const HOOK_EVENTS = [
+  ...GENERATED_HOOK_EVENT_NAMES,
+  'MessageDisplay',
+] as unknown as typeof GENERATED_HOOK_EVENT_NAMES
 
 export const EXIT_REASONS = [
   'clear',

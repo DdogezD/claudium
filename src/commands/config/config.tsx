@@ -1,7 +1,102 @@
-import * as React from 'react';
-import { Settings } from '../../components/Settings/Settings.js';
-import type { LocalJSXCommandCall } from '../../types/command.js';
-export const call: LocalJSXCommandCall = async (onDone, context) => {
-  return <Settings onClose={onDone} context={context} defaultTab="Config" />;
-};
-//# sourceMappingURL=data:application/json;charset=utf-8;base64,eyJ2ZXJzaW9uIjozLCJuYW1lcyI6WyJSZWFjdCIsIlNldHRpbmdzIiwiTG9jYWxKU1hDb21tYW5kQ2FsbCIsImNhbGwiLCJvbkRvbmUiLCJjb250ZXh0Il0sInNvdXJjZXMiOlsiY29uZmlnLnRzeCJdLCJzb3VyY2VzQ29udGVudCI6WyJpbXBvcnQgKiBhcyBSZWFjdCBmcm9tICdyZWFjdCdcbmltcG9ydCB7IFNldHRpbmdzIH0gZnJvbSAnLi4vLi4vY29tcG9uZW50cy9TZXR0aW5ncy9TZXR0aW5ncy5qcydcbmltcG9ydCB0eXBlIHsgTG9jYWxKU1hDb21tYW5kQ2FsbCB9IGZyb20gJy4uLy4uL3R5cGVzL2NvbW1hbmQuanMnXG5cbmV4cG9ydCBjb25zdCBjYWxsOiBMb2NhbEpTWENvbW1hbmRDYWxsID0gYXN5bmMgKG9uRG9uZSwgY29udGV4dCkgPT4ge1xuICByZXR1cm4gPFNldHRpbmdzIG9uQ2xvc2U9e29uRG9uZX0gY29udGV4dD17Y29udGV4dH0gZGVmYXVsdFRhYj1cIkNvbmZpZ1wiIC8+XG59XG4iXSwibWFwcGluZ3MiOiJBQUFBLE9BQU8sS0FBS0EsS0FBSyxNQUFNLE9BQU87QUFDOUIsU0FBU0MsUUFBUSxRQUFRLHVDQUF1QztBQUNoRSxjQUFjQyxtQkFBbUIsUUFBUSx3QkFBd0I7QUFFakUsT0FBTyxNQUFNQyxJQUFJLEVBQUVELG1CQUFtQixHQUFHLE1BQUFDLENBQU9DLE1BQU0sRUFBRUMsT0FBTyxLQUFLO0VBQ2xFLE9BQU8sQ0FBQyxRQUFRLENBQUMsT0FBTyxDQUFDLENBQUNELE1BQU0sQ0FBQyxDQUFDLE9BQU8sQ0FBQyxDQUFDQyxPQUFPLENBQUMsQ0FBQyxVQUFVLENBQUMsUUFBUSxHQUFHO0FBQzVFLENBQUMiLCJpZ25vcmVMaXN0IjpbXX0=
+import * as React from 'react'
+import { COMMON_HELP_ARGS } from '../../constants/xml.js'
+import { useTheme } from '../../ink.js'
+import { Settings } from '../../components/Settings/Settings.js'
+import type {
+  LocalCommandCall,
+  LocalCommandResult,
+  LocalJSXCommandCall,
+  LocalJSXCommandContext,
+  LocalJSXCommandOnDone,
+} from '../../types/command.js'
+import type { ThemeSetting } from '../../utils/theme.js'
+import {
+  applyConfigShorthandArgs,
+  getConfigShorthandHelp,
+  type ConfigApplyContext,
+  type ConfigShorthandResult,
+} from './configSettings.js'
+
+function ApplyConfigAndClose({
+  args,
+  onDone,
+  context,
+}: {
+  args: string
+  onDone: LocalJSXCommandOnDone
+  context: LocalJSXCommandContext
+}): React.ReactNode {
+  const [, setTheme] = useTheme()
+
+  React.useEffect(() => {
+    const result = applyConfigShorthandArgs(args, {
+      setAppState: context.setAppState,
+    })
+    for (const theme of result.themeChanges) {
+      setTheme(theme)
+    }
+    onDone(result.output, { display: 'system' })
+  }, [])
+
+  return null
+}
+
+/**
+ * Shared implementation for interactive (local-jsx) and headless (local)
+ * invocations. The first argument is the onDone callback for local-jsx
+ * commands and the raw args string for local commands.
+ */
+export async function call(
+  onDoneOrArgs: LocalJSXCommandOnDone | string,
+  context: LocalJSXCommandContext,
+  maybeArgs?: string,
+): Promise<React.ReactNode | LocalCommandResult> {
+  const isLocalJSX = typeof onDoneOrArgs === 'function'
+  const onDone = isLocalJSX
+    ? (onDoneOrArgs as LocalJSXCommandOnDone)
+    : undefined
+  const rawArgs = (isLocalJSX ? maybeArgs : (onDoneOrArgs as string)) ?? ''
+  const args = rawArgs.trim()
+
+  if (!args) {
+    if (isLocalJSX) {
+      return (
+        <Settings onClose={onDone!} context={context} defaultTab="Config" />
+      )
+    }
+    return { type: 'text', value: getConfigShorthandHelp() }
+  }
+
+  if (COMMON_HELP_ARGS.includes(args)) {
+    const help = getConfigShorthandHelp()
+    if (isLocalJSX) {
+      onDone!(help, { display: 'system' })
+      return null
+    }
+    return { type: 'text', value: help }
+  }
+
+  if (isLocalJSX) {
+    // Applying settings needs the ThemeProvider setter for live theme updates
+    // and runs inside an effect so AppState/onDone are safe side effects.
+    return (
+      <ApplyConfigAndClose
+        args={args}
+        onDone={onDone!}
+        context={context}
+      />
+    )
+  }
+
+  const applyContext: ConfigApplyContext = {
+    setAppState: context.setAppState,
+  }
+  const result: ConfigShorthandResult = applyConfigShorthandArgs(
+    args,
+    applyContext,
+  )
+  return { type: 'text', value: result.output }
+}
+
+export const localJSXCall: LocalJSXCommandCall = call as LocalJSXCommandCall
+export const localCall: LocalCommandCall = call as LocalCommandCall
