@@ -1338,6 +1338,142 @@ function findMostRecentBackup(file: string): string | null {
   return null
 }
 
+/**
+ * List candidate backup files for `file`, most recent first. Includes the
+ * dedicated backup directory, the legacy backups next to the config file, and
+ * the un-timestamped legacy `${file}.backup`. Duplicates are removed.
+ */
+export function findBackupCandidates(
+  file: string,
+  backupDir: string = getConfigBackupDir(),
+): string[] {
+  const fs = getFsImplementation()
+  const fileBase = basename(file)
+  const candidates: string[] = []
+  const seen = new Set<string>()
+  const add = (p: string): void => {
+    if (!seen.has(p)) {
+      seen.add(p)
+      candidates.push(p)
+    }
+  }
+
+  try {
+    const backups = fs
+      .readdirStringSync(backupDir)
+      .filter(f => f.startsWith(`${fileBase}.backup.`))
+      .sort()
+      .reverse()
+    for (const backup of backups) {
+      add(join(backupDir, backup))
+    }
+  } catch {
+    // Backup dir doesn't exist yet
+  }
+
+  const fileDir = dirname(file)
+  try {
+    const backups = fs
+      .readdirStringSync(fileDir)
+      .filter(f => f.startsWith(`${fileBase}.backup.`))
+      .sort()
+      .reverse()
+    for (const backup of backups) {
+      add(join(fileDir, backup))
+    }
+  } catch {
+    // Ignore errors reading directory
+  }
+
+  const legacyBackup = `${file}.backup`
+  try {
+    fs.statSync(legacyBackup)
+    add(legacyBackup)
+  } catch {
+    // Legacy backup doesn't exist
+  }
+
+  return candidates
+}
+
+type ParsedConfigObject = Record<string, unknown>
+
+function isPlainConfigObject(value: unknown): value is ParsedConfigObject {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+/**
+ * Scan backups from newest to oldest and restore `file` from the first backup
+ * that parses as a JSON object. Corrupt backups are skipped. Returns the parsed
+ * config and the backup path used, or null when no valid backup was found or
+ * the restored content could not be written back.
+ */
+export function restoreConfigFromBackup(
+  file: string,
+  backupDir?: string,
+): { parsed: ParsedConfigObject; backupPath: string } | null {
+  const fs = getFsImplementation()
+  const candidates = findBackupCandidates(file, backupDir)
+
+  for (const backupPath of candidates) {
+    let content: string
+    try {
+      content = fs.readFileSync(backupPath, { encoding: 'utf-8' })
+    } catch {
+      continue
+    }
+    let parsed: unknown
+    try {
+      parsed = jsonParse(stripBOM(content))
+    } catch {
+      logForDebugging(
+        `Skipping unparseable config backup: ${backupPath}`,
+        { level: 'warn' },
+      )
+      continue
+    }
+    if (!isPlainConfigObject(parsed)) {
+      logForDebugging(
+        `Skipping config backup that is not a JSON object: ${backupPath}`,
+        { level: 'warn' },
+      )
+      continue
+    }
+
+    try {
+      fs.mkdirSync(dirname(file))
+      writeFileSyncAndFlush_DEPRECATED(file, content, {
+        encoding: 'utf-8',
+        mode: 0o600,
+      })
+    } catch (error) {
+      logForDebugging(
+        `Failed to restore config from backup ${backupPath}: ${error instanceof Error ? error.message : String(error)}`,
+        { level: 'error' },
+      )
+      return null
+    }
+    return { parsed, backupPath }
+  }
+
+  return null
+}
+
+/**
+ * Environment-gated restore for the global config file only. Enabled when
+ * CLAUDE_CODE_RESTORE_CONFIG_FROM_BACKUP is truthy.
+ */
+export function maybeRestoreConfigFromBackup(
+  file: string,
+  backupDir?: string,
+): { parsed: ParsedConfigObject; backupPath: string } | null {
+  if (file !== getGlobalClaudeFile()) return null
+  if (!isEnvTruthy(process.env.CLAUDE_CODE_RESTORE_CONFIG_FROM_BACKUP)) {
+    return null
+  }
+  return restoreConfigFromBackup(file, backupDir)
+}
+
 function getConfig<A>(
   file: string,
   createDefault: () => A,
@@ -1362,6 +1498,19 @@ function getConfig<A>(
         ...parsedConfig,
       }
     } catch (error) {
+      // Optionally recover a corrupted global config from the newest valid
+      // backup when the env var opts in; otherwise keep the existing
+      // ConfigParseError handling below.
+      const restored = maybeRestoreConfigFromBackup(file)
+      if (restored) {
+        process.stderr.write(
+          `Restored corrupted configuration at ${file} from backup: ${restored.backupPath}\n`,
+        )
+        return {
+          ...createDefault(),
+          ...restored.parsed,
+        } as A
+      }
       // Throw a ConfigParseError with the file path and default config
       const errorMessage =
         error instanceof Error ? error.message : String(error)
