@@ -326,10 +326,17 @@ export function coerceDescriptionToString(
 
 /**
  * Parse a boolean frontmatter value.
- * Only returns true for literal true or "true" string.
+ * Accepts true/false plus yes/no/on/off/1/0 (case-insensitive, trimmed)
+ * alongside literal booleans.
  */
 export function parseBooleanFrontmatter(value: unknown): boolean {
-  return value === true || value === 'true'
+  if (typeof value === 'boolean') return value
+  if (typeof value === 'number') return value === 1
+  if (typeof value === 'string') {
+    const normalized = value.trim().toLowerCase()
+    return ['true', 'yes', 'on', '1'].includes(normalized)
+  }
+  return false
 }
 
 /**
