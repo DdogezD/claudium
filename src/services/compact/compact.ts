@@ -284,6 +284,34 @@ export const ERROR_MESSAGE_PROMPT_TOO_LONG =
 export const ERROR_MESSAGE_USER_ABORT = 'API Error: Request was aborted.'
 export const ERROR_MESSAGE_INCOMPLETE_RESPONSE =
   'Compaction interrupted · This may be due to network issues — please try again.'
+export const ERROR_MESSAGE_COMPACT_BLOCKED_BY_HOOK =
+  'Compaction blocked by PreCompact hook.'
+
+/**
+ * Thrown when a PreCompact hook blocks compaction. Consumers can detect this
+ * via `instanceof` or the `name` / message prefix to show a clear message
+ * instead of a generic compaction failure.
+ */
+export class CompactBlockedByHookError extends Error {
+  readonly blockedReason: string
+
+  constructor(reason?: string) {
+    const trimmed = reason?.trim()
+    super(
+      trimmed
+        ? `${ERROR_MESSAGE_COMPACT_BLOCKED_BY_HOOK} ${trimmed}`
+        : ERROR_MESSAGE_COMPACT_BLOCKED_BY_HOOK,
+    )
+    this.name = 'CompactBlockedByHookError'
+    this.blockedReason = trimmed || ERROR_MESSAGE_COMPACT_BLOCKED_BY_HOOK
+  }
+}
+
+export function isCompactBlockedByHookError(
+  error: unknown,
+): error is CompactBlockedByHookError {
+  return error instanceof CompactBlockedByHookError
+}
 
 export interface CompactionResult {
   boundaryMarker: SystemMessage
@@ -404,6 +432,9 @@ export async function compactConversation(
       },
       context.abortController.signal,
     )
+    if (hookResult.blocked) {
+      throw new CompactBlockedByHookError(hookResult.blockedReason)
+    }
     customInstructions = mergeHookInstructions(
       customInstructions,
       hookResult.newCustomInstructions,
@@ -667,7 +698,8 @@ export async function compactConversation(
     // Only show the error notification for manual /compact.
     // Auto-compact failures are retried on the next turn and the
     // notification is confusing when compaction eventually succeeds.
-    if (!isAutoCompact) {
+    // Hook-blocked compaction is always surfaced so the user knows why.
+    if (!isAutoCompact || isCompactBlockedByHookError(error)) {
       addErrorNotificationIfNeeded(error, context)
     }
     throw error
@@ -739,6 +771,9 @@ export async function partialCompactConversation(
       },
       context.abortController.signal,
     )
+    if (hookResult.blocked) {
+      throw new CompactBlockedByHookError(hookResult.blockedReason)
+    }
 
     // Merge hook instructions with user feedback
     let customInstructions: string | undefined
@@ -982,6 +1017,15 @@ function addErrorNotificationIfNeeded(
   error: unknown,
   context: Pick<ToolUseContext, 'addNotification'>,
 ) {
+  if (isCompactBlockedByHookError(error)) {
+    context.addNotification?.({
+      key: 'error-compacting-conversation',
+      text: error.message,
+      priority: 'immediate',
+      color: 'error',
+    })
+    return
+  }
   if (
     !hasExactErrorMessage(error, ERROR_MESSAGE_USER_ABORT) &&
     !hasExactErrorMessage(error, ERROR_MESSAGE_NOT_ENOUGH_MESSAGES)

@@ -3036,7 +3036,10 @@ async function executeHooksOutsideREPL({
             isSyncHookJSONOutput(json) &&
             json.hookSpecificOutput?.hookEventName === 'WorktreeCreate'
               ? json.hookSpecificOutput.worktreePath
-              : json.systemMessage || ''
+              : json.systemMessage ||
+                (isSyncHookJSONOutput(json) && json.decision === 'block'
+                  ? json.reason || ''
+                  : '')
           const blocked =
             isSyncHookJSONOutput(json) && json.decision === 'block'
 
@@ -3885,6 +3888,8 @@ export async function executePreCompactHooks(
 ): Promise<{
   newCustomInstructions?: string
   userDisplayMessage?: string
+  blocked: boolean
+  blockedReason?: string
 }> {
   const hookInput: PreCompactHookInput = {
     ...createBaseHookInput(undefined),
@@ -3901,7 +3906,7 @@ export async function executePreCompactHooks(
   })
 
   if (results.length === 0) {
-    return {}
+    return { blocked: false }
   }
 
   // Extract custom instructions from successful hooks with non-empty output
@@ -3933,11 +3938,26 @@ export async function executePreCompactHooks(
     }
   }
 
+  const blockedResults = results.filter(result => result.blocked)
+  const blocked = blockedResults.length > 0
+  const blockedReason = blocked
+    ? blockedResults
+        .map(result => {
+          const reason = result.output.trim()
+          return reason
+            ? `PreCompact [${result.command}]: ${reason}`
+            : `PreCompact [${result.command}] blocked compaction`
+        })
+        .join('\n')
+    : undefined
+
   return {
     newCustomInstructions:
       successfulOutputs.length > 0 ? successfulOutputs.join('\n\n') : undefined,
     userDisplayMessage:
       displayMessages.length > 0 ? displayMessages.join('\n') : undefined,
+    blocked,
+    blockedReason,
   }
 }
 
