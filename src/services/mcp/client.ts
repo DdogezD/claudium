@@ -1567,6 +1567,29 @@ export function resolveAlwaysLoad(
   )
 }
 
+export const DEFAULT_MCP_MAX_RESULT_SIZE_CHARS = 100_000
+export const MAX_MCP_MAX_RESULT_SIZE_CHARS = 500_000
+export const MIN_MCP_MAX_RESULT_SIZE_CHARS = 1000
+
+/**
+ * Resolve the per-tool result size limit. Servers can advertise
+ * `_meta["anthropic/maxResultSizeChars"]`; positive finite values are clamped
+ * to [MIN_MCP_MAX_RESULT_SIZE_CHARS, MAX_MCP_MAX_RESULT_SIZE_CHARS]. Anything
+ * missing, non-numeric, or non-positive falls back to the default.
+ */
+export function resolveMaxResultSizeChars(tool: {
+  _meta?: Record<string, unknown>
+}): number {
+  const raw = tool._meta?.['anthropic/maxResultSizeChars']
+  if (typeof raw !== 'number' || !Number.isFinite(raw) || raw <= 0) {
+    return DEFAULT_MCP_MAX_RESULT_SIZE_CHARS
+  }
+  return Math.min(
+    MAX_MCP_MAX_RESULT_SIZE_CHARS,
+    Math.max(MIN_MCP_MAX_RESULT_SIZE_CHARS, Math.floor(raw)),
+  )
+}
+
 export const fetchToolsForClient = memoizeWithLRU(
   async (client: MCPServerConnection): Promise<Tool[]> => {
     if (client.type !== 'connected') return []
@@ -1610,6 +1633,7 @@ export const fetchToolsForClient = memoizeWithLRU(
                     .trim() || undefined
                 : undefined,
             alwaysLoad: resolveAlwaysLoad(tool, client.config),
+            maxResultSizeChars: resolveMaxResultSizeChars(tool),
             async description() {
               return tool.description ?? ''
             },
