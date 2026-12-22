@@ -7,6 +7,7 @@ import { CLEAR_PROGRAM_STATUS, wrapForMultiplexer } from '../termio/osc.js';
 import { isMouseClicksDisabled } from '../../utils/fullscreen.js';
 import { logError } from '../../utils/log.js';
 import { EventEmitter } from '../events/emitter.js';
+import instances from '../instances.js';
 import { InputEvent } from '../events/input-event.js';
 import { TerminalFocusEvent } from '../events/terminal-focus-event.js';
 import { INITIAL_STATE, type ParsedInput, type ParsedKey, type ParsedMouse, parseMultipleKeypresses } from '../parse-keypress.js';
@@ -434,6 +435,12 @@ export default class App extends PureComponent<Props, State> {
     if (this.props.stdout.isTTY) {
       this.props.stdout.write(SHOW_CURSOR + DFE + DISABLE_MOUSE_TRACKING);
     }
+
+    // Leave the alternate screen (when fullscreen) before the suspend notice
+    // is written, so the notice and the shell's job-control message land on
+    // the main buffer — same layout as the Ctrl+C exit path. Ink re-enters
+    // the alt screen on SIGCONT.
+    instances.get(this.props.stdout)?.suspendTerminal();
 
     // Emit suspend event for Claudium to handle. Mostly just has a notification
     this.internal_eventEmitter.emit('suspend');

@@ -88,6 +88,9 @@ export default class Ink {
   // Ignore last render after unmounting a tree to prevent empty output before exit
   private isUnmounted = false;
   private isPaused = false;
+  // True between suspendTerminal() and SIGCONT: the alternate screen has been
+  // exited, so alt-screen renders must not paint onto the main buffer.
+  private isSuspended = false;
   private readonly container: FiberRoot;
   private rootNode: dom.DOMElement;
   readonly focusManager: FocusManager;
@@ -274,6 +277,7 @@ export default class Ink {
     );
   }
   private handleResume = () => {
+    this.isSuspended = false;
     if (!this.options.stdout.isTTY) {
       return;
     }
@@ -420,7 +424,7 @@ export default class Ink {
     return () => { this.textPaintObservers.delete(observer); };
   };
   onRender() {
-    if (this.isUnmounted || this.isPaused) {
+    if (this.isUnmounted || this.isPaused || this.isSuspended) {
       return;
     }
     // Entering a render cancels any pending drain tick — this render will
@@ -899,6 +903,23 @@ export default class Ink {
   }
   get isAltScreenActive(): boolean {
     return this.altScreenActive;
+  }
+
+  /**
+   * Prepare for a Ctrl+Z suspend (SIGSTOP). Leaves the alternate screen so
+   * the suspend notice and shell job-control messages land on the main
+   * buffer, matching the Ctrl+C exit path (unmount's EXIT_ALT_SCREEN +
+   * writeExitFooter). Ink's SIGCONT handler (handleResume) re-enters the
+   * alt screen and resets frames. Renders are skipped until then.
+   */
+  suspendTerminal(): void {
+    if (this.isUnmounted) return;
+    this.isSuspended = true;
+    this.scheduleRender.cancel?.();
+    this.displayCursor = null;
+    if (this.options.stdout.isTTY && this.altScreenActive) {
+      this.options.stdout.write(EXIT_ALT_SCREEN);
+    }
   }
 
   /**

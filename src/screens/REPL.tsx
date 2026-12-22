@@ -4901,9 +4901,10 @@ export function REPL({
   const [remountKey, setRemountKey] = useState(0)
   useEffect(() => {
     const handleSuspend = () => {
-      // Print suspension instructions
+      // Print suspension instructions on the main buffer, with the same
+      // leading gap as the exit footer written by writeExitFooter().
       process.stdout.write(
-        `\nClaudium has been suspended. Run \`fg\` to bring Claudium back.\nNote: ctrl + z now suspends Claudium, ctrl + _ undoes input.\n`,
+        `\n\n\nClaudium has been suspended. Run \`fg\` to bring Claudium back.\nNote: ctrl + z will suspend Claudium.\n`,
       )
     }
     const handleResume = () => {
