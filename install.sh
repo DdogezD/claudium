@@ -150,7 +150,9 @@ clone_repo() {
 install_deps() {
   info "Installing dependencies..."
   cd "$BUILD_DIR" || fail "Cannot enter $BUILD_DIR"
-  bun install --frozen-lockfile 2>/dev/null || bun install
+  # --no-progress: the progress spinner redraws with cursor-left escapes that
+  # render as literal ^[[D garbage in terminals that don't handle them.
+  bun install --no-progress --frozen-lockfile 2>/dev/null || bun install --no-progress
   ok "Dependencies installed"
 }
 
