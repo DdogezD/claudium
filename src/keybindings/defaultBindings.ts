@@ -71,10 +71,11 @@ export const DEFAULT_BINDINGS: KeybindingBlock[] = [
       up: 'history:previous',
       down: 'history:next',
       // Editing shortcuts (defined here, migration in progress)
-      // Undo has two bindings to support different terminal behaviors:
-      // - ctrl+_ for legacy terminals (send \x1f control char)
-      // - ctrl+shift+- for Kitty protocol (sends physical key with modifiers)
-      'ctrl+_': 'chat:undo',
+      // Undo is bound to the physical key; terminals encode it as either
+      // codepoint 45 or 95 (underscore), so both are listed. The legacy
+      // ctrl+_ (\x1f) encoding is not reliably forwarded by all terminals
+      // (notably Windows Terminal/WSL).
+      'ctrl+shift+_': 'chat:undo',
       'ctrl+shift+-': 'chat:undo',
       // ctrl+x ctrl+e is the readline-native edit-and-execute-command binding.
       'ctrl+x ctrl+e': 'chat:externalEditor',

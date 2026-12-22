@@ -28,7 +28,7 @@ export function PromptInputHelpMenu(props: Props): React.ReactNode {
     useShortcutDisplay('app:toggleTodos', 'Global', 'ctrl+t'),
   )
   const undoShortcut = formatShortcut(
-    useShortcutDisplay('chat:undo', 'Chat', 'ctrl+_'),
+    useShortcutDisplay('chat:undo', 'Chat', 'ctrl+shift+-'),
   )
   const stashShortcut = formatShortcut(
     useShortcutDisplay('chat:stash', 'Chat', 'ctrl+s'),

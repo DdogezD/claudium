@@ -1435,7 +1435,7 @@ function PromptInput({
 
     // Footer navigation is handled via useKeybindings above (Footer context)
 
-    // NOTE: ctrl+_, ctrl+g, ctrl+s are handled via Chat context keybindings above
+    // NOTE: chat:undo, ctrl+g, ctrl+s are handled via Chat context keybindings above
 
     // Type-to-exit footer: printable chars while a pill is selected refocus
     // the input and type the char. Nav keys are captured by useKeybindings
