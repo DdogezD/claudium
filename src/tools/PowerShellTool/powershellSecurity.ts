@@ -26,6 +26,10 @@ import {
   hasCommandNamed,
 } from '../../utils/powershell/parser.js'
 import { isClmAllowedType } from './clmTypes.js'
+import {
+  hasBackgroundJobOperator,
+  hasErrorActionBreak,
+} from './rawCommandGuards.js'
 
 type PowerShellSecurityResult = {
   behavior: 'passthrough' | 'ask' | 'allow'
@@ -1040,9 +1044,28 @@ function checkWmiProcessSpawn(
  * @returns Security result indicating whether the command is safe
  */
 export function powershellCommandIsSafe(
-  _command: string,
+  command: string,
   parsed: ParsedPowerShellCommand,
 ): PowerShellSecurityResult {
+  // SECURITY: raw-string guards run before AST validity so parse failures and
+  // parser differentials cannot bypass them. A trailing/infix `&` spawns a
+  // child PowerShell process, and `-ErrorAction Break` can enter the debugger
+  // and hang the session.
+  if (hasBackgroundJobOperator(command)) {
+    return {
+      behavior: 'ask',
+      message:
+        'Command uses the background job operator (`&`) which spawns a child PowerShell process',
+    }
+  }
+  if (hasErrorActionBreak(command)) {
+    return {
+      behavior: 'ask',
+      message:
+        'Command uses `-ErrorAction Break`, which enters the PowerShell debugger and can hang',
+    }
+  }
+
   // If the AST parse failed, we cannot determine safety -- ask the user
   if (!parsed.valid) {
     return {

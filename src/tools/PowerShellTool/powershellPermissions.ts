@@ -47,6 +47,11 @@ import {
 } from './pathValidation.js'
 import { powershellCommandIsSafe } from './powershellSecurity.js'
 import {
+  hasBackgroundJobOperator,
+  hasErrorActionBreak,
+  splitRawCommandFragments,
+} from './rawCommandGuards.js'
+import {
   argLeaksValue,
   isAllowlistedCommand,
   isCwdChangingCmdlet,
@@ -56,10 +61,6 @@ import {
   resolveToCanonical,
 } from './readOnlyValidation.js'
 import { POWERSHELL_TOOL_NAME } from './toolName.js'
-
-// Matches `$var = `, `$var += `, `$env:X = `, `$x ??= ` etc. Used to strip
-// nested assignment prefixes in the parse-failed fallback path.
-const PS_ASSIGN_PREFIX_RE = /^\$[\w:]+\s*(?:[+\-*/%]|\?\?)?\s*=\s*/
 
 /**
  * Cmdlets that can place a file at a caller-specified path. The
@@ -109,6 +110,7 @@ const GIT_SAFETY_ARCHIVE_EXTRACTORS = new Set([
   'gunzip',
   'gunzip.exe',
   'expand-archive',
+  'expand-archive.exe',
 ])
 
 /**
@@ -160,6 +162,50 @@ function suggestionForExactCommand(command: string): PermissionUpdate[] {
 type PowerShellInput = {
   command: string
   timeout?: number
+}
+
+function backgroundJobAskDecision(command: string): PermissionResult {
+  const decisionReason: PermissionDecisionReason = {
+    type: 'other',
+    reason:
+      'Command uses the background job operator (`&`) which spawns a child PowerShell process',
+  }
+  return {
+    behavior: 'ask',
+    message: createPermissionRequestMessage(
+      POWERSHELL_TOOL_NAME,
+      decisionReason,
+    ),
+    decisionReason,
+    suggestions: suggestionForExactCommand(command),
+  }
+}
+
+function errorActionBreakAskDecision(command: string): PermissionResult {
+  const decisionReason: PermissionDecisionReason = {
+    type: 'other',
+    reason:
+      'Command uses `-ErrorAction Break`, which enters the PowerShell debugger and can hang',
+  }
+  return {
+    behavior: 'ask',
+    message: createPermissionRequestMessage(
+      POWERSHELL_TOOL_NAME,
+      decisionReason,
+    ),
+    decisionReason,
+    suggestions: suggestionForExactCommand(command),
+  }
+}
+
+function rawGuardAskDecision(command: string): PermissionResult | null {
+  if (hasBackgroundJobOperator(command)) {
+    return backgroundJobAskDecision(command)
+  }
+  if (hasErrorActionBreak(command)) {
+    return errorActionBreakAskDecision(command)
+  }
+  return null
 }
 
 /**
@@ -480,6 +526,17 @@ export function powershellToolCheckPermission(
     }
   }
 
+  // SECURITY: A raw background-job operator (`&`) or `-ErrorAction Break`
+  // must never be auto-allowed by an exact command rule — these can spawn a
+  // child process or hang in the debugger. Ask even when an exact allow rule
+  // matches. Deny/ask rules above keep precedence.
+  if (hasBackgroundJobOperator(command)) {
+    return backgroundJobAskDecision(command)
+  }
+  if (hasErrorActionBreak(command)) {
+    return errorActionBreakAskDecision(command)
+  }
+
   // 3. Allow if command had an exact match allow
   if (exactMatchResult.behavior === 'allow') {
     return exactMatchResult
@@ -747,6 +804,14 @@ export async function powershellToolHasPermission(
   // exact-allows downgrade to ask when pwsh is degraded — fail-safe.
   // Module-qualified cmdlets (Module\Cmdlet) also classify 'application'
   // (same `\`); same fail-safe over-fire.
+  // SECURITY: Raw background-job (`&`) and `-ErrorAction Break` checks are
+  // parse-independent. A parse failure must not let an exact allow rule
+  // auto-approve a command that spawns a child process or hangs the debugger.
+  const rawGuardPreParse = rawGuardAskDecision(command)
+  if (rawGuardPreParse !== null) {
+    preParseAskDecision ??= rawGuardPreParse
+  }
+
   if (
     exactMatchResult.behavior === 'allow' &&
     !parsed.valid &&
@@ -781,73 +846,45 @@ export async function powershellToolHasPermission(
     // pieces. Instead: collapse backtick-newline (line continuation) so
     // `Invoke-Ex`<nl>pression` rejoins, strip remaining backticks (escape
     // chars — ``x → x), then split on actual statement/grouping separators.
-    const backtickStripped = command
-      .replace(/`[\r\n]+\s*/g, '')
-      .replace(/`/g, '')
-    for (const fragment of backtickStripped.split(/[;|\n\r{}()&]+/)) {
-      const trimmedFrag = fragment.trim()
-      if (!trimmedFrag) continue // skip empty fragments
-      // Skip the full command ONLY if it starts with a cmdlet name (no
-      // assignment prefix). The full command was already checked at 2a, but
-      // 2a uses the raw text — $x %= iex as first token `$x` misses the
-      // deny(iex:*) rule. If normalization would change the fragment
-      // (assignment prefix, dot-source), don't skip — let it be re-checked
-      // after normalization. (bug #10/#24)
-      if (
-        trimmedFrag === command &&
-        !/^\$[\w:]/.test(trimmedFrag) &&
-        !/^[&.]\s/.test(trimmedFrag)
-      ) {
-        continue
-      }
-      // SECURITY: Normalize invocation-operator and assignment prefixes before
-      // rule matching (findings #5/#22). The splitter gives us the raw fragment
-      // text; matchingRulesForInput extracts the first token as the cmdlet name.
-      // Without normalization:
-      //   `$x = Invoke-Expression 'p'` → first token `$x` → deny(iex:*) misses
-      //   `. Invoke-Expression 'p'`    → first token `.`  → deny(iex:*) misses
-      //   `& 'Invoke-Expression' 'p'`  → first token `&` removed by split but
-      //                                  `'Invoke-Expression'` retains quotes
-      //                                  → deny(iex:*) misses
-      // The parse-succeeded path handles these via AST (parser.ts:839 strips
-      // quotes from rawNameUnstripped; invocation operators are separate AST
-      // nodes). This fallback mirrors that normalization.
-      // Loop strips nested assignments: $x = $y = iex → $y = iex → iex
-      let normalized = trimmedFrag
-      let m: RegExpMatchArray | null
-      while ((m = normalized.match(PS_ASSIGN_PREFIX_RE))) {
-        normalized = normalized.slice(m[0].length)
-      }
-      normalized = normalized.replace(/^[&.]\s+/, '') // & cmd, . cmd (dot-source)
-      const rawFirst = normalized.split(/\s+/)[0] ?? ''
-      const firstTok = rawFirst.replace(/^['"]|['"]$/g, '')
-      const normalizedFrag = firstTok + normalized.slice(rawFirst.length)
-      // SECURITY: parse-independent dangerous-removal hard-deny. The
-      // isDangerousRemovalPath check in checkPathConstraintsForStatement
-      // requires a valid AST; when pwsh times out or is unavailable,
-      // `Remove-Item /` degrades from hard-deny to generic ask. Check
-      // raw positional args here so root/home/system deletion is denied
-      // regardless of parser availability. Conservative: only positional
-      // args (skip -Param tokens); over-deny in degraded state is safe
-      // (same deny-downgrade rationale as the sub-command scan above).
-      if (resolveToCanonical(firstTok) === 'remove-item') {
-        for (const arg of normalized.split(/\s+/).slice(1)) {
-          if (PS_TOKENIZER_DASH_CHARS.has(arg[0] ?? '')) continue
-          if (isDangerousRemovalRawPath(arg)) {
-            return dangerousRemovalDeny(arg)
+    // SECURITY: Parse-fail fallback must scan EVERY command-shaped token
+    // sequence, not only the fragment's first token. Upstream 2.1.90 changed
+    // this to iterate token positions and strip block comments, because
+    // assignments/invocation operators (`$x = iex`, `& 'iex'`) place the real
+    // command after earlier tokens. Deny rules must never degrade to ask/allow
+    // when pwsh is unavailable or the command is over the parse length limit.
+    for (const fragment of splitRawCommandFragments(command)) {
+      const tokens = fragment.split(/\s+/).filter(Boolean)
+      for (let i = 0; i < tokens.length; i++) {
+        const firstTok = tokens[i]!.replace(/^['"]|['"]$/g, '')
+        if (!firstTok) continue
+        // SECURITY: parse-independent dangerous-removal hard-deny. The
+        // isDangerousRemovalPath check in checkPathConstraintsForStatement
+        // requires a valid AST; when pwsh times out or is unavailable,
+        // `Remove-Item /` degrades from hard-deny to generic ask. Check
+        // raw positional args here so root/home/system deletion is denied
+        // regardless of parser availability. Conservative: only positional
+        // args (skip -Param tokens); over-deny in degraded state is safe.
+        const remaining = tokens.slice(i + 1)
+        if (resolveToCanonical(firstTok) === 'remove-item') {
+          for (const arg of remaining) {
+            if (PS_TOKENIZER_DASH_CHARS.has(arg[0] ?? '')) continue
+            if (isDangerousRemovalRawPath(arg)) {
+              return dangerousRemovalDeny(arg)
+            }
           }
         }
-      }
-      const { matchingDenyRules: fragDenyRules } = matchingRulesForInput(
-        { command: normalizedFrag },
-        toolPermissionContext,
-        'prefix',
-      )
-      if (fragDenyRules[0] !== undefined) {
-        return {
-          behavior: 'deny',
-          message: `Permission to use ${POWERSHELL_TOOL_NAME} with command ${command} has been denied.`,
-          decisionReason: { type: 'rule', rule: fragDenyRules[0] },
+        const candidate = [firstTok, ...remaining].join(' ')
+        const { matchingDenyRules: fragDenyRules } = matchingRulesForInput(
+          { command: candidate },
+          toolPermissionContext,
+          'prefix',
+        )
+        if (fragDenyRules[0] !== undefined) {
+          return {
+            behavior: 'deny',
+            message: `Permission to use ${POWERSHELL_TOOL_NAME} with command ${command} has been denied.`,
+            decisionReason: { type: 'rule', rule: fragDenyRules[0] },
+          }
         }
       }
     }
@@ -1216,21 +1253,30 @@ export async function powershellToolHasPermission(
           'Command writes to a git-internal path (HEAD, objects/, refs/, hooks/, .git/) and runs git. This could plant a malicious hook that git then executes.',
       })
     }
-    // SECURITY: Archive-extraction TOCTOU. isCurrentDirectoryBareGitRepo
-    // checks at permission-eval time; `tar -xf x.tar; git status` extracts
-    // bare-repo indicators AFTER the check, BEFORE git runs. Unlike write
-    // cmdlets (where we inspect args for git-internal paths), archive
-    // contents are opaque — any extraction in a compound with git must ask.
-    const hasArchiveExtractor = allSubCommands.some(({ element }) =>
-      GIT_SAFETY_ARCHIVE_EXTRACTORS.has(element.name.toLowerCase()),
+  }
+
+  // SECURITY: Archive-extraction TOCTOU (upstream 2.1.90 parity).
+  // Permission-time checks (bare-repo, path validation) run before an extractor
+  // writes archive-controlled files; a later command in the same compound can
+  // then follow symlinks/configs that were not present at validation time.
+  // Match the basename of the lowercased command name (handles `C:\...\tar.exe`)
+  // and require >1 sub-commands (single extraction is handled by normal path
+  // validation / ask flows). Without git the payload can still redirect later
+  // path operations, so the non-git branch asks too.
+  const hasArchiveExtractor = allSubCommands.some(({ element }) => {
+    const lower = element.name.toLowerCase()
+    const basename = lower.slice(
+      Math.max(lower.lastIndexOf('\\'), lower.lastIndexOf('/')) + 1,
     )
-    if (hasArchiveExtractor) {
-      decisions.push({
-        behavior: 'ask',
-        message:
-          'Compound command extracts an archive and runs git. Archive contents may plant bare-repository indicators (HEAD, hooks/, refs/) that git then treats as the repository root.',
-      })
-    }
+    return GIT_SAFETY_ARCHIVE_EXTRACTORS.has(basename)
+  })
+  if (hasArchiveExtractor && allSubCommands.length > 1) {
+    decisions.push({
+      behavior: 'ask',
+      message: hasGitSubCommand
+        ? 'Compound command extracts an archive and runs git. Archive contents may plant bare-repository indicators (HEAD, hooks/, refs/) that git then treats as the repository root.'
+        : 'Compound command extracts an archive followed by other commands. Archive contents (symlinks, config files) cannot be validated and may redirect subsequent path operations.',
+    })
   }
 
   // .git/ writes are dangerous even WITHOUT a git subcommand — a planted

@@ -42,6 +42,11 @@ import {
 } from '../../utils/powershell/parser.js'
 import { COMMON_SWITCHES, COMMON_VALUE_PARAMS } from './commonParameters.js'
 import { resolveToCanonical } from './readOnlyValidation.js'
+import {
+  hasBackgroundJobOperator,
+  hasErrorActionBreak,
+  hasUnsafeActionPreferenceArgs,
+} from './rawCommandGuards.js'
 
 const MAX_DIRS_TO_LIST = 5
 // PowerShell wildcards are only * ? [ ] — braces are LITERAL characters
@@ -1308,6 +1313,7 @@ function extractPathsFromCommand(cmd: ParsedCommandElement): {
   operationType: FileOperationType
   hasUnvalidatablePathArg: boolean
   optionalWrite: boolean
+  hasUnsafeActionPreference: boolean
 } {
   const canonical = resolveToCanonical(cmd.name)
   const config = CMDLET_PATH_CONFIG[canonical]
@@ -1318,6 +1324,7 @@ function extractPathsFromCommand(cmd: ParsedCommandElement): {
       operationType: 'read',
       hasUnvalidatablePathArg: false,
       optionalWrite: false,
+      hasUnsafeActionPreference: hasUnsafeActionPreferenceArgs(cmd.args),
     }
   }
 
@@ -1506,6 +1513,7 @@ function extractPathsFromCommand(cmd: ParsedCommandElement): {
     operationType: config.operationType,
     hasUnvalidatablePathArg,
     optionalWrite: config.optionalWrite ?? false,
+    hasUnsafeActionPreference: hasUnsafeActionPreferenceArgs(cmd.args),
   }
 }
 
@@ -1533,6 +1541,19 @@ export function checkPathConstraints(
   toolPermissionContext: ToolPermissionContext,
   compoundCommandHasCd = false,
 ): PermissionResult {
+  // SECURITY: raw guards must run before parse-validity so unparseable
+  // commands cannot skip them. Background jobs spawn child processes; an
+  // unsafe action preference (e.g. `-ErrorAction Break`) can hang the debugger.
+  if (
+    hasBackgroundJobOperator(input.command) ||
+    hasErrorActionBreak(input.command)
+  ) {
+    return {
+      behavior: 'ask',
+      message:
+        'Command uses a background job or an unsafe ErrorAction preference and requires manual approval',
+    }
+  }
   if (!parsed.valid) {
     return {
       behavior: 'passthrough',
@@ -1642,8 +1663,20 @@ function checkPathConstraintsForStatement(
       continue
     }
 
-    const { paths, operationType, hasUnvalidatablePathArg, optionalWrite } =
-      extractPathsFromCommand(cmd)
+    const {
+      paths,
+      operationType,
+      hasUnvalidatablePathArg,
+      optionalWrite,
+      hasUnsafeActionPreference,
+    } = extractPathsFromCommand(cmd)
+
+    if (hasUnsafeActionPreference) {
+      firstAsk ??= {
+        behavior: 'ask',
+        message: `${resolveToCanonical(cmd.name)} uses an unsafe ErrorAction preference (e.g. Break) that can hang in the debugger and requires manual approval`,
+      }
+    }
 
     // SECURITY: Cmdlet receiving piped path from expression source.
     // `'/etc/shadow' | Get-Content` — Get-Content extracts zero paths
@@ -1813,8 +1846,20 @@ function checkPathConstraintsForStatement(
   // Also check nested commands from control flow
   if (statement.nestedCommands) {
     for (const cmd of statement.nestedCommands) {
-      const { paths, operationType, hasUnvalidatablePathArg, optionalWrite } =
-        extractPathsFromCommand(cmd)
+      const {
+        paths,
+        operationType,
+        hasUnvalidatablePathArg,
+        optionalWrite,
+        hasUnsafeActionPreference,
+      } = extractPathsFromCommand(cmd)
+
+      if (hasUnsafeActionPreference) {
+        firstAsk ??= {
+          behavior: 'ask',
+          message: `${resolveToCanonical(cmd.name)} uses an unsafe ErrorAction preference (e.g. Break) that can hang in the debugger and requires manual approval`,
+        }
+      }
 
       if (hasUnvalidatablePathArg) {
         const canonical = resolveToCanonical(cmd.name)

@@ -21,6 +21,10 @@ import {
   isSafeOutputCommand,
   resolveToCanonical,
 } from './readOnlyValidation.js'
+import {
+  hasBackgroundJobOperator,
+  hasErrorActionBreak,
+} from './rawCommandGuards.js'
 
 /**
  * Filesystem-modifying cmdlets that are auto-allowed in acceptEdits mode.
@@ -146,6 +150,21 @@ export function checkPermissionMode(
     return {
       behavior: 'passthrough',
       message: 'No mode-specific validation required',
+    }
+  }
+
+  // SECURITY: raw guards run before the parse-validity check so a malformed
+  // or unparseable command can never be auto-allowed in acceptEdits mode.
+  // Background jobs spawn a child process; `-ErrorAction Break` can hang in
+  // the debugger.
+  if (
+    hasBackgroundJobOperator(input.command) ||
+    hasErrorActionBreak(input.command)
+  ) {
+    return {
+      behavior: 'passthrough',
+      message:
+        'Command uses a background job or an unsafe ErrorAction preference and cannot be auto-allowed in acceptEdits mode',
     }
   }
 

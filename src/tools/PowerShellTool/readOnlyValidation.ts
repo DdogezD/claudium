@@ -27,6 +27,11 @@ import {
   validateFlags,
 } from '../../utils/shell/readOnlyCommandValidation.js'
 import { COMMON_PARAMETERS } from './commonParameters.js'
+import {
+  hasBackgroundJobOperator,
+  hasErrorActionBreak,
+  hasUnsafeActionPreferenceArgs,
+} from './rawCommandGuards.js'
 
 const DOTNET_READ_ONLY_FLAGS = new Set([
   '--version',
@@ -1114,6 +1119,13 @@ export function hasSyncSecurityConcerns(command: string): boolean {
     return false
   }
 
+  // Background jobs (`&`) spawn a child PowerShell process; `-ErrorAction
+  // Break` can enter the interactive debugger and hang. Neither is read-only.
+  // Checked on the raw string so parse failures cannot bypass the filter.
+  if (hasBackgroundJobOperator(trimmed) || hasErrorActionBreak(trimmed)) {
+    return true
+  }
+
   // Subexpressions: $(...) can execute arbitrary code
   if (/\$\(/.test(trimmed)) {
     return true
@@ -1175,6 +1187,16 @@ export function isReadOnlyCommand(
 
   // If no parsed AST available, conservatively return false
   if (!parsed) {
+    return false
+  }
+
+  // SECURITY: raw background-job / `-ErrorAction Break` guards. The AST has
+  // no background-job flag locally, and `Break` must never be read-only even
+  // if the AST parser strips or normalizes parameters differently.
+  if (
+    hasBackgroundJobOperator(trimmedCommand) ||
+    hasErrorActionBreak(trimmedCommand)
+  ) {
     return false
   }
 
@@ -1442,6 +1464,12 @@ export function isAllowlistedCommand(
   // not a flag. We detect cmdlets by checking if the command resolves to a
   // Verb-Noun canonical name (either directly or via alias).
   const isCmdlet = canonical.includes('-')
+
+  // SECURITY: reject unsafe explicit action-preference values (e.g.
+  // `-ErrorAction Break`) on ALL commands, including allowAllFlags ones.
+  if (hasUnsafeActionPreferenceArgs(cmd.args)) {
+    return false
+  }
 
   // SECURITY: if allowAllFlags is set, skip flag validation (command's entire
   // flag surface is read-only). Otherwise, missing/empty safeFlags means
