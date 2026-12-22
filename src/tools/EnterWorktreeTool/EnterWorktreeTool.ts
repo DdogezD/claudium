@@ -13,7 +13,9 @@ import { setCwd } from '../../utils/Shell.js'
 import { saveWorktreeState } from '../../utils/sessionStorage.js'
 import {
   createWorktreeForSession,
+  enterExistingWorktree,
   getCurrentWorktreeSession,
+  resolveExistingWorktreePath,
   validateWorktreeSlug,
 } from '../../utils/worktree.js'
 import { ENTER_WORKTREE_TOOL_NAME } from './constants.js'
@@ -35,6 +37,12 @@ const inputSchema = lazySchema(() =>
       .describe(
         'Optional name for the worktree. Each "/"-separated segment may contain only letters, digits, dots, underscores, and dashes; max 64 chars total. A random name is generated if not provided.',
       ),
+    path: z
+      .string()
+      .optional()
+      .describe(
+        'Path to an existing worktree of the current repository to switch into',
+      ),
   }),
 )
 type InputSchema = ReturnType<typeof inputSchema>
@@ -54,7 +62,7 @@ export const EnterWorktreeTool: Tool<InputSchema, Output> = buildTool({
   searchHint: 'create an isolated git worktree and switch into it',
   maxResultSizeChars: 100_000,
   async description() {
-    return 'Creates an isolated worktree (via git or configured hooks) and switches the session into it'
+    return 'Creates an isolated worktree (via git or configured hooks) or switches into an existing worktree of the current repository'
   },
   async prompt() {
     return getEnterWorktreeToolPrompt()
@@ -70,26 +78,67 @@ export const EnterWorktreeTool: Tool<InputSchema, Output> = buildTool({
   },
   shouldDefer: true,
   toAutoClassifierInput(input) {
-    return input.name ?? ''
+    return input.path ?? input.name ?? ''
   },
   renderToolUseMessage,
   renderToolResultMessage,
+  async validateInput(input) {
+    if (input.name !== undefined && input.path !== undefined) {
+      return {
+        result: false,
+        message:
+          'Provide either "name" (to create a new worktree) or "path" (to switch into an existing worktree), not both.',
+        errorCode: 1,
+      }
+    }
+    if (getCurrentWorktreeSession()) {
+      return {
+        result: false,
+        message: 'Already in a worktree session',
+        errorCode: 1,
+      }
+    }
+    if (input.path !== undefined) {
+      try {
+        await resolveExistingWorktreePath(input.path, getCwd())
+      } catch (e) {
+        return {
+          result: false,
+          message: (e as Error).message,
+          errorCode: 1,
+        }
+      }
+    }
+    return { result: true }
+  },
   async call(input) {
     // Validate not already in a worktree created by this session
     if (getCurrentWorktreeSession()) {
       throw new Error('Already in a worktree session')
     }
-
-    // Resolve to main repo root so worktree creation works from within a worktree
-    const mainRepoRoot = findCanonicalGitRoot(getCwd())
-    if (mainRepoRoot && mainRepoRoot !== getCwd()) {
-      process.chdir(mainRepoRoot)
-      setCwd(mainRepoRoot)
+    if (input.name !== undefined && input.path !== undefined) {
+      throw new Error(
+        'Provide either "name" or "path", not both.',
+      )
     }
 
-    const slug = input.name ?? getPlanSlug()
+    let worktreeSession
+    let created = false
+    if (input.path !== undefined) {
+      worktreeSession = await enterExistingWorktree(input.path, getSessionId())
+    } else {
+      // Resolve to main repo root so worktree creation works from within a worktree
+      const mainRepoRoot = findCanonicalGitRoot(getCwd())
+      if (mainRepoRoot && mainRepoRoot !== getCwd()) {
+        process.chdir(mainRepoRoot)
+        setCwd(mainRepoRoot)
+      }
 
-    const worktreeSession = await createWorktreeForSession(getSessionId(), slug)
+      const slug = input.name ?? getPlanSlug()
+
+      worktreeSession = await createWorktreeForSession(getSessionId(), slug)
+      created = true
+    }
 
     process.chdir(worktreeSession.worktreePath)
     setCwd(worktreeSession.worktreePath)
@@ -106,11 +155,15 @@ export const EnterWorktreeTool: Tool<InputSchema, Output> = buildTool({
       ? ` on branch ${worktreeSession.worktreeBranch}`
       : ''
 
+    const message = created
+      ? `Created worktree at ${worktreeSession.worktreePath}${branchInfo}. The session is now working in the worktree. Use ExitWorktree to leave mid-session, or exit the session to be prompted.`
+      : `Switched to existing worktree at ${worktreeSession.worktreePath}${branchInfo}. The session is now working in the worktree. Use ExitWorktree to leave mid-session.`
+
     return {
       data: {
         worktreePath: worktreeSession.worktreePath,
         worktreeBranch: worktreeSession.worktreeBranch,
-        message: `Created worktree at ${worktreeSession.worktreePath}${branchInfo}. The session is now working in the worktree. Use ExitWorktree to leave mid-session, or exit the session to be prompted.`,
+        message,
       },
     }
   },

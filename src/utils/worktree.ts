@@ -6,12 +6,13 @@ import {
   mkdir,
   readdir,
   readFile,
+  realpath,
   stat,
   symlink,
   utimes,
 } from 'fs/promises'
 import ignore from 'ignore'
-import { basename, dirname, join } from 'path'
+import { basename, dirname, join, resolve } from 'path'
 import { saveCurrentProjectConfig } from './config.js'
 import { getCwd } from './cwd.js'
 import { logForDebugging } from './debug.js'
@@ -20,6 +21,7 @@ import { execFileNoThrow, execFileNoThrowWithCwd } from './execFileNoThrow.js'
 import { parseGitConfigValue } from './git/gitConfigParser.js'
 import {
   getCommonDir,
+  readGitHead,
   readWorktreeHeadSha,
   resolveGitDir,
   resolveRef,
@@ -167,6 +169,159 @@ export function getCurrentWorktreeSession(): WorktreeSession | null {
  */
 export function restoreWorktreeSession(session: WorktreeSession | null): void {
   currentWorktreeSession = session
+}
+
+/**
+ * Parse a `.git` file's contents (`gitdir: <path>`) and return the raw path.
+ * Returns null when the content is not a gitdir pointer.
+ */
+export function parseGitDirPointer(content: string): string | null {
+  const trimmed = content.trim()
+  if (!trimmed.startsWith('gitdir:')) return null
+  const raw = trimmed.slice('gitdir:'.length).trim()
+  return raw.length > 0 ? raw : null
+}
+
+/**
+ * Validate that `targetPath` is an existing linked git worktree belonging to
+ * the same repository as `currentCwd`. Throws with a user-facing message when
+ * the path is missing or not a linked worktree of the current repo.
+ */
+export async function resolveExistingWorktreePath(
+  targetPath: string,
+  currentCwd: string,
+): Promise<{ worktreePath: string; gitDir: string; commonDir: string }> {
+  const worktreePath = resolve(currentCwd, targetPath)
+
+  let targetStat
+  try {
+    targetStat = await stat(worktreePath)
+  } catch {
+    throw new Error(`Worktree path does not exist: ${worktreePath}`)
+  }
+  if (!targetStat.isDirectory()) {
+    throw new Error(`Worktree path is not a directory: ${worktreePath}`)
+  }
+
+  let pointerContent: string
+  try {
+    pointerContent = await readFile(join(worktreePath, '.git'), 'utf-8')
+  } catch {
+    throw new Error(
+      `"${worktreePath}" is not a linked git worktree (missing .git gitdir pointer file)`,
+    )
+  }
+  // A main working tree has a .git directory; readFile on it throws EISDIR,
+  // which is handled above. Only linked worktrees have a .git file.
+  const rawGitDir = parseGitDirPointer(pointerContent)
+  if (!rawGitDir) {
+    throw new Error(
+      `"${worktreePath}" is not a linked git worktree (invalid .git gitdir pointer)`,
+    )
+  }
+  const gitDir = resolve(worktreePath, rawGitDir)
+
+  let commonDirRaw: string
+  try {
+    commonDirRaw = (await readFile(join(gitDir, 'commondir'), 'utf-8')).trim()
+  } catch {
+    throw new Error(
+      `"${worktreePath}" is not a linked git worktree of this repository (missing commondir)`,
+    )
+  }
+  if (!commonDirRaw) {
+    throw new Error(
+      `"${worktreePath}" is not a linked git worktree of this repository (empty commondir)`,
+    )
+  }
+  const commonDir = resolve(gitDir, commonDirRaw)
+
+  // Verify the worktree backlink so copied/forged worktree metadata is rejected.
+  try {
+    const backlinkRaw = (
+      await readFile(join(gitDir, 'gitdir'), 'utf-8')
+    ).trim()
+    const backlink = await realpath(resolve(worktreePath, backlinkRaw))
+    const expected = await realpath(join(worktreePath, '.git'))
+    if (backlink !== expected) {
+      throw new Error('backlink mismatch')
+    }
+  } catch {
+    throw new Error(
+      `"${worktreePath}" is not a valid linked worktree (gitdir backlink mismatch)`,
+    )
+  }
+
+  const currentGitDir = await resolveGitDir(currentCwd)
+  if (!currentGitDir) {
+    throw new Error('Cannot resolve the current git repository')
+  }
+  const currentCommonDir =
+    (await getCommonDir(currentGitDir)) ?? currentGitDir
+  let currentCommonDirReal: string
+  let targetCommonDirReal: string
+  try {
+    currentCommonDirReal = await realpath(currentCommonDir)
+    targetCommonDirReal = await realpath(commonDir)
+  } catch {
+    throw new Error(
+      `"${worktreePath}" does not belong to the current git repository`,
+    )
+  }
+  if (currentCommonDirReal !== targetCommonDirReal) {
+    throw new Error(
+      `"${worktreePath}" belongs to a different git repository`,
+    )
+  }
+
+  return { worktreePath, gitDir, commonDir }
+}
+
+/**
+ * Create and persist a WorktreeSession for switching into an existing linked
+ * worktree of the current repository. Does not change cwd or session state
+ * outside the worktree module; callers handle process.chdir etc.
+ */
+export async function enterExistingWorktree(
+  targetPath: string,
+  sessionId: string,
+): Promise<WorktreeSession> {
+  const originalCwd = getCwd()
+  const { worktreePath, gitDir } = await resolveExistingWorktreePath(
+    targetPath,
+    originalCwd,
+  )
+  const originalBranch = await getBranch()
+
+  let worktreeBranch: string | undefined
+  let headCommit: string | undefined
+  const head = await readGitHead(gitDir)
+  if (head?.type === 'branch') {
+    worktreeBranch = head.name
+    headCommit = (await resolveRef(gitDir, `refs/heads/${head.name}`)) ?? undefined
+  } else if (head?.type === 'detached') {
+    headCommit = head.sha || undefined
+  }
+  if (!headCommit) {
+    headCommit = (await readWorktreeHeadSha(worktreePath)) ?? undefined
+  }
+
+  currentWorktreeSession = {
+    originalCwd,
+    worktreePath,
+    worktreeName: basename(worktreePath),
+    worktreeBranch,
+    originalBranch,
+    originalHeadCommit: headCommit,
+    sessionId,
+  }
+
+  saveCurrentProjectConfig(current => ({
+    ...current,
+    activeWorktreeSession: currentWorktreeSession ?? undefined,
+  }))
+
+  return currentWorktreeSession
 }
 
 export function generateTmuxSessionName(
