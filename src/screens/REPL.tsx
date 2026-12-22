@@ -36,6 +36,7 @@ import {
   useTabStatus,
 } from '../ink.js'
 import type { TabStatusKind } from '../ink/hooks/use-tab-status.js'
+import { useProgramStatus } from '../ink/hooks/use-program-status.js'
 import { IdleReturnDialog } from '../components/IdleReturnDialog.js'
 import * as React from 'react'
 import {
@@ -259,6 +260,7 @@ import {
   isCompactBoundaryMessage,
   getMessagesAfterCompactBoundary,
   getContentText,
+  getAssistantMessageText,
   createUserMessage,
   createAssistantMessage,
   createTurnDurationMessage,
@@ -2449,6 +2451,44 @@ export function REPL({
       promptQueue[0] ||
       workerSandboxPermissions.queue[0] ||
       elicitation.queue[0])
+
+  // OSC 7501 Program Status reporting. Mirrors the terminal-facing session
+  // state into the terminal's task indicator (no-op unless the terminal
+  // answered the capability probe).
+  const hasUnseenResult =
+    lastQueryCompletionTime > 0 &&
+    !isLoading &&
+    !isPromptInputActive &&
+    getLastInteractionTime() <= lastQueryCompletionTime
+  let turnErrorMessage: string | undefined
+  if (hasUnseenResult) {
+    const lastAssistantMessage = messages.findLast(
+      m => m.type === 'assistant',
+    )
+    if (
+      lastAssistantMessage?.type === 'assistant' &&
+      lastAssistantMessage.isApiErrorMessage
+    ) {
+      turnErrorMessage =
+        getAssistantMessageText(lastAssistantMessage) ?? 'Request failed'
+    }
+  }
+  useProgramStatus({
+    isLoading,
+    permissionPrompt: toolUseConfirmQueue[0]
+      ? { toolName: toolUseConfirmQueue[0].tool.name }
+      : null,
+    questionPrompt:
+      promptQueue.length > 0 || elicitation.queue.length > 0,
+    sandboxPermissionPrompt:
+      sandboxPermissionRequestQueue.length > 0 ||
+      workerSandboxPermissions.queue.length > 0 ||
+      Boolean(pendingWorkerRequest) ||
+      Boolean(pendingSandboxRequest),
+    focusedDialog: focusedInputDialog,
+    hasUnseenResult,
+    errorMessage: turnErrorMessage,
+  })
 
   // Keep ref in sync so timer callbacks can read the current value
   focusedInputDialogRef.current = focusedInputDialog

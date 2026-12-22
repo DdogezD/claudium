@@ -11,6 +11,7 @@ import {
   isSessionPersistenceDisabled,
 } from '../bootstrap/state.js'
 import instances from '../ink/instances.js'
+import { isProgramStatusSupported } from '../ink/terminal.js'
 import {
   DISABLE_KITTY_KEYBOARD,
   DISABLE_MODIFY_OTHER_KEYS,
@@ -24,6 +25,7 @@ import {
 } from '../ink/termio/dec.js'
 import {
   CLEAR_ITERM2_PROGRESS,
+  CLEAR_PROGRAM_STATUS,
   CLEAR_TAB_STATUS,
   CLEAR_TERMINAL_TITLE,
   supportsTabStatus,
@@ -114,6 +116,10 @@ function cleanupTerminalModes(): void {
     writeSync(1, CLEAR_ITERM2_PROGRESS)
     // Clear tab status (OSC 21337) so a stale dot doesn't linger
     if (supportsTabStatus()) writeSync(1, wrapForMultiplexer(CLEAR_TAB_STATUS))
+    // Clear program status (OSC 7501) so no stale task record lingers
+    if (isProgramStatusSupported()) {
+      writeSync(1, wrapForMultiplexer(CLEAR_PROGRAM_STATUS))
+    }
     // Clear terminal title so the tab doesn't show stale session info.
     // Respect CLAUDE_CODE_DISABLE_TERMINAL_TITLE — if the user opted out of
     // title changes, don't clear their existing title on exit either.

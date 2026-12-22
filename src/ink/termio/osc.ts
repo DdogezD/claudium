@@ -6,6 +6,7 @@ import { Buffer } from 'buffer'
 import { env } from '../../utils/env.js'
 import { execFileNoThrow } from '../../utils/execFileNoThrow.js'
 import { BEL, ESC, ESC_TYPE, SEP } from './ansi.js'
+import { parseProgramStatusData } from './programStatus.js'
 import type { Action, Color, TabStatusAction } from './types.js'
 
 export const OSC_PREFIX = ESC + String.fromCharCode(ESC_TYPE.OSC)
@@ -245,6 +246,7 @@ export const OSC = {
   RESET_CURSOR_COLOR: 112,
   SEMANTIC_PROMPT: 133,
   GHOSTTY: 777, // Ghostty notification protocol
+  PROGRAM_STATUS: 7501, // Program Status Protocol
   TAB_STATUS: 21337, // Tab status extension
 } as const
 
@@ -299,6 +301,11 @@ export function parseOSC(content: string): Action | null {
         params: Object.keys(params).length > 0 ? params : undefined,
       },
     }
+  }
+
+  // Program status (OSC 7501)
+  if (commandNum === OSC.PROGRAM_STATUS) {
+    return { type: 'programStatus', action: parseProgramStatusData(data) }
   }
 
   // Tab status (OSC 21337)
@@ -454,6 +461,9 @@ export const CLEAR_TAB_STATUS = osc(
   OSC.TAB_STATUS,
   'indicator=;status=;status-color=',
 )
+
+/** Clear the OSC 7501 program status record. Used on exit. */
+export const CLEAR_PROGRAM_STATUS = osc(OSC.PROGRAM_STATUS, 'state=clear')
 
 /**
  * Gate for emitting OSC 21337 (tab-status indicator). Terminals that don't

@@ -1,6 +1,7 @@
 import { coerce } from 'semver'
 import type { Writable } from 'stream'
 import { env } from '../utils/env.js'
+import { isEnvTruthy } from '../utils/envUtils.js'
 import { gte } from '../utils/semver.js'
 import { getClearTerminalSequence } from './clearTerminal.js'
 import type { Diff } from './frame.js'
@@ -143,6 +144,59 @@ export function setXtversionName(name: string): void {
 export function isXtermJs(): boolean {
   if (process.env.TERM_PROGRAM === 'vscode') return true
   return xtversionName?.startsWith('xterm.js') ?? false
+}
+
+// OSC 7501 Program Status Protocol capability, learned from the terminal
+// probe in App.tsx (OSC 7501 ; ? ST). undefined = probe still in flight or
+// never sent; true = terminal answered; false = terminal did not answer
+// before the DA1 sentinel. Kept module-level like xtversionName so hooks and
+// exit cleanup can read it without a context round-trip.
+let programStatusSupported: boolean | undefined
+const programStatusListeners = new Set<() => void>()
+
+/** Subscribe to probe-result changes so the status hook can re-render once
+ *  the asynchronous capability probe resolves mid-session. */
+export function subscribeProgramStatusSupport(listener: () => void): () => void {
+  programStatusListeners.add(listener)
+  return () => {
+    programStatusListeners.delete(listener)
+  }
+}
+
+function notifyProgramStatusChange(): void {
+  for (const listener of [...programStatusListeners]) {
+    listener()
+  }
+}
+
+/** Record the OSC 7501 probe result. Called from App.tsx when the query
+ *  batch resolves. Also exported for tests to force a known state. */
+export function setProgramStatusSupported(supported: boolean): void {
+  if (programStatusSupported === supported) {
+    return
+  }
+  programStatusSupported = supported
+  notifyProgramStatusChange()
+}
+
+/** Reset probe state - only for use in tests. */
+export function resetProgramStatusSupported(): void {
+  if (programStatusSupported === undefined) {
+    return
+  }
+  programStatusSupported = undefined
+  notifyProgramStatusChange()
+}
+
+/**
+ * True when the terminal replied to OSC 7501 ; ? before the DA1 sentinel.
+ * The probe is only sent from interactive raw-mode sessions and the env
+ * opt-out disables both probing and reporting, so non-TTY / non-interactive
+ * sessions never report.
+ */
+export function isProgramStatusSupported(): boolean {
+  if (isEnvTruthy(process.env.CLAUDE_CODE_DISABLE_PROGRAM_STATUS)) return false
+  return programStatusSupported === true
 }
 
 // Terminals known to correctly implement the Kitty keyboard protocol

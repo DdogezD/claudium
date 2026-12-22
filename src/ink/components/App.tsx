@@ -3,6 +3,7 @@ import { updateLastInteractionTime } from '../../bootstrap/state.js';
 import { logForDebugging } from '../../utils/debug.js';
 import { stopCapturingEarlyInput } from '../../utils/earlyInput.js';
 import { isEnvTruthy } from '../../utils/envUtils.js';
+import { CLEAR_PROGRAM_STATUS, wrapForMultiplexer } from '../termio/osc.js';
 import { isMouseClicksDisabled } from '../../utils/fullscreen.js';
 import { logError } from '../../utils/log.js';
 import { EventEmitter } from '../events/emitter.js';
@@ -11,9 +12,9 @@ import { TerminalFocusEvent } from '../events/terminal-focus-event.js';
 import { INITIAL_STATE, type ParsedInput, type ParsedKey, type ParsedMouse, parseMultipleKeypresses } from '../parse-keypress.js';
 import reconciler from '../reconciler.js';
 import { finishSelection, hasSelection, type SelectionState, startSelection } from '../selection.js';
-import { isXtermJs, setXtversionName, supportsExtendedKeys } from '../terminal.js';
+import { isProgramStatusSupported, isXtermJs, setProgramStatusSupported, setXtversionName, supportsExtendedKeys } from '../terminal.js';
 import { getTerminalFocused, setTerminalFocused } from '../terminal-focus-state.js';
-import { TerminalQuerier, xtversion } from '../terminal-querier.js';
+import { programStatus, TerminalQuerier, xtversion } from '../terminal-querier.js';
 import { DISABLE_KITTY_KEYBOARD, DISABLE_MODIFY_OTHER_KEYS, ENABLE_KITTY_KEYBOARD, ENABLE_MODIFY_OTHER_KEYS, FOCUS_IN, FOCUS_OUT } from '../termio/csi.js';
 import { DBP, DFE, DISABLE_MOUSE_TRACKING, EBP, EFE, HIDE_CURSOR, SHOW_CURSOR } from '../termio/dec.js';
 import AppContext from './AppContext.js';
@@ -186,6 +187,9 @@ export default class App extends PureComponent<Props, State> {
   }
   override componentWillUnmount() {
     if (this.props.stdout.isTTY) {
+      if (isProgramStatusSupported()) {
+        this.props.stdout.write(wrapForMultiplexer(CLEAR_PROGRAM_STATUS));
+      }
       this.props.stdout.write(SHOW_CURSOR);
     }
 
@@ -251,12 +255,34 @@ export default class App extends PureComponent<Props, State> {
         // init sequence completes — avoids interleaving with alt-screen/mouse
         // tracking enable writes that may happen in the same render cycle.
         setImmediate(() => {
-          void Promise.all([this.querier.send(xtversion()), this.querier.flush()]).then(([r]) => {
+          // Program Status Protocol probe (OSC 7501 ; ? ST) rides the same
+          // DA1-bounded batch as XTVERSION. Only interactive TTYs get probed;
+          // terminals that ignore the query resolve to undefined via the
+          // sentinel and we never emit status sequences to them.
+          const probeProgramStatus =
+            this.props.stdout.isTTY &&
+            this.props.stdin.isTTY &&
+            !isEnvTruthy(process.env.CLAUDE_CODE_DISABLE_PROGRAM_STATUS);
+          void Promise.all([
+            this.querier.send(xtversion()),
+            probeProgramStatus
+              ? this.querier.send(programStatus())
+              : Promise.resolve(undefined),
+            this.querier.flush(),
+          ]).then(([r, ps]) => {
             if (r) {
               setXtversionName(r.name);
               logForDebugging(`XTVERSION: terminal identified as "${r.name}"`);
             } else {
               logForDebugging('XTVERSION: no reply (terminal ignored query)');
+            }
+            if (probeProgramStatus) {
+              setProgramStatusSupported(ps !== undefined);
+              logForDebugging(
+                ps !== undefined
+                  ? 'OSC 7501: program status supported'
+                  : 'OSC 7501: no reply (terminal ignored query)',
+              );
             }
           });
         });

@@ -22,7 +22,7 @@
 
 import type { TerminalResponse } from './parse-keypress.js'
 import { csi } from './termio/csi.js'
-import { osc } from './termio/osc.js'
+import { OSC, osc } from './termio/osc.js'
 
 /** A terminal query: an outbound request sequence paired with a matcher
  *  that recognizes the expected inbound response. Built by `decrqm()`,
@@ -109,6 +109,18 @@ export function xtversion(): TerminalQuery<XtversionResponse> {
   return {
     request: csi('>0q'),
     match: (r): r is XtversionResponse => r.type === 'xtversion',
+  }
+}
+
+/** OSC 7501 Program Status Protocol capability probe (OSC 7501 ; ? ST).
+ *  Supporting terminals reply with an OSC 7501 status report (or an echo
+ *  with code 7501); non-supporting terminals ignore the query and the DA1
+ *  sentinel resolves it as undefined. */
+export function programStatus(): TerminalQuery<OscResponse> {
+  return {
+    request: osc(OSC.PROGRAM_STATUS, '?'),
+    match: (r): r is OscResponse =>
+      r.type === 'osc' && r.code === OSC.PROGRAM_STATUS,
   }
 }
 

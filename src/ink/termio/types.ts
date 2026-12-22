@@ -5,6 +5,8 @@
  * not their string representation. Inspired by ghostty's action-based design.
  */
 
+import type { ParsedProgramStatus } from './programStatus.js'
+
 // =============================================================================
 // Colors
 // =============================================================================
@@ -204,6 +206,13 @@ export type TabStatusAction = {
 }
 
 // =============================================================================
+// Program Status Action (OSC 7501)
+// =============================================================================
+
+/** Parsed Program Status Protocol report from OSC 7501. */
+export type ProgramStatusAction = ParsedProgramStatus
+
+// =============================================================================
 // Parsed Segments - The output of the parser
 // =============================================================================
 
@@ -230,6 +239,7 @@ export type Action =
   | { type: 'link'; action: LinkAction }
   | { type: 'title'; action: TitleAction }
   | { type: 'tabStatus'; action: TabStatusAction }
+  | { type: 'programStatus'; action: ProgramStatusAction }
   | { type: 'sgr'; params: string } // Select Graphic Rendition (style change)
   | { type: 'bell' }
   | { type: 'reset' } // Full terminal reset (ESC c)
