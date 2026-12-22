@@ -971,6 +971,18 @@ export const SettingsSchema = lazySchema(() =>
         .describe(
           'Minimum version to stay on - prevents downgrades when switching to stable channel',
         ),
+      requiredMinimumVersion: z
+        .string()
+        .optional()
+        .describe(
+          'Minimum application version required to run. Only enforced from managed/policy settings; older versions exit at startup.',
+        ),
+      requiredMaximumVersion: z
+        .string()
+        .optional()
+        .describe(
+          'Maximum application version allowed to run. Only enforced from managed/policy settings; newer versions exit at startup.',
+        ),
       plansDirectory: z
         .string()
         .optional()
@@ -1163,4 +1175,142 @@ export type PluginConfig = {
   mcpServers?: {
     [serverName: string]: UserConfigValues
   }
+}
+
+export type ParsedVersion = {
+  major: number
+  minor: number
+  patch: number
+  prerelease: string[]
+}
+
+/**
+ * Parse a version string. Accepts an optional leading "v", 1-3 numeric
+ * components, an optional prerelease suffix, and ignores build metadata.
+ * Returns null when the string is not a recognizable version.
+ */
+export function parseVersion(version: string): ParsedVersion | null {
+  if (typeof version !== 'string') return null
+  let normalized = version.trim()
+  if (!normalized) return null
+  if (normalized.startsWith('v') || normalized.startsWith('V')) {
+    normalized = normalized.slice(1)
+  }
+  // Drop build metadata.
+  const plusIndex = normalized.indexOf('+')
+  if (plusIndex !== -1) {
+    normalized = normalized.slice(0, plusIndex)
+  }
+  const dashIndex = normalized.indexOf('-')
+  const core = dashIndex === -1 ? normalized : normalized.slice(0, dashIndex)
+  const prereleaseRaw =
+    dashIndex === -1 ? '' : normalized.slice(dashIndex + 1)
+
+  const parts = core.split('.')
+  if (parts.length < 1 || parts.length > 3) return null
+  const numbers: number[] = []
+  for (const part of parts) {
+    if (!/^\d+$/.test(part)) return null
+    numbers.push(Number(part))
+  }
+  while (numbers.length < 3) numbers.push(0)
+
+  if (dashIndex !== -1 && prereleaseRaw === '') return null
+  const prerelease =
+    prereleaseRaw === ''
+      ? []
+      : prereleaseRaw.split('.')
+  if (prerelease.some(id => id === '')) return null
+
+  return {
+    major: numbers[0]!,
+    minor: numbers[1]!,
+    patch: numbers[2]!,
+    prerelease,
+  }
+}
+
+/**
+ * Compare two version strings. Returns -1 when a < b, 0 when equal, 1 when
+ * a > b, or null when either version cannot be parsed.
+ */
+export function compareVersions(a: string, b: string): -1 | 0 | 1 | null {
+  const parsedA = parseVersion(a)
+  const parsedB = parseVersion(b)
+  if (!parsedA || !parsedB) return null
+
+  for (const key of ['major', 'minor', 'patch'] as const) {
+    if (parsedA[key] !== parsedB[key]) {
+      return parsedA[key] < parsedB[key] ? -1 : 1
+    }
+  }
+
+  // A version without a prerelease has higher precedence.
+  if (parsedA.prerelease.length === 0 && parsedB.prerelease.length === 0) {
+    return 0
+  }
+  if (parsedA.prerelease.length === 0) return 1
+  if (parsedB.prerelease.length === 0) return -1
+
+  const length = Math.min(
+    parsedA.prerelease.length,
+    parsedB.prerelease.length,
+  )
+  for (let i = 0; i < length; i++) {
+    const idA = parsedA.prerelease[i]!
+    const idB = parsedB.prerelease[i]!
+    if (idA === idB) continue
+    const numericA = /^\d+$/.test(idA)
+    const numericB = /^\d+$/.test(idB)
+    if (numericA && numericB) {
+      return Number(idA) < Number(idB) ? -1 : 1
+    }
+    if (numericA !== numericB) {
+      // Numeric identifiers always have lower precedence than alphanumeric.
+      return numericA ? -1 : 1
+    }
+    return idA < idB ? -1 : 1
+  }
+  if (parsedA.prerelease.length === parsedB.prerelease.length) return 0
+  return parsedA.prerelease.length < parsedB.prerelease.length ? -1 : 1
+}
+
+/**
+ * Validate the current version against managed/policy version bounds.
+ * Returns a user-facing error message when out of range, or null when the
+ * version is acceptable (including when bounds are missing or invalid).
+ */
+export function checkRequiredVersion(
+  policySettings:
+    | {
+        requiredMinimumVersion?: unknown
+        requiredMaximumVersion?: unknown
+      }
+    | null
+    | undefined,
+  currentVersion: string,
+): string | null {
+  if (!policySettings) return null
+  const min =
+    typeof policySettings.requiredMinimumVersion === 'string'
+      ? policySettings.requiredMinimumVersion
+      : undefined
+  const max =
+    typeof policySettings.requiredMaximumVersion === 'string'
+      ? policySettings.requiredMaximumVersion
+      : undefined
+
+  if (min) {
+    const cmp = compareVersions(currentVersion, min)
+    if (cmp !== null && cmp < 0) {
+      return `Claudium ${currentVersion} is older than the required minimum version ${min}. Update to an approved version (set by managed settings).`
+    }
+  }
+  if (max) {
+    const cmp = compareVersions(currentVersion, max)
+    if (cmp !== null && cmp > 0) {
+      return `Claudium ${currentVersion} is newer than the required maximum version ${max}. Install an approved version (set by managed settings).`
+    }
+  }
+  return null
 }

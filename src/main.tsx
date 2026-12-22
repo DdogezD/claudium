@@ -103,6 +103,7 @@ import { processSessionStartHooks, processSetupHooks } from './utils/sessionStar
 import { cacheSessionTitle, deleteSessionTranscript, getSessionIdFromLog, loadTranscriptFromFile, resolveDeletableTranscript, saveAgentSetting, saveMode, searchSessionsByCustomTitle, sessionIdExists } from './utils/sessionStorage.js';
 import { ensureMdmSettingsLoaded } from './utils/settings/mdm/settings.js';
 import { getInitialSettings, getManagedSettingsKeysForLogging, getSettingsForSource, getSettingsWithErrors, pinSessionUserMainProfile } from './utils/settings/settings.js';
+import { checkRequiredVersion } from './utils/settings/types.js';
 import { resetSettingsCache } from './utils/settings/settingsCache.js';
 import type { ValidationError } from './utils/settings/validation.js';
 import { TASK_STATUSES } from './utils/tasks.js';
@@ -629,6 +630,13 @@ async function run(): Promise<CommanderCommand> {
     // → isRemoteManagedSettingsEligible → sync keychain reads otherwise ~65ms).
     await Promise.all([ensureMdmSettingsLoaded(), ensureKeychainPrefetchCompleted()]);
     profileCheckpoint('preAction_after_mdm');
+    // Enforce managed/policy version bounds before init() touches config or
+    // the REPL/print paths start. --version/--help never reach preAction.
+    const versionError = checkRequiredVersion(getSettingsForSource('policySettings'), MACRO.VERSION);
+    if (versionError) {
+      process.stderr.write(`${versionError}\n`);
+      process.exit(1);
+    }
     await init();
     profileCheckpoint('preAction_after_init');
 
