@@ -312,11 +312,19 @@ export function getCacheControl({
   ttl?: '1h'
   scope?: CacheScope
 } {
+  const force5m = isEnvTruthy(process.env.FORCE_PROMPT_CACHING_5M)
   return {
     type: 'ephemeral',
-    ...(should1hCacheTTL(querySource) && { ttl: '1h' }),
+    ...(!force5m && should1hCacheTTL(querySource) && { ttl: '1h' }),
     ...(scope === 'global' && { scope }),
   }
+}
+
+function isBedrockPlatform(): boolean {
+  return (
+    isEnvTruthy(process.env.CLAUDE_CODE_USE_BEDROCK) ||
+    !!process.env.ANTHROPIC_BEDROCK_BASE_URL?.trim()
+  )
 }
 
 /**
@@ -336,7 +344,18 @@ export function getCacheControl({
  * The allowlist is cached in STATE for session stability — prevents mixed
  * TTLs when GrowthBook's disk cache updates mid-request.
  */
-function should1hCacheTTL(querySource?: QuerySource): boolean {
+export function should1hCacheTTL(querySource?: QuerySource): boolean {
+  // FORCE_PROMPT_CACHING_5M overrides every 1h TTL source.
+  if (isEnvTruthy(process.env.FORCE_PROMPT_CACHING_5M)) return false
+  // Explicit env opt-in enables 1h TTL for all query sources.
+  if (isEnvTruthy(process.env.ENABLE_PROMPT_CACHING_1H)) return true
+  // Deprecated Bedrock-specific opt-in, only honored on Bedrock.
+  if (
+    isBedrockPlatform() &&
+    isEnvTruthy(process.env.ENABLE_PROMPT_CACHING_1H_BEDROCK)
+  ) {
+    return true
+  }
   // Latch eligibility in bootstrap state for session stability — prevents
   // mid-session overage flips from changing the cache_control TTL, which
   // would bust the server-side prompt cache (~20K tokens per flip).
