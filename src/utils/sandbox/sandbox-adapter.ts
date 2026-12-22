@@ -695,10 +695,22 @@ async function setSandboxSettings(options: {
   })
 }
 
+function shouldAllowManagedExcludedCommandsOnly(): boolean {
+  return (
+    getSettingsForSource('policySettings')?.sandbox
+      ?.allowManagedExcludedCommandsOnly === true
+  )
+}
+
 /**
  * Get excluded commands (commands that should not be sandboxed)
  */
 function getExcludedCommands(): string[] {
+  if (shouldAllowManagedExcludedCommandsOnly()) {
+    return (
+      getSettingsForSource('policySettings')?.sandbox?.excludedCommands ?? []
+    )
+  }
   const settings = getSettings_DEPRECATED()
   return settings?.sandbox?.excludedCommands ?? []
 }
@@ -837,6 +849,15 @@ export function addToExcludedCommands(
     rules: Array<{ toolName: string; ruleContent?: string }>
   }>,
 ): string {
+  if (shouldAllowManagedExcludedCommandsOnly()) {
+    logForDebugging(
+      '[sandbox] Refusing to add excluded command: allowManagedExcludedCommandsOnly is enabled in managed settings',
+    )
+    throw new Error(
+      'Cannot add excluded commands because sandbox.allowManagedExcludedCommandsOnly is enabled in managed settings.',
+    )
+  }
+
   const existingSettings = getSettingsForSource('localSettings')
   const existingExcludedCommands =
     existingSettings?.sandbox?.excludedCommands || []

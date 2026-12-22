@@ -132,6 +132,13 @@ export const SandboxSettingsSchema = lazySchema(() =>
             '**Reduces security** — opens a potential data exfiltration vector through the trustd service. Default: false',
         ),
       excludedCommands: z.array(z.string()).optional(),
+      allowManagedExcludedCommandsOnly: z
+        .boolean()
+        .optional()
+        .describe(
+          'When true (and set in managed settings), only excludedCommands from managed settings are respected. ' +
+            'User, project, local, and flag settings excludedCommands are ignored.',
+        ),
       ripgrep: z
         .object({
           command: z.string(),
