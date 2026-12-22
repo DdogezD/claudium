@@ -223,6 +223,20 @@ export function worktreeBranchName(slug: string): string {
   return `worktree-${flattenSlug(slug)}`
 }
 
+/**
+ * Resolve which ref new worktrees should branch from. "fresh" (the default)
+ * uses origin/<default-branch> (fetching if needed); "head" uses the local
+ * HEAD directly and skips any origin resolution or fetch.
+ */
+export function resolveWorktreeBaseRef(
+  settings:
+    | { worktree?: { baseRef?: 'fresh' | 'head' } | undefined }
+    | null
+    | undefined,
+): 'fresh' | 'head' {
+  return settings?.worktree?.baseRef === 'head' ? 'head' : 'fresh'
+}
+
 function worktreePathFor(repoRoot: string, slug: string): string {
   return join(worktreesDir(repoRoot), flattenSlug(slug))
 }
@@ -275,6 +289,10 @@ async function getOrCreateWorktree(
       )
     }
     baseBranch = 'FETCH_HEAD'
+  } else if (resolveWorktreeBaseRef(getInitialSettings()) === 'head') {
+    // settings.worktree.baseRef === 'head': branch directly from local HEAD,
+    // skipping default-branch resolution and any origin fetch.
+    baseBranch = 'HEAD'
   } else {
     // If origin/<branch> already exists locally, skip fetch. In large repos
     // (210k files, 16M objects) fetch burns ~6-8s on a local commit-graph
