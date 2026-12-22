@@ -86,20 +86,33 @@ export function getEffortEnvOverride(): EffortValue | null | undefined {
     : parseEffortValue(envOverride)
 }
 
+function parseScopedEffortEnvOverride(
+  primary: string | undefined,
+  legacy?: string,
+): EffortValue | null | undefined {
+  // The new name takes precedence; an empty/whitespace value falls back to
+  // the legacy name.
+  const raw = primary?.trim() || legacy?.trim()
+  if (!raw) return undefined
+  const normalized = raw.toLowerCase()
+  if (normalized === 'unset' || normalized === 'auto') return null
+  // Explicit "inherit" means no override — use the inherited effort.
+  if (normalized === 'inherit') return undefined
+  return parseEffortValue(raw)
+}
+
 export function getSubagentEffortEnvOverride(): EffortValue | null | undefined {
-  const v = process.env.CLAUDE_CODE_SUBAGENT_EFFORT_LEVEL
-  if (!v) return undefined
-  return v.toLowerCase() === 'unset' || v.toLowerCase() === 'auto'
-    ? null
-    : parseEffortValue(v)
+  return parseScopedEffortEnvOverride(
+    process.env.CLAUDE_CODE_SUBAGENT_EFFORT,
+    process.env.CLAUDE_CODE_SUBAGENT_EFFORT_LEVEL,
+  )
 }
 
 export function getAdvisorEffortEnvOverride(): EffortValue | null | undefined {
-  const v = process.env.CLAUDE_CODE_ADVISOR_EFFORT_LEVEL
-  if (!v) return undefined
-  return v.toLowerCase() === 'unset' || v.toLowerCase() === 'auto'
-    ? null
-    : parseEffortValue(v)
+  return parseScopedEffortEnvOverride(
+    process.env.CLAUDE_CODE_ADVISOR_EFFORT,
+    process.env.CLAUDE_CODE_ADVISOR_EFFORT_LEVEL,
+  )
 }
 
 export function resolveAppliedEffort(
