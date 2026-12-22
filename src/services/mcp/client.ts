@@ -1552,6 +1552,21 @@ export function mcpToolInputToAutoClassifierInput(
     : toolName
 }
 
+/**
+ * Determine whether an MCP tool should bypass deferred loading. Either the
+ * tool advertises it via `_meta["anthropic/alwaysLoad"]` or the server config
+ * opts in with `alwaysLoad: true`.
+ */
+export function resolveAlwaysLoad(
+  tool: { _meta?: Record<string, unknown> },
+  config: { alwaysLoad?: boolean },
+): boolean {
+  return (
+    tool._meta?.['anthropic/alwaysLoad'] === true ||
+    config.alwaysLoad === true
+  )
+}
+
 export const fetchToolsForClient = memoizeWithLRU(
   async (client: MCPServerConnection): Promise<Tool[]> => {
     if (client.type !== 'connected') return []
@@ -1594,7 +1609,7 @@ export const fetchToolsForClient = memoizeWithLRU(
                     .replace(/\s+/g, ' ')
                     .trim() || undefined
                 : undefined,
-            alwaysLoad: tool._meta?.['anthropic/alwaysLoad'] === true,
+            alwaysLoad: resolveAlwaysLoad(tool, client.config),
             async description() {
               return tool.description ?? ''
             },
