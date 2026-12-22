@@ -115,7 +115,6 @@ describe('/goal command behavior', () => {
     expect(output).toContain('Goal: All tests pass')
     expect(output).toContain('Status: active')
     expect(output).toContain('Checks: 0/20')
-    expect(output).toContain('Turns: 0')
   })
 
   test('does not show a completed goal as clearable status only', async () => {

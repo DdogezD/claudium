@@ -17,21 +17,12 @@ const GOAL_LABEL_WIDTH = GOAL_LABEL.length + 1 // label + trailing space
 const MAX_GOAL_ROW_LINES = 3
 
 /**
- * Detail text for the goal status row (condition plus elapsed time and turn
- * count). Kept separate from the component so formatting can be tested
- * deterministically.
+ * Detail text for the goal status row (condition plus elapsed time). Kept
+ * separate from the component so formatting can be tested deterministically.
  */
 export function formatGoalStatusDetail(goal: GoalState, now: number): string {
   const elapsedMs = Math.max(0, now - goal.createdAt)
-  const elapsed = formatDuration(elapsedMs, { hideTrailingZeros: true })
-  // continuations counts the continuation currently in progress, so the
-  // current turn is not shown. Only completed extra turns are counted.
-  const completedTurns = Math.max(0, goal.continuations - 1)
-  if (completedTurns === 0) {
-    return `${goal.condition} (${elapsed})`
-  }
-  const turns = `${completedTurns} ${completedTurns === 1 ? 'turn' : 'turns'}`
-  return `${goal.condition} (${elapsed} · ${turns})`
+  return `${goal.condition} (${formatDuration(elapsedMs, { hideTrailingZeros: true })})`
 }
 
 /**
@@ -79,9 +70,11 @@ export function wrapGoalStatusDetail(
  */
 export function GoalStatusRow(): React.ReactNode {
   const goal = useSyncExternalStore(subscribeGoalChanges, () => getGoal())
-  const [, setTick] = React.useState(0)
+  // Keep `now` as state (not just a discarded tick) so the value is part of
+  // the render's cache key — otherwise memoized JSX keeps a stale elapsed time.
+  const [now, setNow] = React.useState(() => Date.now())
   useInterval(
-    () => setTick(t => t + 1),
+    () => setNow(Date.now()),
     goal?.status === 'active' ? 1000 : null,
   )
   const { columns } = useTerminalSize()
@@ -93,7 +86,7 @@ export function GoalStatusRow(): React.ReactNode {
   // Two-column ⎿ gutter + padding consumes ~7 columns; leave room for the
   // label and its trailing space.
   const detailWidth = Math.max(10, columns - 7 - GOAL_LABEL_WIDTH)
-  const lines = wrapGoalStatusDetail(goal, Date.now(), detailWidth)
+  const lines = wrapGoalStatusDetail(goal, now, detailWidth)
 
   return (
     <MessageResponse>

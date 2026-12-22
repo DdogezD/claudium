@@ -99,9 +99,6 @@ export function GoalDetailDialog({
             <Text bold>Checks:</Text> {goal.checks}/{goal.maxChecks}
           </Text>
           <Text>
-            <Text bold>Turns:</Text> {goal.continuations}
-          </Text>
-          <Text>
             <Text bold>Last check:</Text>{' '}
             {goal.lastReason ?? 'not yet evaluated'}
           </Text>

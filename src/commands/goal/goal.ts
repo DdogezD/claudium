@@ -30,7 +30,6 @@ export const call: LocalCommandCall = async (args, _context) => {
         `Goal: ${goal.condition}`,
         `Status: ${statusLine}`,
         `Checks: ${goal.checks}/${goal.maxChecks}`,
-        `Turns: ${goal.continuations}`,
       ].join('\n'),
     }
   }

@@ -34,20 +34,11 @@ test('formatGoalStatusLine prefixes the Goal: label', () => {
   )
 })
 
-test('formatGoalStatusDetail hides the current turn', () => {
+test('formatGoalStatusDetail does not show the turn count', () => {
   const goal = setGoal('All tests pass', { sessionId: SESSION })
-  recordGoalContinuation(SESSION)
-  const updated = { ...goal, continuations: 1 }
+  const updated = { ...goal, continuations: 3 }
   expect(formatGoalStatusDetail(updated, goal.createdAt + 5_000)).toBe(
     'All tests pass (5s)',
-  )
-})
-
-test('formatGoalStatusDetail singularizes one completed turn', () => {
-  const goal = setGoal('All tests pass', { sessionId: SESSION })
-  const updated = { ...goal, continuations: 2 }
-  expect(formatGoalStatusDetail(updated, goal.createdAt + 5_000)).toContain(
-    '1 turn)',
   )
 })
 
