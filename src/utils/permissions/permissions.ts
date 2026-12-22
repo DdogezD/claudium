@@ -9,6 +9,8 @@ import {
 import type { Tool, ToolPermissionContext, ToolUseContext } from '../../Tool.js'
 import { shouldUseSandbox } from '../../tools/BashTool/shouldUseSandbox.js'
 import { BASH_TOOL_NAME } from '../../tools/BashTool/toolName.js'
+import { findDomainPermissionRule } from '../../tools/WebFetchTool/domainPermissionRule.js'
+import { WEB_FETCH_TOOL_NAME } from '../../tools/WebFetchTool/prompt.js'
 import { POWERSHELL_TOOL_NAME } from '../../tools/PowerShellTool/toolName.js'
 import { extractOutputRedirections } from '../bash/commands.js'
 import { logForDebugging } from '../debug.js'
@@ -19,6 +21,7 @@ import {
   getSettingSourceDisplayNameLowercase,
   SETTING_SOURCES,
 } from '../settings/constants.js'
+import { getSettingsForSource } from '../settings/settings.js'
 import { plural } from '../stringUtils.js'
 import { permissionModeTitle } from './PermissionMode.js'
 import type {
@@ -385,6 +388,78 @@ export function getRuleByContentsForToolName(
 }
 
 /**
+ * Returns true when managed policy enables webFetchAllowRulesSkipAsk.
+ * Only managed/policy settings are consulted.
+ */
+export function shouldWebFetchAllowRulesSkipAsk(): boolean {
+  try {
+    return (
+      getSettingsForSource('policySettings')?.permissions
+        ?.webFetchAllowRulesSkipAsk === true
+    )
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Find a WebFetch domain permission rule for a hostname, including the
+ * broad `domain:*` wildcard in addition to exact and `domain:*.suffix`
+ * matching from findDomainPermissionRule.
+ */
+export function findWebFetchDomainPermissionRule(
+  rules: Map<string, PermissionRule>,
+  hostname: string,
+): PermissionRule | undefined {
+  const specific = findDomainPermissionRule(rules, hostname)
+  if (specific) {
+    return specific
+  }
+  return rules.get('domain:*')
+}
+
+function getWebFetchInputHostname(
+  input: { [key: string]: unknown } | undefined,
+): string | undefined {
+  const url = input?.url
+  if (typeof url !== 'string') {
+    return undefined
+  }
+  try {
+    return new URL(url).hostname
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * True when policy allows WebFetch allow rules to skip broader ask rules and
+ * the input URL matches an allow rule for its hostname.
+ */
+function shouldWebFetchSkipAskRule(
+  context: ToolPermissionContext,
+  tool: Pick<Tool, 'name' | 'mcpInfo'>,
+  input: { [key: string]: unknown },
+): boolean {
+  if (getToolNameForPermissionCheck(tool) !== WEB_FETCH_TOOL_NAME) {
+    return false
+  }
+  if (!shouldWebFetchAllowRulesSkipAsk()) {
+    return false
+  }
+  const hostname = getWebFetchInputHostname(input)
+  if (!hostname) {
+    return false
+  }
+  const allowRules = getRuleByContentsForToolName(
+    context,
+    WEB_FETCH_TOOL_NAME,
+    'allow',
+  )
+  return Boolean(findWebFetchDomainPermissionRule(allowRules, hostname))
+}
+
+/**
  * Runs PermissionRequest hooks for headless/async agents that cannot show
  * permission prompts. This gives hooks an opportunity to allow or deny
  * tool use before the fallback auto-deny kicks in.
@@ -656,7 +731,10 @@ async function hasPermissionsToUseToolInner(
     tool,
     input,
   )
-  if (askRule) {
+  if (
+    askRule &&
+    !shouldWebFetchSkipAskRule(appState.toolPermissionContext, tool, input)
+  ) {
     // When autoAllowBashIfSandboxed is on, sandboxed commands skip the ask rule and
     // auto-allow via Bash's checkPermissions. Commands that won't be sandboxed (excluded
     // commands, dangerouslyDisableSandbox) still need to respect the ask rule.

@@ -6,8 +6,11 @@ import { formatFileSize } from '../../utils/format.js'
 import { lazySchema } from '../../utils/lazySchema.js'
 import type { PermissionDecision } from '../../utils/permissions/PermissionResult.js'
 import { isEnvTruthy } from '../../utils/envUtils.js'
-import { getRuleByContentsForTool } from '../../utils/permissions/permissions.js'
-import { findDomainPermissionRule } from './domainPermissionRule.js'
+import {
+  findWebFetchDomainPermissionRule,
+  getRuleByContentsForTool,
+  shouldWebFetchAllowRulesSkipAsk,
+} from '../../utils/permissions/permissions.js'
 import { isPreapprovedHost } from './preapproved.js'
 import { DESCRIPTION, WEB_FETCH_TOOL_NAME } from './prompt.js'
 import {
@@ -133,7 +136,7 @@ export const WebFetchTool = buildTool({
       ? ruleContent.slice('domain:'.length)
       : ruleContent
 
-    const denyRule = findDomainPermissionRule(
+    const denyRule = findWebFetchDomainPermissionRule(
       getRuleByContentsForTool(permissionContext, WebFetchTool, 'deny'),
       ruleHostname,
     )
@@ -148,7 +151,25 @@ export const WebFetchTool = buildTool({
       }
     }
 
-    const askRule = findDomainPermissionRule(
+    const skipAskPolicy = shouldWebFetchAllowRulesSkipAsk()
+    const allowRule = findWebFetchDomainPermissionRule(
+      getRuleByContentsForTool(permissionContext, WebFetchTool, 'allow'),
+      ruleHostname,
+    )
+    // When managed policy enables webFetchAllowRulesSkipAsk, a hostname allow
+    // rule beats broader ask rules. Deny rules were already checked above.
+    if (skipAskPolicy && allowRule) {
+      return {
+        behavior: 'allow',
+        updatedInput: input,
+        decisionReason: {
+          type: 'rule',
+          rule: allowRule,
+        },
+      }
+    }
+
+    const askRule = findWebFetchDomainPermissionRule(
       getRuleByContentsForTool(permissionContext, WebFetchTool, 'ask'),
       ruleHostname,
     )
@@ -164,10 +185,6 @@ export const WebFetchTool = buildTool({
       }
     }
 
-    const allowRule = findDomainPermissionRule(
-      getRuleByContentsForTool(permissionContext, WebFetchTool, 'allow'),
-      ruleHostname,
-    )
     if (allowRule) {
       return {
         behavior: 'allow',

@@ -79,6 +79,12 @@ export const PermissionsSchema = lazySchema(() =>
         .describe(
           'When true, Read, Grep, Glob, and LSP refuse reads outside the working directories in every permission mode, including bypassPermissions.',
         ),
+      webFetchAllowRulesSkipAsk: z
+        .boolean()
+        .optional()
+        .describe(
+          'When true (and set in managed settings), WebFetch allow rules for a hostname skip ask rules for the same hostname.',
+        ),
     })
     .passthrough(),
 )
