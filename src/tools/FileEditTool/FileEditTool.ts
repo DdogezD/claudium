@@ -39,6 +39,7 @@ import { validateInputForSettingsFileEdit } from '../../utils/settings/validateE
 import { NOTEBOOK_EDIT_TOOL_NAME } from '../NotebookEditTool/constants.js'
 import {
   assertFileGuardSnapshot,
+  assertFileWritableForPerforce,
   readFileSyncWithMetadataGuarded,
   recordFileGuardSnapshot,
   takeFileGuardSnapshot,
@@ -401,6 +402,7 @@ export const FileEditTool = buildTool({
       absoluteFilePath,
     )
     assertFileGuardSnapshot(guardSnapshot)
+    assertFileWritableForPerforce(absoluteFilePath, guardSnapshot.resolvedPath)
 
     // Discover skills from this file's path (fire-and-forget, non-blocking)
     // Skip in simple mode - no skills available

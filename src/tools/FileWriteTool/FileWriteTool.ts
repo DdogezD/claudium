@@ -33,6 +33,7 @@ import { FILE_UNEXPECTEDLY_MODIFIED_ERROR } from '../FileEditTool/constants.js'
 import { gitDiffSchema, hunkSchema } from '../FileEditTool/types.js'
 import {
   assertFileGuardSnapshot,
+  assertFileWritableForPerforce,
   readFileSyncWithMetadataGuarded,
   recordFileGuardSnapshot,
   takeFileGuardSnapshot,
@@ -226,6 +227,7 @@ export const FileWriteTool = buildTool({
     const dir = dirname(fullFilePath)
     const guardSnapshot = takeFileGuardSnapshot(FileWriteTool.name, fullFilePath)
     assertFileGuardSnapshot(guardSnapshot)
+    assertFileWritableForPerforce(fullFilePath, guardSnapshot.resolvedPath)
 
     // Discover skills from this file's path (fire-and-forget, non-blocking)
     const cwd = getCwd()

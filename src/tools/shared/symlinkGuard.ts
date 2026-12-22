@@ -6,6 +6,7 @@ import {
   getFsImplementation,
   resolveDeepestExistingAncestorSync,
 } from '../../utils/fsOperations.js'
+import { isEnvTruthy } from '../../utils/envUtils.js'
 import { expandPath } from '../../utils/path.js'
 
 const O_NOFOLLOW = fs.constants.O_NOFOLLOW ?? 0
@@ -182,6 +183,41 @@ export function createFileGuardSnapshot(filePath: string): FileGuardSnapshot {
     isSpecial: state.isSpecial,
     isUnc: false,
     createdAt: Date.now(),
+  }
+}
+
+/**
+ * In Perforce mode, refuse to overwrite an existing read-only file because it
+ * has not been checked out for edit. On POSIX a file with no write bits set is
+ * read-only. New files are allowed, and non-POSIX platforms are skipped.
+ */
+export function assertFileWritableForPerforce(
+  filePath: string,
+  resolvedPath?: string,
+): void {
+  if (!isEnvTruthy(process.env.CLAUDE_CODE_PERFORCE_MODE)) {
+    return
+  }
+  if (process.platform === 'win32') {
+    return
+  }
+
+  const targetPath = resolvedPath ?? createFileGuardSnapshot(filePath).resolvedPath
+  let stats: fs.Stats
+  try {
+    stats = fs.statSync(targetPath)
+  } catch (error) {
+    const code = errnoCode(error)
+    if (code === 'ENOENT' || code === 'ENOTDIR') {
+      return
+    }
+    throw error
+  }
+
+  if ((stats.mode & 0o222) === 0) {
+    throw new Error(
+      `File is read-only — it has not been opened for edit in Perforce. Run \`p4 edit ${filePath}\` to check it out, then retry. Do not chmod the file writable; that bypasses Perforce tracking.`,
+    )
   }
 }
 
