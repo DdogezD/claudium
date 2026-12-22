@@ -1004,6 +1004,15 @@ export const SettingsSchema = lazySchema(() =>
           'Terminal UI renderer: "default" for the classic inline renderer, ' +
             '"fullscreen" for flicker-free fullscreen rendering. Takes effect on restart.',
         ),
+      modelProposedGoals: z
+        .enum(['auto', 'alwaysAsk', 'disabled'])
+        .optional()
+        .describe(
+          'Controls the ProposeGoal tool (model-proposed session goals). ' +
+            '"auto" (default when absent) lets the model choose per proposal whether to ask ' +
+            'for approval via its ask_user parameter; "alwaysAsk" routes every model-proposed ' +
+            'goal through the approval dialog; "disabled" turns the tool off. A typed /goal is unaffected.',
+        ),
       ...(feature('KAIROS_BRIEF')
         ? {
             defaultView: z

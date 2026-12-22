@@ -23,6 +23,8 @@ import { AskUserQuestionPermissionRequest } from './AskUserQuestionPermissionReq
 import { BashPermissionRequest } from './BashPermissionRequest/BashPermissionRequest.js'
 import { EnterPlanModePermissionRequest } from './EnterPlanModePermissionRequest/EnterPlanModePermissionRequest.js'
 import { ExitPlanModePermissionRequest } from './ExitPlanModePermissionRequest/ExitPlanModePermissionRequest.js'
+import { ProposeGoalPermissionRequest } from './ProposeGoalPermissionRequest/ProposeGoalPermissionRequest.js'
+import { ProposeGoalTool } from '../../tools/ProposeGoalTool/ProposeGoalTool.js'
 import { FallbackPermissionRequest } from './FallbackPermissionRequest.js'
 import { FileEditPermissionRequest } from './FileEditPermissionRequest/FileEditPermissionRequest.js'
 import { FilesystemPermissionRequest } from './FilesystemPermissionRequest/FilesystemPermissionRequest.js'
@@ -61,6 +63,8 @@ function permissionComponentForTool(
       return SkillPermissionRequest
     case AskUserQuestionTool:
       return AskUserQuestionPermissionRequest
+    case ProposeGoalTool:
+      return ProposeGoalPermissionRequest
     case GlobTool:
     case GrepTool:
     case FileReadTool:
