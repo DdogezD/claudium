@@ -823,6 +823,10 @@ export const UserPromptSubmitHookSpecificOutputSchema = lazySchema(() =>
   z.object({
     hookEventName: z.literal('UserPromptSubmit'),
     additionalContext: z.string().optional(),
+    sessionTitle: z
+      .string()
+      .describe('Set the session title for the current session')
+      .optional(),
   }),
 )
 

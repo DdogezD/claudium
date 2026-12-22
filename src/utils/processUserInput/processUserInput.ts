@@ -5,9 +5,11 @@ import type {
   ImageBlockParam,
 } from '@anthropic-ai/sdk/resources/messages.mjs'
 import { randomUUID } from 'crypto'
+import type { UUID } from 'crypto'
 import type { QuerySource } from 'src/constants/querySource.js'
 
 import { getContentText } from 'src/utils/messages.js'
+import { getSessionId } from '../../bootstrap/state.js'
 import {
   type LocalJSXCommandContext,
 } from '../../commands.js'
@@ -50,6 +52,7 @@ import {
   createUserMessage,
 } from '../messages.js'
 import { queryCheckpoint } from '../queryProfiler.js'
+import { saveCustomTitle } from '../sessionStorage.js'
 import { processTextPrompt } from './processTextPrompt.js'
 export type ProcessUserInputContext = ToolUseContext & LocalJSXCommandContext
 
@@ -169,6 +172,16 @@ export async function processUserInput({
     context,
     context.requestPrompt,
   )) {
+    if (hookResult.sessionTitle) {
+      try {
+        await saveCustomTitle(getSessionId() as UUID, hookResult.sessionTitle)
+      } catch (error) {
+        // Failing to persist the title must not break prompt submission.
+        // eslint-disable-next-line no-console
+        console.error('Failed to save session title from hook:', error)
+      }
+    }
+
     // We only care about the result
     if (hookResult.message?.type === 'progress') {
       continue

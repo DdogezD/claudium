@@ -336,6 +336,7 @@ export interface HookResult {
   permissionBehavior?: 'ask' | 'deny' | 'allow' | 'passthrough'
   hookPermissionDecisionReason?: string
   additionalContext?: string
+  sessionTitle?: string
   initialUserMessage?: string
   updatedInput?: Record<string, unknown>
   updatedMCPToolOutput?: unknown
@@ -357,6 +358,7 @@ export type AggregatedHookResult = {
   hookSource?: string
   permissionBehavior?: PermissionResult['behavior']
   additionalContexts?: string[]
+  sessionTitle?: string
   initialUserMessage?: string
   updatedInput?: Record<string, unknown>
   updatedMCPToolOutput?: unknown
@@ -449,6 +451,7 @@ function parseHookOutput(stdout: string): {
           'for UserPromptSubmit': {
             hookEventName: '"UserPromptSubmit"',
             additionalContext: 'string (required)',
+            sessionTitle: 'string (optional) - Set the session title',
           },
           'for PostToolUse': {
             hookEventName: '"PostToolUse"',
@@ -640,6 +643,12 @@ function processHookJSONOutput({
         break
       case 'UserPromptSubmit':
         result.additionalContext = json.hookSpecificOutput.additionalContext
+        if (
+          typeof json.hookSpecificOutput.sessionTitle === 'string' &&
+          json.hookSpecificOutput.sessionTitle.trim().length > 0
+        ) {
+          result.sessionTitle = json.hookSpecificOutput.sessionTitle.trim()
+        }
         break
       case 'SessionStart':
         result.additionalContext = json.hookSpecificOutput.additionalContext
@@ -2847,6 +2856,12 @@ async function* executeHooks({
     if (result.blocked !== undefined) {
       yield {
         blocked: result.blocked,
+      }
+    }
+
+    if (result.sessionTitle) {
+      yield {
+        sessionTitle: result.sessionTitle,
       }
     }
 
