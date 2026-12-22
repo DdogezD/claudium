@@ -36,6 +36,7 @@ import { logError } from '../../utils/log.js'
 import { getMaxThinkingTokensForModel } from '../../utils/context.js'
 import { createUserMessage } from '../../utils/messages.js'
 import { resolveModelProfileModel } from '../../utils/model/modelProfiles.js'
+import { applyModelOverride } from '../../utils/model/modelStrings.js'
 import { jsonParse, jsonStringify } from '../../utils/slowOperations.js'
 import { asSystemPrompt } from '../../utils/systemPromptType.js'
 import { getAuxiliaryThinkingConfig } from '../../utils/thinking.js'
@@ -206,6 +207,24 @@ function makeOutputFromSearchResponse(
   }
 }
 
+/**
+ * Resolve the model used for the web search subquery. The
+ * CLAUDE_CODE_WEB_SEARCH_MODEL env var takes precedence when non-empty;
+ * otherwise fall back to the subagent profile model and finally the main
+ * loop model.
+ */
+export function resolveWebSearchModel(context: {
+  options: { mainLoopModel: string }
+}): string {
+  const envModel = process.env.CLAUDE_CODE_WEB_SEARCH_MODEL?.trim()
+  if (envModel) {
+    return applyModelOverride(envModel)
+  }
+  return (
+    resolveModelProfileModel('subagent') ?? context.options.mainLoopModel
+  )
+}
+
 export const WebSearchTool = buildTool({
   name: WEB_SEARCH_TOOL_NAME,
   searchHint: 'search the web for current information',
@@ -328,8 +347,7 @@ export const WebSearchTool = buildTool({
     // grounding, and the rerank hook is only invoked from the SearXNG
     // branch in queryModel.
     const searxngActive = hasSearxngWebSearchOverride()
-    const subqueryModel =
-      resolveModelProfileModel('subagent') ?? context.options.mainLoopModel
+    const subqueryModel = resolveWebSearchModel(context)
     const inheritedEffort = resolveAppliedEffort(
       context.options.mainLoopModel,
       appState.effortValue,
