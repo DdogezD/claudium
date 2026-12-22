@@ -33,9 +33,10 @@ export function statusLineShouldDisplay(settings: ReadonlySettings): boolean {
   return settings?.statusLine !== undefined;
 }
 /**
- * Detect the current linked git worktree name from the .git file's
- * `gitdir: .../.git/worktrees/<name>` pointer. Returns undefined for regular
- * repositories, submodules, and non-git directories.
+ * Detect the current linked git worktree name from cwd. Returns the worktree
+ * directory name from the `.git` file's `gitdir: .../.git/worktrees/<name>`
+ * pointer, or undefined when cwd is not inside a linked worktree (regular
+ * repos and submodules return undefined).
  */
 export function detectGitWorktreeName(cwd: string = getCwd()): string | undefined {
   try {
@@ -55,6 +56,27 @@ export function detectGitWorktreeName(cwd: string = getCwd()): string | undefine
   } catch {
     return undefined;
   }
+}
+
+/**
+ * Convert a status line refreshInterval setting (seconds) into milliseconds.
+ * Returns undefined when unset or invalid so no timer is created.
+ */
+export function getStatusLineRefreshIntervalMs(refreshIntervalSeconds: number | undefined): number | undefined {
+  if (typeof refreshIntervalSeconds !== 'number' || !Number.isFinite(refreshIntervalSeconds)) return undefined;
+  if (refreshIntervalSeconds <= 0) return undefined;
+  return refreshIntervalSeconds * 1000;
+}
+
+/**
+ * Start the periodic status line refresh timer. Returns a cleanup function.
+ * No-op when refreshInterval is unset/invalid.
+ */
+export function scheduleStatusLineRefresh(refreshIntervalSeconds: number | undefined, callback: () => void): () => void {
+  const intervalMs = getStatusLineRefreshIntervalMs(refreshIntervalSeconds);
+  if (intervalMs === undefined) return () => {};
+  const timer = setInterval(callback, intervalMs);
+  return () => clearInterval(timer);
 }
 
 export function buildStatusLineCommandInput(permissionMode: PermissionMode, exceeds200kTokens: boolean, settings: ReadonlySettings, messages: Message[], addedDirs: string[], mainLoopModel: ModelName, vimMode?: VimMode): StatusLineCommandInput {
@@ -307,6 +329,15 @@ function StatusLineInner({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     // biome-ignore lint/correctness/useExhaustiveDependencies: intentional
   }, []); // Only run once on mount, not when doUpdate changes
+
+  // Periodic refresh when statusLine.refreshInterval is configured. The timer
+  // resets when the refresh interval or status line command changes.
+  const statusLineRefreshInterval = settings?.statusLine?.refreshInterval;
+  useEffect(() => {
+    return scheduleStatusLineRefresh(statusLineRefreshInterval, () => {
+      void doUpdate();
+    });
+  }, [statusLineRefreshInterval, statusLineCommand, doUpdate]);
 
   // Get padding from settings or default to 0
   const paddingX = settings?.statusLine?.padding ?? 0;

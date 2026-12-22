@@ -664,6 +664,14 @@ export const SettingsSchema = lazySchema(() =>
           type: z.literal('command'),
           command: z.string(),
           padding: z.number().optional(),
+          refreshInterval: z
+            .number()
+            .int()
+            .min(1)
+            .optional()
+            .describe(
+              'Re-run the status line command every N seconds in addition to event-driven updates',
+            ),
         })
         .optional()
         .describe('Custom status line display configuration'),
