@@ -62,6 +62,12 @@ function buildHookSchemas() {
       .describe(
         'If true, hook runs in background and wakes the model on exit code 2 (blocking error). Implies async.',
       ),
+    onFailure: z
+      .enum(['continue', 'block'])
+      .optional()
+      .describe(
+        "What to do if the hook fails (cannot start, times out, is aborted, or exits non-zero other than 2). 'continue' (default) reports the failure without blocking; 'block' turns the failure into a blocking result.",
+      ),
   })
 
   const PromptHookSchema = z.object({
@@ -123,6 +129,12 @@ function buildHookSchemas() {
       .boolean()
       .optional()
       .describe('If true, hook runs once and is removed after execution'),
+    onFailure: z
+      .enum(['continue', 'block'])
+      .optional()
+      .describe(
+        "What to do if the hook fails (request error, non-2xx response, or timeout). 'continue' (default) reports the failure without blocking; 'block' turns the failure into a blocking result.",
+      ),
   })
 
   const AgentHookSchema = z.object({

@@ -343,6 +343,7 @@ export interface HookResult {
   elicitationResponse?: ElicitationResponse
   watchPaths?: string[]
   elicitationResultResponse?: ElicitationResponse
+  blocked?: boolean
   retry?: boolean
   hook: HookCommand | HookCallback | FunctionHook
 }
@@ -363,7 +364,32 @@ export type AggregatedHookResult = {
   watchPaths?: string[]
   elicitationResponse?: ElicitationResponse
   elicitationResultResponse?: ElicitationResponse
+  blocked?: boolean
   retry?: boolean
+}
+
+/**
+ * Build a blocking HookResult for a failed command/HTTP hook configured with
+ * `onFailure: 'block'`. Keeps the failure text as the blocking reason.
+ */
+function buildFailureBlockingResult({
+  hook,
+  command,
+  reason,
+}: {
+  hook: Extract<HookCommand, { type: 'command' | 'http' }>
+  command: string
+  reason: string
+}): HookResult {
+  return {
+    blockingError: {
+      blockingError: reason || 'Hook failed',
+      command,
+    },
+    outcome: 'blocking',
+    blocked: true,
+    hook,
+  }
 }
 
 /**
@@ -2286,6 +2312,14 @@ async function* executeHooks({
             exitCode: undefined,
             outcome: 'cancelled',
           })
+          if (isBlockOnFailureHook(hook)) {
+            yield buildFailureBlockingResult({
+              hook,
+              command: hook.url,
+              reason: 'Hook cancelled',
+            })
+            return
+          }
           yield {
             message: createAttachmentMessage({
               type: 'hook_cancelled',
@@ -2312,6 +2346,14 @@ async function* executeHooks({
             exitCode: httpResult.statusCode,
             outcome: 'error',
           })
+          if (isBlockOnFailureHook(hook)) {
+            yield buildFailureBlockingResult({
+              hook,
+              command: hook.url,
+              reason: stderr,
+            })
+            return
+          }
           yield {
             message: createAttachmentMessage({
               type: 'hook_non_blocking_error',
@@ -2343,6 +2385,14 @@ async function* executeHooks({
             exitCode: httpResult.statusCode,
             outcome: 'error',
           })
+          if (isBlockOnFailureHook(hook)) {
+            yield buildFailureBlockingResult({
+              hook,
+              command: hook.url,
+              reason: `JSON validation failed: ${httpValidationError}`,
+            })
+            return
+          }
           yield {
             message: createAttachmentMessage({
               type: 'hook_non_blocking_error',
@@ -2449,6 +2499,14 @@ async function* executeHooks({
           exitCode: result.status,
           outcome: 'cancelled',
         })
+        if (isBlockOnFailureHook(hook)) {
+          yield buildFailureBlockingResult({
+            hook,
+            command: hookCommand,
+            reason: result.output || result.stderr || 'Hook cancelled',
+          })
+          return
+        }
         yield {
           message: createAttachmentMessage({
             type: 'hook_cancelled',
@@ -2461,6 +2519,34 @@ async function* executeHooks({
           outcome: 'cancelled' as const,
           hook,
         }
+        return
+      }
+
+      // A failing hook with onFailure: 'block' is a failure regardless of
+      // whether it printed JSON, so handle it before JSON output processing.
+      if (
+        result.status !== 0 &&
+        result.status !== 2 &&
+        isBlockOnFailureHook(hook)
+      ) {
+        emitHookResponse({
+          hookId,
+          hookName,
+          hookEvent,
+          output: result.output,
+          stdout: result.stdout,
+          stderr: result.stderr,
+          exitCode: result.status,
+          outcome: 'error',
+        })
+        yield buildFailureBlockingResult({
+          hook,
+          command: hookCommand,
+          reason:
+            result.stderr.trim() ||
+            result.output.trim() ||
+            `Hook failed with exit code ${result.status}`,
+        })
         return
       }
 
@@ -2480,6 +2566,14 @@ async function* executeHooks({
           exitCode: 1,
           outcome: 'error',
         })
+        if (isBlockOnFailureHook(hook)) {
+          yield buildFailureBlockingResult({
+            hook,
+            command: hookCommand,
+            reason: `JSON validation failed: ${validationError}`,
+          })
+          return
+        }
         yield {
           message: createAttachmentMessage({
             type: 'hook_non_blocking_error',
@@ -2647,6 +2741,17 @@ async function* executeHooks({
         exitCode: result.status,
         outcome: 'error',
       })
+      if (isBlockOnFailureHook(hook)) {
+        yield buildFailureBlockingResult({
+          hook,
+          command: hookCommand,
+          reason:
+            result.stderr.trim() ||
+            result.output.trim() ||
+            `Hook failed with exit code ${result.status}`,
+        })
+        return
+      }
       yield {
         message: createAttachmentMessage({
           type: 'hook_non_blocking_error',
@@ -2679,6 +2784,14 @@ async function* executeHooks({
         exitCode: 1,
         outcome: 'error',
       })
+      if (isBlockOnFailureHook(hook)) {
+        yield buildFailureBlockingResult({
+          hook,
+          command: hookCommand,
+          reason: `Failed to run: ${errorMessage}`,
+        })
+        return
+      }
       yield {
         message: createAttachmentMessage({
           type: 'hook_non_blocking_error',
@@ -2727,6 +2840,13 @@ async function* executeHooks({
     if (result.blockingError) {
       yield {
         blockingError: result.blockingError,
+      }
+    }
+
+    // Propagate failure blocking (onFailure: 'block') so consumers can observe it
+    if (result.blocked !== undefined) {
+      yield {
+        blocked: result.blocked,
       }
     }
 
@@ -2899,6 +3019,22 @@ async function* executeHooks({
   const totalDurationMs = Date.now() - batchStartTime
   getStatsStore()?.observe('hook_duration_ms', totalDurationMs)
   addToTurnHookDuration(totalDurationMs)
+}
+
+/**
+ * Helper to decide whether a hook failure should become a blocking result.
+ * Only command and HTTP hooks support the `onFailure: 'block'` option; exit
+ * code 2 and JSON decision:block are already blocking independently.
+ */
+function isBlockOnFailureHook<
+  T extends
+    | { type: string; onFailure?: 'continue' | 'block' }
+    | HookCommand,
+>(hook: T): hook is Extract<T, { type: 'command' | 'http' }> {
+  return (
+    (hook.type === 'command' || hook.type === 'http') &&
+    hook.onFailure === 'block'
+  )
 }
 
 export type HookOutsideReplResult = {
@@ -3123,7 +3259,7 @@ async function executeHooksOutsideREPL({
               command: hook.url,
               succeeded: false,
               output: 'Hook cancelled',
-              blocked: false,
+              blocked: isBlockOnFailureHook(hook),
             }
           }
 
@@ -3138,7 +3274,7 @@ async function executeHooksOutsideREPL({
               command: hook.url,
               succeeded: false,
               output: errMsg,
-              blocked: false,
+              blocked: isBlockOnFailureHook(hook),
             }
           }
 
@@ -3191,7 +3327,7 @@ async function executeHooksOutsideREPL({
             command: hook.url,
             succeeded: false,
             output: errorMessage,
-            blocked: false,
+            blocked: isBlockOnFailureHook(hook),
           }
         }
       }
@@ -3224,7 +3360,7 @@ async function executeHooksOutsideREPL({
             command: hook.command,
             succeeded: false,
             output: 'Hook cancelled',
-            blocked: false,
+            blocked: isBlockOnFailureHook(hook),
           }
         }
 
@@ -3251,11 +3387,17 @@ async function executeHooksOutsideREPL({
           !isAsyncHookJSONOutput(json) &&
           isSyncHookJSONOutput(json) &&
           json.decision === 'block'
-        const blocked = result.status === 2 || !!jsonBlocked
+        const failed = result.status !== 0 && result.status !== 2
+        const blocked =
+          result.status === 2 ||
+          !!jsonBlocked ||
+          (failed && isBlockOnFailureHook(hook))
 
         // For successful hooks (exit code 0), use stdout; for failed hooks, use stderr
         const output =
-          result.status === 0 ? result.stdout || '' : result.stderr || ''
+          result.status === 0
+            ? result.stdout || ''
+            : result.stderr || (result.output || '')
 
         const watchPaths =
           json &&
@@ -3290,7 +3432,7 @@ async function executeHooksOutsideREPL({
           command: hook.command,
           succeeded: false,
           output: errorMessage,
-          blocked: false,
+          blocked: isBlockOnFailureHook(hook),
         }
       }
     },

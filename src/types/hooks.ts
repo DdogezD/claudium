@@ -271,6 +271,7 @@ export type HookResult = {
   updatedInput?: Record<string, unknown>
   updatedMCPToolOutput?: unknown
   permissionRequestResult?: PermissionRequestResult
+  blocked?: boolean
   retry?: boolean
 }
 
@@ -286,5 +287,6 @@ export type AggregatedHookResult = {
   updatedInput?: Record<string, unknown>
   updatedMCPToolOutput?: unknown
   permissionRequestResult?: PermissionRequestResult
+  blocked?: boolean
   retry?: boolean
 }
