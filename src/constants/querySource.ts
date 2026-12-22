@@ -24,6 +24,7 @@ export type QuerySource =
   | 'bash_extract_prefix'
   | 'extract_memories'
   | 'generate_session_title'
+  | 'goal_check'
   | 'hook_agent'
   | 'hook_prompt'
   | 'magic_docs'

@@ -63,6 +63,7 @@ import branch from './commands/branch/index.js'
 import agents from './commands/agents/index.js'
 import plugin from './commands/plugin/index.js'
 import reload from './commands/reload/index.js'
+import goal from './commands/goal/index.js'
 import rewind from './commands/rewind/index.js'
 import heapDump from './commands/heapdump/index.js'
 // mockLimits removed (Anthropic billing stripped)
@@ -172,6 +173,7 @@ const COMMANDS = memoize((): Command[] => [
   heapDump,
   help,
   init,
+  goal,
   keybindings,
   mcp,
   memory,

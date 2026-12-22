@@ -33,6 +33,11 @@ import {
 import type { SystemPrompt } from '../utils/systemPromptType.js'
 import { getTaskListId, listTasks } from '../utils/tasks.js'
 import { getAgentName, getTeamName, isTeammate } from '../utils/teammate.js'
+import { getSessionId } from '../bootstrap/state.js'
+import {
+  isGoalEligibleQuery,
+  runGoalStopCheck,
+} from '../services/goal/goalChecker.js'
 
 /* eslint-disable @typescript-eslint/no-require-imports */
 const extractMemoriesModule = feature('EXTRACT_MEMORIES')
@@ -379,6 +384,35 @@ export async function* handleStopHooks(
       if (teammateBlockingErrors.length > 0) {
         return {
           blockingErrors: teammateBlockingErrors,
+          preventContinuation: false,
+        }
+      }
+    }
+
+    // Goal continuation runs only for the top-level session (never subagents
+    // or teammates) and only after regular Stop hooks allow the stop.
+    if (isGoalEligibleQuery(querySource, toolUseContext.agentId)) {
+      const goalOutcome = await runGoalStopCheck({
+        messages: [...messagesForQuery, ...assistantMessages],
+        signal: toolUseContext.abortController.signal,
+        sessionId: getSessionId(),
+      })
+      for (const message of goalOutcome.systemMessages) {
+        yield message
+      }
+      if (goalOutcome.preventContinuation) {
+        if (
+          toolUseContext.abortController.signal.aborted &&
+          toolUseContext.abortController.signal.reason !== 'interrupt'
+        ) {
+          yield createUserInterruptionMessage({ toolUse: false })
+        }
+        return { blockingErrors: [], preventContinuation: true }
+      }
+      if (goalOutcome.blockingMessage) {
+        yield goalOutcome.blockingMessage
+        return {
+          blockingErrors: [goalOutcome.blockingMessage],
           preventContinuation: false,
         }
       }

@@ -39,6 +39,7 @@ import {
   initTaskOutputAsSymlink,
 } from '../../utils/task/diskOutput.js'
 import { getCurrentWorktreeSession } from '../../utils/worktree.js'
+import { clearGoal } from '../../services/goal/goalState.js'
 import { clearSessionCaches } from './caches.js'
 
 export async function clearConversation({
@@ -174,6 +175,10 @@ export async function clearConversation({
 
   // Clear plan slug cache so a new plan file is used after /clear
   clearAllPlanSlugs()
+
+  // Clear the active goal along with the conversation so the new session
+  // starts without a completion condition.
+  clearGoal()
 
   // Clear cached session metadata (title, tag, agent name/color)
   // so the new session doesn't inherit the previous session's identity

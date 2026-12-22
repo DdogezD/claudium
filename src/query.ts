@@ -113,6 +113,10 @@ import { createAntiRepetitionPrompt } from './services/antiRepetition/prompt.js'
 import type { RepetitionHit } from './services/antiRepetition/types.js'
 import { RepeatToolReminderTracker } from './services/antiLoop/repeatToolReminder.js'
 import { createAntiLoopReminder } from './services/antiLoop/antiLoopMessages.js'
+import {
+  isGoalEligibleQuery,
+  pauseGoalOnAbort,
+} from './services/goal/goalChecker.js'
 
 export type StreamResetEvent = {
   type: 'stream_reset'
@@ -232,7 +236,34 @@ export async function* query(
   Terminal
 > {
   const consumedCommandUuids: string[] = []
-  const terminal = yield* queryLoop(params, consumedCommandUuids)
+  // Watch for user aborts before the loop starts so an interrupt pauses the
+  // goal even if cancellation closes the generator early. Backgrounding
+  // (Ctrl+B) is not a user stop and leaves the goal active.
+  let pausedGoalMessage: ReturnType<typeof pauseGoalOnAbort> | undefined
+  let removeGoalAbortListener: (() => void) | undefined
+  if (isGoalEligibleQuery(params.querySource, params.toolUseContext.agentId)) {
+    const signal = params.toolUseContext.abortController.signal
+    const onAbort = (): void => {
+      pausedGoalMessage ??= pauseGoalOnAbort({ signal })
+    }
+    if (signal.aborted) {
+      onAbort()
+    } else {
+      signal.addEventListener('abort', onAbort, { once: true })
+      removeGoalAbortListener = () => {
+        signal.removeEventListener('abort', onAbort)
+      }
+    }
+  }
+  let terminal: Terminal
+  try {
+    terminal = yield* queryLoop(params, consumedCommandUuids)
+  } finally {
+    removeGoalAbortListener?.()
+  }
+  if (pausedGoalMessage) {
+    yield pausedGoalMessage
+  }
   // Only reached if queryLoop returned normally. Skipped on throw (error
   // propagates through yield*) and on .return() (Return completion closes
   // both generators). This gives the same asymmetric started-without-completed
