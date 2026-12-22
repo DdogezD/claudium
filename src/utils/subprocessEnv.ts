@@ -1,3 +1,4 @@
+import { getSessionId } from '../bootstrap/state.js'
 import { isEnvTruthy } from './envUtils.js'
 
 /**
@@ -75,10 +76,34 @@ const GHA_SUBPROCESS_SCRUB = [
  * automatically when `allowed_non_write_users` is configured — the flag that
  * exposes a workflow to untrusted content (prompt injection surface).
  */
+/**
+ * Build the session id override injected into child process environments.
+ * Matches the `session_id` passed to hooks. An explicit override for
+ * CLAUDE_CODE_SESSION_ID always wins.
+ */
+export function buildSessionEnvOverrides(
+  overrides?: NodeJS.ProcessEnv,
+): NodeJS.ProcessEnv {
+  if (overrides && overrides.CLAUDE_CODE_SESSION_ID !== undefined) {
+    return overrides
+  }
+  const sessionId = getSessionId()
+  if (!sessionId) {
+    return overrides ?? {}
+  }
+  return {
+    ...overrides,
+    CLAUDE_CODE_SESSION_ID: sessionId,
+  }
+}
+
 export function subprocessEnv(
   overrides?: NodeJS.ProcessEnv,
 ): NodeJS.ProcessEnv {
-  const env = sanitizeChildProcessEnv({ ...process.env, ...overrides })
+  const env = sanitizeChildProcessEnv({
+    ...process.env,
+    ...buildSessionEnvOverrides(overrides),
+  })
 
   if (!isEnvTruthy(process.env.CLAUDE_CODE_SUBPROCESS_ENV_SCRUB)) {
     return env

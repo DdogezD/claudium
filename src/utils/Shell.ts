@@ -5,7 +5,7 @@ import memoize from 'lodash-es/memoize.js'
 import { isAbsolute, resolve } from 'path'
 import { join as posixJoin } from 'path/posix'
 
-import { getOriginalCwd, setCwdState } from '../bootstrap/state.js'
+import { getOriginalCwd, getSessionId, setCwdState } from '../bootstrap/state.js'
 import { generateTaskId } from '../Task.js'
 import { pwd } from './cwd.js'
 import { logForDebugging } from './debug.js'
@@ -315,6 +315,7 @@ export async function exec(
         SHELL: shellType === 'bash' ? binShell : undefined,
         GIT_EDITOR: 'true',
         CLAUDECODE: '1',
+        CLAUDE_CODE_SESSION_ID: getSessionId(),
         ...envOverrides,
       }),
       cwd,
