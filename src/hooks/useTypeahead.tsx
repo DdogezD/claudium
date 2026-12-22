@@ -689,7 +689,7 @@ export function useTypeahead({
     // Handle directory completion for commands
     if (mode === 'prompt' && isCommandInput(value) && effectiveCursorOffset > 0) {
       const parsedCommand = extractCommandNameAndArgs(value);
-      if (parsedCommand && parsedCommand.commandName === 'add-dir' && parsedCommand.args) {
+      if (parsedCommand && (parsedCommand.commandName === 'add-dir' || parsedCommand.commandName === 'cd') && parsedCommand.args) {
         const {
           args
         } = parsedCommand;
@@ -1003,7 +1003,7 @@ export function useTypeahead({
       } else if (suggestionType === 'directory' && suggestions.length > 0) {
         const suggestion = suggestions[index];
         if (suggestion) {
-          // Check if this is a command context (e.g., /add-dir) or general path completion
+          // Check if this is a command context (e.g., /add-dir, /cd) or general path completion
           const isInCommandContext = isCommandInput(input);
           let newInput: string;
           if (isInCommandContext) {
@@ -1243,7 +1243,7 @@ export function useTypeahead({
       }
     } else if (suggestionType === 'directory' && selectedSuggestion < suggestions.length) {
       if (suggestion) {
-        // In command context (e.g., /add-dir), Enter submits the command
+        // In command context (e.g., /add-dir, /cd), Enter submits the command
         // rather than applying the directory suggestion. Just clear
         // suggestions and let the submit handler process the current input.
         if (isCommandInput(input)) {

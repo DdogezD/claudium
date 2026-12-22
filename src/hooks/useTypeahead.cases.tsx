@@ -90,8 +90,9 @@ stubModule('../utils/suggestions/commandSuggestions.js', {
   getBestCommandMatch: () => null,
   isCommandInput: (input: string) => input.startsWith('/'),
 })
+const directoryCompletions = mock(async (_partial: string): Promise<SuggestionItem[]> => [])
 stubModule('../utils/suggestions/directoryCompletion.js', {
-  getDirectoryCompletions: async () => [], getPathCompletions: async () => [],
+  getDirectoryCompletions: directoryCompletions, getPathCompletions: async () => [],
   isPathLikeToken: () => false,
 })
 stubModule('../utils/suggestions/shellHistoryCompletion.js', { getShellHistoryCompletion: async () => null })
@@ -237,6 +238,8 @@ const ids = () => result.suggestions.map(item => item.id)
 beforeEach(() => {
   remoteOptions = []
   listeners.clear()
+  directoryCompletions.mockReset()
+  directoryCompletions.mockImplementation(async () => [])
   getModelOptions.mockClear()
   refreshDiscoveredModels.mockClear()
   subscribeModelDiscovery.mockClear()
@@ -417,5 +420,37 @@ describe('useTypeahead model completion with an offline source', () => {
     expect(inputBoxSubmit).toHaveBeenCalledTimes(1)
     expect(inputBoxSubmit).toHaveBeenCalledWith('/model vendor/manual-id')
     expect(submit).not.toHaveBeenCalled()
+  })
+})
+
+describe('useTypeahead directory completion for /cd', () => {
+  const srcSuggestion: SuggestionItem = {
+    id: 'src',
+    displayText: 'src/',
+    description: 'directory',
+    metadata: { type: 'directory' },
+  }
+
+  test('suggests subdirectories for the /cd path argument like /add-dir', async () => {
+    directoryCompletions.mockImplementation(async partial => partial === 'sr' ? [srcSuggestion] : [])
+    await mount('/cd sr')
+    await flush()
+    expect(directoryCompletions).toHaveBeenCalledWith('sr')
+    expect(result.suggestionType).toBe('directory')
+    expect(ids()).toEqual(['src'])
+  })
+
+  test('accepting a /cd directory suggestion appends the subtree path', async () => {
+    directoryCompletions.mockImplementation(async partial => partial === 'sr' ? [srcSuggestion] : [])
+    await mount('/cd sr')
+    await flush()
+    await binding('autocomplete:accept')
+    expect(currentInput).toBe('/cd src/')
+    expect(currentCursor).toBe('/cd src/'.length)
+  })
+
+  test('does not treat unrelated commands as directory arguments', async () => {
+    await mount('/model ')
+    expect(directoryCompletions).not.toHaveBeenCalled()
   })
 })

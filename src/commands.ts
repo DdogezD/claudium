@@ -3,6 +3,7 @@ import addDir from './commands/add-dir/index.js'
 import autofixPr from './commands/autofix-pr/index.js'
 import backfillSessions from './commands/backfill-sessions/index.js'
 import btw from './commands/btw/index.js'
+import cd from './commands/cd/index.js'
 import goodClaude from './commands/good-claude/index.js'
 import issue from './commands/issue/index.js'
 // feedback import removed (Anthropic API feedback stripped)
@@ -152,6 +153,7 @@ const COMMANDS = memoize((): Command[] => [
   agents,
   branch,
   btw,
+  cd,
   clear,
   color,
   compact,
