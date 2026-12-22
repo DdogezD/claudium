@@ -43,6 +43,7 @@ import securityReview from './commands/security-review.js'
 import bughunter from './commands/bughunter/index.js'
 // usage removed (Anthropic online service)
 import theme from './commands/theme/index.js'
+import tui from './commands/tui/index.js'
 import vim from './commands/vim/index.js'
 import { feature } from 'bun:bundle'
 // Dead code elimination: conditional imports
@@ -189,6 +190,7 @@ const COMMANDS = memoize((): Command[] => [
   status,
   tag,
   theme,
+  tui,
   // feedback removed
   review,
   rewind,

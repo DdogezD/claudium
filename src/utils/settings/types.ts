@@ -997,6 +997,13 @@ export const SettingsSchema = lazySchema(() =>
           'Custom directory for plan files, relative to project root. ' +
             'If not set, defaults to ~/.claude/plans/',
         ),
+      tui: z
+        .enum(['default', 'fullscreen'])
+        .optional()
+        .describe(
+          'Terminal UI renderer: "default" for the classic inline renderer, ' +
+            '"fullscreen" for flicker-free fullscreen rendering. Takes effect on restart.',
+        ),
       ...(feature('KAIROS_BRIEF')
         ? {
             defaultView: z

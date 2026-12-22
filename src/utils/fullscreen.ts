@@ -106,9 +106,29 @@ export function _resetTmuxControlModeProbeForTesting(): void {
 }
 
 /**
- * Runtime env-var check only. Ants default to on (CLAUDE_CODE_NO_FLICKER=0
- * to opt out); external users default to off (CLAUDE_CODE_NO_FLICKER=1 to
- * opt in).
+ * Reads the persisted `tui` setting. Lazy-required: this module is on the
+ * startup chain and must not pull the settings stack in at module-eval time.
+ */
+function getTuiSetting(): 'default' | 'fullscreen' | undefined {
+  try {
+    /* eslint-disable @typescript-eslint/no-require-imports */
+    const { getInitialSettings } = require('./settings/settings.js') as typeof import('./settings/settings.js')
+    /* eslint-enable @typescript-eslint/no-require-imports */
+    return getInitialSettings().tui
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * Runtime check for the fullscreen renderer.
+ *
+ * Precedence:
+ * 1. CLAUDE_CODE_NO_FLICKER explicitly falsy -> off
+ * 2. CLAUDE_CODE_NO_FLICKER explicitly truthy -> on
+ * 3. tmux -CC -> off (alt-screen + mouse tracking corrupts terminal state)
+ * 4. settings.tui === 'fullscreen' -> on
+ * 5. otherwise off
  */
 export function isFullscreenEnvEnabled(): boolean {
   // Explicit user opt-out always wins.
@@ -126,6 +146,8 @@ export function isFullscreenEnvEnabled(): boolean {
     }
     return false
   }
+  // Settings opt-in from /tui fullscreen (the tui setting).
+  if (getTuiSetting() === 'fullscreen') return true
   return false
 }
 
