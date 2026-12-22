@@ -147,6 +147,29 @@ export function enqueuePendingNotification(command: QueuedCommand): void {
   )
 }
 
+/**
+ * Escalate pending user commands to 'now' priority so the running turn is
+ * interrupted and they are delivered next (Enter on a queued message).
+ * Returns true when at least one command was escalated.
+ */
+export function promoteQueuedToNow(): boolean {
+  let promoted = false
+  for (const cmd of commandQueue) {
+    if (
+      cmd.priority !== 'now' &&
+      cmd.mode === 'prompt' &&
+      isQueuedCommandEditable(cmd)
+    ) {
+      cmd.priority = 'now'
+      promoted = true
+    }
+  }
+  if (promoted) {
+    notifySubscribers()
+  }
+  return promoted
+}
+
 const PRIORITY_ORDER: Record<QueuePriority, number> = {
   now: 0,
   next: 1,

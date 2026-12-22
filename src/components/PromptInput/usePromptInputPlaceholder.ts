@@ -30,15 +30,17 @@ export function usePromptInputPlaceholder({
       return `Message @${displayName}…`
     }
 
-    // Show queue hint if user has not seen it yet.
-    // Only count user-editable commands — task-notification and isMeta
-    // are hidden from the prompt area (see PromptInputQueuedCommands).
-    if (
-      queuedCommands.some(isQueuedCommandEditable) &&
-      (getGlobalConfig().queuedCommandUpHintCount || 0) <
+    // Show queue hint while messages are queued. Only count user-editable
+    // commands — task-notification and isMeta are hidden from the prompt
+    // area (see PromptInputQueuedCommands).
+    if (queuedCommands.some(isQueuedCommandEditable)) {
+      if (
+        (getGlobalConfig().queuedCommandUpHintCount || 0) <
         NUM_TIMES_QUEUE_HINT_SHOWN
-    ) {
-      return 'Press up to edit queued messages'
+      ) {
+        return 'Press up to edit queued messages, Enter to send now'
+      }
+      return 'Enter to send queued messages now'
     }
   }, [input, queuedCommands, viewingAgentName])
 

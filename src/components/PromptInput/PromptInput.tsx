@@ -9,7 +9,7 @@ import { type IDEAtMentioned, useIdeAtMentioned } from 'src/hooks/useIdeAtMentio
 import { type AppState, useAppState, useAppStateStore, useSetAppState } from 'src/state/AppState.js';
 import type { FooterItem } from 'src/state/AppStateStore.js';
 import { getCwd } from 'src/utils/cwd.js';
-import { isQueuedCommandEditable, popAllEditable } from 'src/utils/messageQueueManager.js';
+import { isQueuedCommandEditable, popAllEditable, promoteQueuedToNow } from 'src/utils/messageQueueManager.js';
 import stripAnsi from 'strip-ansi';
 import { type Command, hasCommand } from '../../commands.js';
 import { useIsModalOverlayActive } from '../../context/overlayContext.js';
@@ -777,6 +777,15 @@ function PromptInput({
       return;
     }
 
+    // Enter on an empty input while messages are queued (waiting for the
+    // current turn) promotes them to send immediately: the running turn is
+    // interrupted and the queued prompt runs next.
+    if (inputParam === '' && isLoading && queuedCommands.some(isQueuedCommandEditable)) {
+      if (promoteQueuedToNow()) {
+        return;
+      }
+    }
+
     // Enter in selection modes confirms selection (useBackgroundTaskNavigation).
     // BaseTextInput's useInput registers before that hook (child effects fire first),
     // so without this guard Enter would double-fire and auto-submit the suggestion.
@@ -846,7 +855,7 @@ function PromptInput({
       clearBuffer,
       resetHistory
     });
-  }, [teamContext, store, footerItems, suggestionsState.suggestions, onSubmitProp, onAgentSubmit, clearBuffer, resetHistory, pastedContents, removeNotification]);
+  }, [teamContext, store, footerItems, isLoading, queuedCommands, suggestionsState.suggestions, onSubmitProp, onAgentSubmit, clearBuffer, resetHistory, pastedContents, removeNotification]);
   const {
     suggestions,
     selectedSuggestion,
