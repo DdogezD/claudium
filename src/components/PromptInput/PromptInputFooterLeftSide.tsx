@@ -547,7 +547,7 @@ function GoalStatusPill({
   onClick?: () => void
 }): React.ReactNode {
   const [hover, setHover] = useState(false)
-  const label = goal.status === 'paused' ? 'goal paused' : 'goal'
+  const label = goal.status === 'paused' ? 'goal paused' : 'goal running'
   const content = (
     <Text color="background" inverse={goalSelected || hover}>
       {label}

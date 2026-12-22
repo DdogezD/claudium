@@ -193,10 +193,11 @@ export function BackgroundTaskStatus({
     return null
   }
 
+  const label = getPillLabel(runningTasks)
   return (
     <>
       <SummaryPill selected={tasksSelected} onClick={onOpenDialog}>
-        {getPillLabel(runningTasks)}
+        {label === 'dreaming' ? label : `${label} running`}
       </SummaryPill>
       {pillNeedsCta(runningTasks) && (
         <Text dimColor> · {figures.arrowDown} to view</Text>
