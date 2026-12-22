@@ -7,6 +7,7 @@ import {
   PDF_AT_MENTION_INLINE_THRESHOLD,
   PDF_EXTRACT_SIZE_THRESHOLD,
   PDF_MAX_PAGES_PER_READ,
+  PDF_TARGET_RAW_SIZE,
 } from '../../constants/apiLimits.js'
 import { hasBinaryExtension } from '../../constants/files.js'
 import { memoryFreshnessNote } from '../../memdir/memoryAge.js'
@@ -24,16 +25,18 @@ import type { ToolUseContext } from '../../Tool.js'
 import { buildTool, type ToolDef } from '../../Tool.js'
 import { getCwd } from '../../utils/cwd.js'
 import { getClaudeConfigHomeDir, isEnvTruthy } from '../../utils/envUtils.js'
-import { getErrnoCode, isENOENT } from '../../utils/errors.js'
+import { errorMessage, getErrnoCode, isENOENT } from '../../utils/errors.js'
 import {
   addLineNumbers,
   FILE_NOT_FOUND_CWD_NOTE,
   findSimilarFile,
-  getFileModificationTimeAsync,
   suggestPathUnderCwd,
 } from '../../utils/file.js'
 import { formatFileSize } from '../../utils/format.js'
-import { getFsImplementation } from '../../utils/fsOperations.js'
+import {
+  getFsImplementation,
+  getPathsForPermissionCheck,
+} from '../../utils/fsOperations.js'
 import {
   compressImageBufferWithTokenLimit,
   createImageMetadataText,
@@ -53,7 +56,7 @@ import {
   readNotebook,
 } from '../../utils/notebook.js'
 import { expandPath } from '../../utils/path.js'
-import { extractPDFPages, getPDFPageCount, readPDF } from '../../utils/pdf.js'
+import { extractPDFPages, getPDFPageCount } from '../../utils/pdf.js'
 import {
   isPDFExtension,
   isPDFSupported,
@@ -69,6 +72,16 @@ import { readFileInRange } from '../../utils/readFileInRange.js'
 import { semanticNumber } from '../../utils/semanticNumber.js'
 import { jsonStringify } from '../../utils/slowOperations.js'
 import { BASH_TOOL_NAME } from '../BashTool/toolName.js'
+import {
+  assertFileGuardSnapshot,
+  createSiblingFileGuardSnapshot,
+  getGuardedFileModificationTimeAsync,
+  openGuardedReadHandle,
+  readFileBytesGuarded,
+  recordFileGuardSnapshot,
+  takeFileGuardSnapshot,
+  type FileGuardSnapshot,
+} from '../shared/symlinkGuard.js'
 import { getDefaultFileReadingLimits } from './limits.js'
 import {
   DESCRIPTION,
@@ -356,11 +369,16 @@ export const FileReadTool = buildTool({
   },
   async checkPermissions(input, context): Promise<PermissionDecision> {
     const appState = context.getAppState()
-    return checkReadPermissionForTool(
+    const pathsToCheck = getPathsForPermissionCheck(FileReadTool.getPath(input))
+    const decision = checkReadPermissionForTool(
       FileReadTool,
       input,
       appState.toolPermissionContext,
     )
+    if (decision.behavior !== 'deny' && typeof input.file_path === 'string') {
+      recordFileGuardSnapshot(FileReadTool.name, input.file_path, pathsToCheck)
+    }
+    return decision
   },
   renderToolUseMessage,
   renderToolUseTag,
@@ -486,6 +504,10 @@ export const FileReadTool = buildTool({
     // (especially handles whitespace trimming and Windows path separators)
     const fullFilePath = expandPath(file_path)
 
+    // Snapshot the resolution approved by checkPermissions (or capture one for
+    // direct internal callers). Every open below is verified against this.
+    const guardSnapshot = takeFileGuardSnapshot(FileReadTool.name, fullFilePath)
+
     // Dedup: if we've already read this exact range and the file hasn't
     // changed on disk, return a stub instead of re-sending the full content.
     // The earlier Read tool_result is still in context — two full copies
@@ -516,7 +538,7 @@ export const FileReadTool = buildTool({
         existingState.offset === offset && existingState.limit === limit
       if (rangeMatch) {
         try {
-          const mtimeMs = await getFileModificationTimeAsync(fullFilePath)
+          const mtimeMs = await getGuardedFileModificationTimeAsync(guardSnapshot)
           if (mtimeMs === existingState.timestamp) {
             return {
               data: {
@@ -554,6 +576,7 @@ export const FileReadTool = buildTool({
         file_path,
         fullFilePath,
         fullFilePath,
+        guardSnapshot,
         ext,
         offset,
         limit,
@@ -578,6 +601,7 @@ export const FileReadTool = buildTool({
               file_path,
               fullFilePath,
               altPath,
+              createSiblingFileGuardSnapshot(guardSnapshot, altPath),
               ext,
               offset,
               limit,
@@ -781,6 +805,7 @@ async function callInner(
   file_path: string,
   fullFilePath: string,
   resolvedFilePath: string,
+  guardSnapshot: FileGuardSnapshot,
   ext: string,
   offset: number,
   limit: number | undefined,
@@ -795,9 +820,19 @@ async function callInner(
   data: Output
   newMessages?: ReturnType<typeof createUserMessage>[]
 }> {
+  assertFileGuardSnapshot(guardSnapshot)
+
   // --- Notebook ---
   if (ext === 'ipynb') {
-    const cells = await readNotebook(resolvedFilePath)
+    const opened = await openGuardedReadHandle(guardSnapshot)
+    let cells
+    try {
+      cells = await readNotebook(
+        opened.readPath ?? guardSnapshot.resolvedPath,
+      )
+    } finally {
+      await opened.handle.close().catch(() => {})
+    }
     const cellsJson = jsonStringify(cells)
 
     const cellsJsonBytes = Buffer.byteLength(cellsJson)
@@ -814,11 +849,9 @@ async function callInner(
 
     await validateContentTokens(cellsJson, ext, maxTokens)
 
-    // Get mtime via async stat (single call, no prior existence check)
-    const stats = await getFsImplementation().stat(resolvedFilePath)
     readFileState.set(fullFilePath, {
       content: cellsJson,
-      timestamp: Math.floor(stats.mtimeMs),
+      timestamp: Math.floor(opened.stats.mtimeMs),
       offset,
       limit,
     })
@@ -837,7 +870,12 @@ async function callInner(
   if (IMAGE_EXTENSIONS.has(ext)) {
     // Images have their own size limits (token budget + compression) —
     // don't apply the text maxSizeBytes cap.
-    const data = await readImageWithTokenBudget(resolvedFilePath, maxTokens)
+    const data = await readImageWithTokenBudget(
+      resolvedFilePath,
+      maxTokens,
+      undefined,
+      guardSnapshot,
+    )
     context.nestedMemoryAttachmentTriggers?.add(fullFilePath)
 
 
@@ -857,108 +895,159 @@ async function callInner(
 
   // --- PDF ---
   if (isPDFExtension(ext)) {
-    if (pages) {
-      const parsedRange = parsePDFPageRange(pages)
-      const extractResult = await extractPDFPages(
-        resolvedFilePath,
-        parsedRange ?? undefined,
-      )
-      if ('error' in extractResult) {
-        throw new Error(extractResult.error.message)
+    const opened = await openGuardedReadHandle(guardSnapshot)
+    const guardedPath = opened.readPath ?? guardSnapshot.resolvedPath
+    const remapPath = <T,>(value: T): T => {
+      if (guardedPath === resolvedFilePath) return value
+      const result = value as unknown as {
+        data?: { file?: { filePath?: string } }
+        error?: { message?: string }
       }
-      const entries = await readdir(extractResult.data.file.outputDir)
-      const imageFiles = entries.filter(f => f.endsWith('.jpg')).sort()
-      const imageBlocks = await Promise.all(
-        imageFiles.map(async f => {
-          const imgPath = path.join(extractResult.data.file.outputDir, f)
-          const imgBuffer = await readFileAsync(imgPath)
-          const resized = await maybeResizeAndDownsampleImageBuffer(
-            imgBuffer,
-            imgBuffer.length,
-          )
-          return {
-            type: 'image' as const,
-            source: {
-              type: 'base64' as const,
-              media_type:
-                `image/${resized.mediaType}` as Base64ImageSource['media_type'],
-              data: resized.buffer.toString('base64'),
-            },
-          }
-        }),
-      )
-      return {
-        data: extractResult.data,
-        ...(imageBlocks.length > 0 && {
-          newMessages: [
-            createUserMessage({ content: imageBlocks, isMeta: true }),
-          ],
-        }),
+      if (result.data?.file?.filePath === guardedPath) {
+        result.data.file.filePath = resolvedFilePath
       }
+      if (result.error?.message) {
+        result.error.message = result.error.message
+          .split(guardedPath)
+          .join(resolvedFilePath)
+      }
+      return value
     }
-
-    const pageCount = await getPDFPageCount(resolvedFilePath)
-    if (pageCount !== null && pageCount > PDF_AT_MENTION_INLINE_THRESHOLD) {
-      throw new Error(
-        `This PDF has ${pageCount} pages, which is too many to read at once. ` +
-          `Use the pages parameter to read specific page ranges (e.g., pages: "1-5"). ` +
-          `Maximum ${PDF_MAX_PAGES_PER_READ} pages per request.`,
-      )
-    }
-
-    const fs = getFsImplementation()
-    const stats = await fs.stat(resolvedFilePath)
-    const shouldExtractPages =
-      !isPDFSupported() || stats.size > PDF_EXTRACT_SIZE_THRESHOLD
-
-    if (shouldExtractPages) {
-      const extractResult = await extractPDFPages(resolvedFilePath)
-    }
-
-    if (!isPDFSupported()) {
-      throw new Error(
-        'Reading full PDFs is not supported with this model. Use a newer model (Sonnet 3.5 v2 or later), ' +
-          `or use the pages parameter to read specific page ranges (e.g., pages: "1-5", maximum ${PDF_MAX_PAGES_PER_READ} pages per request). ` +
-          'Page extraction requires poppler-utils: install with `brew install poppler` on macOS or `apt-get install poppler-utils` on Debian/Ubuntu.',
-      )
-    }
-
-    const readResult = await readPDF(resolvedFilePath)
-    if ('error' in readResult) {
-      throw new Error(readResult.error.message)
-    }
-    const pdfData = readResult.data
-
-    return {
-      data: pdfData,
-      newMessages: [
-        createUserMessage({
-          content: [
-            {
-              type: 'document',
+    try {
+      if (pages) {
+        const parsedRange = parsePDFPageRange(pages)
+        const extractResult = remapPath(
+          await extractPDFPages(guardedPath, parsedRange ?? undefined),
+        )
+        if ('error' in extractResult) {
+          throw new Error(extractResult.error.message)
+        }
+        const entries = await readdir(extractResult.data.file.outputDir)
+        const imageFiles = entries.filter(f => f.endsWith('.jpg')).sort()
+        const imageBlocks = await Promise.all(
+          imageFiles.map(async f => {
+            const imgPath = path.join(extractResult.data.file.outputDir, f)
+            const imgBuffer = await readFileAsync(imgPath)
+            const resized = await maybeResizeAndDownsampleImageBuffer(
+              imgBuffer,
+              imgBuffer.length,
+            )
+            return {
+              type: 'image' as const,
               source: {
-                type: 'base64',
-                media_type: 'application/pdf',
-                data: pdfData.file.base64,
+                type: 'base64' as const,
+                media_type:
+                  `image/${resized.mediaType}` as Base64ImageSource['media_type'],
+                data: resized.buffer.toString('base64'),
               },
-            },
-          ],
-          isMeta: true,
-        }),
-      ],
+            }
+          }),
+        )
+        return {
+          data: extractResult.data,
+          ...(imageBlocks.length > 0 && {
+            newMessages: [
+              createUserMessage({ content: imageBlocks, isMeta: true }),
+            ],
+          }),
+        }
+      }
+
+      const pageCount = await getPDFPageCount(guardedPath)
+      if (pageCount !== null && pageCount > PDF_AT_MENTION_INLINE_THRESHOLD) {
+        throw new Error(
+          `This PDF has ${pageCount} pages, which is too many to read at once. ` +
+            `Use the pages parameter to read specific page ranges (e.g., pages: "1-5"). ` +
+            `Maximum ${PDF_MAX_PAGES_PER_READ} pages per request.`,
+        )
+      }
+
+      const shouldExtractPages =
+        !isPDFSupported() || opened.stats.size > PDF_EXTRACT_SIZE_THRESHOLD
+
+      if (shouldExtractPages) {
+        remapPath(await extractPDFPages(guardedPath))
+      }
+
+      if (!isPDFSupported()) {
+        throw new Error(
+          'Reading full PDFs is not supported with this model. Use a newer model (Sonnet 3.5 v2 or later), ' +
+            `or use the pages parameter to read specific page ranges (e.g., pages: "1-5", maximum ${PDF_MAX_PAGES_PER_READ} pages per request). ` +
+            'Page extraction requires poppler-utils: install with `brew install poppler` on macOS or `apt-get install poppler-utils` on Debian/Ubuntu.',
+        )
+      }
+
+      let pdfData: Output & { type: 'pdf' }
+      try {
+        const originalSize = opened.stats.size
+        if (originalSize === 0) {
+          throw new Error(`PDF file is empty: ${resolvedFilePath}`)
+        }
+        if (originalSize > PDF_TARGET_RAW_SIZE) {
+          throw new Error(
+            `PDF file exceeds maximum allowed size of ${formatFileSize(PDF_TARGET_RAW_SIZE)}.`,
+          )
+        }
+        const fileBuffer = await opened.handle.readFile()
+        const header = fileBuffer.subarray(0, 5).toString('ascii')
+        if (!header.startsWith('%PDF-')) {
+          throw new Error(
+            `File is not a valid PDF (missing %PDF- header): ${resolvedFilePath}`,
+          )
+        }
+        pdfData = {
+          type: 'pdf',
+          file: {
+            filePath: resolvedFilePath,
+            base64: fileBuffer.toString('base64'),
+            originalSize,
+          },
+        }
+      } catch (error) {
+        throw new Error(errorMessage(error))
+      }
+
+      return {
+        data: pdfData,
+        newMessages: [
+          createUserMessage({
+            content: [
+              {
+                type: 'document',
+                source: {
+                  type: 'base64',
+                  media_type: 'application/pdf',
+                  data: pdfData.file.base64,
+                },
+              },
+            ],
+            isMeta: true,
+          }),
+        ],
+      }
+    } finally {
+      await opened.handle.close().catch(() => {})
     }
   }
 
-  // --- Text file (single async read via readFileInRange) ---
+  // --- Text file (single async guarded read via readFileInRange) ---
   const lineOffset = offset === 0 ? 0 : offset - 1
-  const { content, lineCount, totalLines, totalBytes, readBytes, mtimeMs } =
-    await readFileInRange(
+  const opened = await openGuardedReadHandle(guardSnapshot)
+  let rangeResult
+  try {
+    rangeResult = await readFileInRange(
       resolvedFilePath,
       lineOffset,
       limit,
       limit === undefined ? maxSizeBytes : undefined,
       context.abortController.signal,
+      { fileHandle: opened.handle },
     )
+  } finally {
+    await opened.handle.close().catch(() => {})
+  }
+  const { content, lineCount, totalLines, totalBytes, readBytes, mtimeMs } =
+    rangeResult
 
   await validateContentTokens(content, ext, maxTokens)
 
@@ -1010,12 +1099,12 @@ export async function readImageWithTokenBudget(
   filePath: string,
   maxTokens: number = getDefaultFileReadingLimits().maxTokens,
   maxBytes?: number,
+  guardSnapshot?: FileGuardSnapshot,
 ): Promise<ImageResult> {
   // Read file ONCE — capped to maxBytes to avoid OOM on huge files
-  const imageBuffer = await getFsImplementation().readFileBytes(
-    filePath,
-    maxBytes,
-  )
+  const imageBuffer = guardSnapshot
+    ? await readFileBytesGuarded(guardSnapshot, maxBytes)
+    : await getFsImplementation().readFileBytes(filePath, maxBytes)
   const originalSize = imageBuffer.length
 
   if (originalSize === 0) {

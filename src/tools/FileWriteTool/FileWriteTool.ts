@@ -13,13 +13,14 @@ import { buildTool, type ToolDef } from '../../Tool.js'
 import { getCwd } from '../../utils/cwd.js'
 import { countLinesChanged, getPatchForDisplay } from '../../utils/diff.js'
 import { isENOENT } from '../../utils/errors.js'
-import { getFileModificationTime, writeTextContent } from '../../utils/file.js'
 import {
   fileHistoryEnabled,
   fileHistoryTrackEdit,
 } from '../../utils/fileHistory.js'
-import { readFileSyncWithMetadata } from '../../utils/fileRead.js'
-import { getFsImplementation } from '../../utils/fsOperations.js'
+import {
+  getFsImplementation,
+  getPathsForPermissionCheck,
+} from '../../utils/fsOperations.js'
 import { lazySchema } from '../../utils/lazySchema.js'
 import { expandPath } from '../../utils/path.js'
 import {
@@ -30,6 +31,13 @@ import type { PermissionDecision } from '../../utils/permissions/PermissionResul
 import { matchWildcardPattern } from '../../utils/permissions/shellRuleMatching.js'
 import { FILE_UNEXPECTEDLY_MODIFIED_ERROR } from '../FileEditTool/constants.js'
 import { gitDiffSchema, hunkSchema } from '../FileEditTool/types.js'
+import {
+  assertFileGuardSnapshot,
+  readFileSyncWithMetadataGuarded,
+  recordFileGuardSnapshot,
+  takeFileGuardSnapshot,
+  writeTextContentGuarded,
+} from '../shared/symlinkGuard.js'
 import { FILE_WRITE_TOOL_NAME, getWriteToolDescription } from './prompt.js'
 import {
   getToolUseSummary,
@@ -122,11 +130,17 @@ export const FileWriteTool = buildTool({
   },
   async checkPermissions(input, context): Promise<PermissionDecision> {
     const appState = context.getAppState()
-    return checkWritePermissionForTool(
+    const pathsToCheck = getPathsForPermissionCheck(FileWriteTool.getPath(input))
+    const decision = checkWritePermissionForTool(
       FileWriteTool,
       input,
       appState.toolPermissionContext,
+      pathsToCheck,
     )
+    if (decision.behavior !== 'deny' && typeof input.file_path === 'string') {
+      recordFileGuardSnapshot(FileWriteTool.name, input.file_path, pathsToCheck)
+    }
+    return decision
   },
   renderToolUseRejectedMessage,
   renderToolUseErrorMessage,
@@ -210,6 +224,8 @@ export const FileWriteTool = buildTool({
   ) {
     const fullFilePath = expandPath(file_path)
     const dir = dirname(fullFilePath)
+    const guardSnapshot = takeFileGuardSnapshot(FileWriteTool.name, fullFilePath)
+    assertFileGuardSnapshot(guardSnapshot)
 
     // Discover skills from this file's path (fire-and-forget, non-blocking)
     const cwd = getCwd()
@@ -234,6 +250,7 @@ export const FileWriteTool = buildTool({
     // write (lazy-mkdir-on-ENOENT would fire a spurious tengu_atomic_write_error
     // inside writeFileSyncAndFlush_DEPRECATED before ENOENT propagates back).
     await getFsImplementation().mkdir(dir)
+    assertFileGuardSnapshot(guardSnapshot)
     if (fileHistoryEnabled()) {
       // Backup captures pre-edit content — safe to call before the staleness
       // check (idempotent v1 backup keyed on content hash; if staleness fails
@@ -247,19 +264,11 @@ export const FileWriteTool = buildTool({
 
     // Load current state and confirm no changes since last read.
     // Please avoid async operations between here and writing to disk to preserve atomicity.
-    let meta: ReturnType<typeof readFileSyncWithMetadata> | null
-    try {
-      meta = readFileSyncWithMetadata(fullFilePath)
-    } catch (e) {
-      if (isENOENT(e)) {
-        meta = null
-      } else {
-        throw e
-      }
-    }
+    assertFileGuardSnapshot(guardSnapshot)
+    const meta = readFileSyncWithMetadataGuarded(guardSnapshot)
 
-    if (meta !== null) {
-      const lastWriteTime = getFileModificationTime(fullFilePath)
+    if (meta.exists) {
+      const lastWriteTime = Math.floor(meta.mtimeMs)
       const lastRead = readFileState.get(fullFilePath)
       if (!lastRead || lastWriteTime > lastRead.timestamp) {
         // Timestamp indicates modification, but on Windows timestamps can change
@@ -276,15 +285,22 @@ export const FileWriteTool = buildTool({
       }
     }
 
-    const enc = meta?.encoding ?? 'utf8'
-    const oldContent = meta?.content ?? null
+    const enc = meta.exists ? meta.encoding : 'utf8'
+    const oldContent = meta.exists ? meta.content : null
 
     // Write is a full content replacement — the model sent explicit line endings
     // in `content` and meant them. Do not rewrite them. Previously we preserved
     // the old file's line endings (or sampled the repo via ripgrep for new
     // files), which silently corrupted e.g. bash scripts with \r on Linux when
     // overwriting a CRLF file or when binaries in cwd poisoned the repo sample.
-    const writtenContent = writeTextContent(fullFilePath, content, enc, 'LF')
+    const writeResult = writeTextContentGuarded(
+      guardSnapshot,
+      content,
+      enc,
+      'LF',
+      { expectedIdentity: meta.exists ? meta.identity : null },
+    )
+    const writtenContent = writeResult.writtenContent
     const lspDone = syncLspFileAfterWrite(fullFilePath, writtenContent)
 
     // Notify VSCode about the file change for diff view
@@ -293,7 +309,7 @@ export const FileWriteTool = buildTool({
     // Update read timestamp, to invalidate stale writes
     readFileState.set(fullFilePath, {
       content,
-      timestamp: getFileModificationTime(fullFilePath),
+      timestamp: Math.floor(writeResult.mtimeMs),
       offset: undefined,
       limit: undefined,
     })

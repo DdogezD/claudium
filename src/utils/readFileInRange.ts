@@ -38,7 +38,11 @@
 // ---------------------------------------------------------------------------
 
 import { createReadStream, fstat } from 'fs'
-import { stat as fsStat, readFile } from 'fs/promises'
+import {
+  stat as fsStat,
+  readFile,
+  type FileHandle,
+} from 'fs/promises'
 import { formatFileSize } from './format.js'
 
 const FAST_PATH_MAX_SIZE = 10 * 1024 * 1024 // 10 MB
@@ -76,15 +80,18 @@ export async function readFileInRange(
   maxLines?: number,
   maxBytes?: number,
   signal?: AbortSignal,
-  options?: { truncateOnByteLimit?: boolean },
+  options?: { truncateOnByteLimit?: boolean; fileHandle?: FileHandle },
 ): Promise<ReadFileRangeResult> {
   signal?.throwIfAborted()
   const truncateOnByteLimit = options?.truncateOnByteLimit ?? false
+  const fileHandle = options?.fileHandle
 
   // stat to decide the code path and guard against OOM.
   // For regular files under 10 MB: readFile + in-memory split (fast).
   // Everything else (large files, FIFOs, devices): streaming.
-  const stats = await fsStat(filePath)
+  // When a pre-opened (O_NOFOLLOW-verified) handle is supplied, stat/read
+  // through that handle instead of re-opening the path.
+  const stats = fileHandle ? await fileHandle.stat() : await fsStat(filePath)
 
   if (stats.isDirectory()) {
     throw new Error(
@@ -101,7 +108,9 @@ export async function readFileInRange(
       throw new FileTooLargeError(stats.size, maxBytes)
     }
 
-    const text = await readFile(filePath, { encoding: 'utf8', signal })
+    const text = fileHandle
+      ? await fileHandle.readFile({ encoding: 'utf8', signal })
+      : await readFile(filePath, { encoding: 'utf8', signal })
     return readFileInRangeFast(
       text,
       stats.mtimeMs,
@@ -118,6 +127,8 @@ export async function readFileInRange(
     maxBytes,
     truncateOnByteLimit,
     signal,
+    fileHandle,
+    fileHandle ? stats.mtimeMs : undefined,
   )
 }
 
@@ -348,14 +359,24 @@ function readFileInRangeStreaming(
   maxBytes: number | undefined,
   truncateOnByteLimit: boolean,
   signal?: AbortSignal,
+  fileHandle?: FileHandle,
+  knownMtimeMs?: number,
 ): Promise<ReadFileRangeResult> {
   return new Promise((resolve, reject) => {
+    const stream = fileHandle
+      ? fileHandle.createReadStream({
+          encoding: 'utf8',
+          highWaterMark: 512 * 1024,
+          autoClose: false,
+          ...(signal ? { signal } : undefined),
+        })
+      : createReadStream(filePath, {
+          encoding: 'utf8',
+          highWaterMark: 512 * 1024,
+          ...(signal ? { signal } : undefined),
+        })
     const state: StreamState = {
-      stream: createReadStream(filePath, {
-        encoding: 'utf8',
-        highWaterMark: 512 * 1024,
-        ...(signal ? { signal } : undefined),
-      }),
+      stream,
       offset,
       endLine: maxLines !== undefined ? offset + maxLines : Infinity,
       maxBytes,
@@ -371,11 +392,15 @@ function readFileInRangeStreaming(
       resolveMtime: () => {},
       mtimeReady: null as unknown as Promise<number>,
     }
-    state.mtimeReady = new Promise<number>(r => {
-      state.resolveMtime = r
-    })
+    if (fileHandle && knownMtimeMs !== undefined) {
+      state.mtimeReady = Promise.resolve(knownMtimeMs)
+    } else {
+      state.mtimeReady = new Promise<number>(r => {
+        state.resolveMtime = r
+      })
+      state.stream.once('open', streamOnOpen.bind(state))
+    }
 
-    state.stream.once('open', streamOnOpen.bind(state))
     state.stream.on('data', streamOnData.bind(state))
     state.stream.once('end', streamOnEnd.bind(state))
     state.stream.once('error', reject)

@@ -18,18 +18,16 @@ import {
   findSimilarFile,
   getFileModificationTime,
   suggestPathUnderCwd,
-  writeTextContent,
 } from '../../utils/file.js'
 import {
   fileHistoryEnabled,
   fileHistoryTrackEdit,
 } from '../../utils/fileHistory.js'
-import {
-  type LineEndingType,
-  readFileSyncWithMetadata,
-} from '../../utils/fileRead.js'
 import { formatFileSize } from '../../utils/format.js'
-import { getFsImplementation } from '../../utils/fsOperations.js'
+import {
+  getFsImplementation,
+  getPathsForPermissionCheck,
+} from '../../utils/fsOperations.js'
 import { expandPath } from '../../utils/path.js'
 import {
   checkWritePermissionForTool,
@@ -39,6 +37,13 @@ import type { PermissionDecision } from '../../utils/permissions/PermissionResul
 import { matchWildcardPattern } from '../../utils/permissions/shellRuleMatching.js'
 import { validateInputForSettingsFileEdit } from '../../utils/settings/validateEditTool.js'
 import { NOTEBOOK_EDIT_TOOL_NAME } from '../NotebookEditTool/constants.js'
+import {
+  assertFileGuardSnapshot,
+  readFileSyncWithMetadataGuarded,
+  recordFileGuardSnapshot,
+  takeFileGuardSnapshot,
+  writeTextContentGuarded,
+} from '../shared/symlinkGuard.js'
 import {
   FILE_EDIT_TOOL_NAME,
   FILE_UNEXPECTEDLY_MODIFIED_ERROR,
@@ -114,11 +119,17 @@ export const FileEditTool = buildTool({
   },
   async checkPermissions(input, context): Promise<PermissionDecision> {
     const appState = context.getAppState()
-    return checkWritePermissionForTool(
+    const pathsToCheck = getPathsForPermissionCheck(FileEditTool.getPath(input))
+    const decision = checkWritePermissionForTool(
       FileEditTool,
       input,
       appState.toolPermissionContext,
+      pathsToCheck,
     )
+    if (decision.behavior !== 'deny' && typeof input.file_path === 'string') {
+      recordFileGuardSnapshot(FileEditTool.name, input.file_path, pathsToCheck)
+    }
+    return decision
   },
   renderToolUseMessage,
   renderToolResultMessage,
@@ -385,6 +396,11 @@ export const FileEditTool = buildTool({
     // 1. Get current state
     const fs = getFsImplementation()
     const absoluteFilePath = expandPath(file_path)
+    const guardSnapshot = takeFileGuardSnapshot(
+      FileEditTool.name,
+      absoluteFilePath,
+    )
+    assertFileGuardSnapshot(guardSnapshot)
 
     // Discover skills from this file's path (fire-and-forget, non-blocking)
     // Skip in simple mode - no skills available
@@ -413,6 +429,7 @@ export const FileEditTool = buildTool({
     // These awaits must stay OUTSIDE the critical section below — a yield between
     // the staleness check and writeTextContent lets concurrent edits interleave.
     await fs.mkdir(dirname(absoluteFilePath))
+    assertFileGuardSnapshot(guardSnapshot)
     if (fileHistoryEnabled()) {
       // Backup captures pre-edit content — safe to call before the staleness
       // check (idempotent v1 backup keyed on content hash; if staleness fails
@@ -426,15 +443,15 @@ export const FileEditTool = buildTool({
 
     // 2. Load current state and confirm no changes since last read
     // Please avoid async operations between here and writing to disk to preserve atomicity
-    const {
-      content: originalFileContents,
-      fileExists,
-      encoding,
-      lineEndings: endings,
-    } = readFileForEdit(absoluteFilePath)
+    assertFileGuardSnapshot(guardSnapshot)
+    const meta = readFileSyncWithMetadataGuarded(guardSnapshot)
+    const originalFileContents = meta.content
+    const fileExists = meta.exists
+    const encoding = meta.encoding
+    const endings = meta.lineEndings
 
     if (fileExists) {
-      const lastWriteTime = getFileModificationTime(absoluteFilePath)
+      const lastWriteTime = Math.floor(meta.mtimeMs)
       const lastRead = readFileState.get(absoluteFilePath)
       if (!lastRead || lastWriteTime > lastRead.timestamp) {
         // Timestamp indicates modification, but on Windows timestamps can change
@@ -472,13 +489,16 @@ export const FileEditTool = buildTool({
       replaceAll: replace_all,
     })
 
-    // 5. Write to disk
-    const writtenContent = writeTextContent(
-      absoluteFilePath,
+    // 5. Write to disk (guarded read-modify-write: verify the target is still
+    // the same file we read immediately before the atomic replace)
+    const writeResult = writeTextContentGuarded(
+      guardSnapshot,
       updatedFile,
       encoding,
       endings,
+      { expectedIdentity: meta.identity },
     )
+    const writtenContent = writeResult.writtenContent
     const lspDone = syncLspFileAfterWrite(absoluteFilePath, writtenContent)
 
     // Notify VSCode about the file change for diff view
@@ -487,7 +507,7 @@ export const FileEditTool = buildTool({
     // 6. Update read timestamp, to invalidate stale writes
     readFileState.set(absoluteFilePath, {
       content: updatedFile,
-      timestamp: getFileModificationTime(absoluteFilePath),
+      timestamp: Math.floor(writeResult.mtimeMs),
       offset: undefined,
       limit: undefined,
     })
@@ -538,31 +558,3 @@ export const FileEditTool = buildTool({
 } satisfies ToolDef<ReturnType<typeof inputSchema>, FileEditOutput>)
 
 // --
-
-function readFileForEdit(absoluteFilePath: string): {
-  content: string
-  fileExists: boolean
-  encoding: BufferEncoding
-  lineEndings: LineEndingType
-} {
-  try {
-    // eslint-disable-next-line custom-rules/no-sync-fs
-    const meta = readFileSyncWithMetadata(absoluteFilePath)
-    return {
-      content: meta.content,
-      fileExists: true,
-      encoding: meta.encoding,
-      lineEndings: meta.lineEndings,
-    }
-  } catch (e) {
-    if (isENOENT(e)) {
-      return {
-        content: '',
-        fileExists: false,
-        encoding: 'utf8',
-        lineEndings: 'LF',
-      }
-    }
-    throw e
-  }
-}
