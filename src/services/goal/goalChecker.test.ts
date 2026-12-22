@@ -5,7 +5,6 @@ import {
   buildGoalCheckPrompt,
   checkGoalCompletion,
   isGoalEligibleQuery,
-  pauseGoalOnAbort,
   runGoalStopCheck,
   type GoalChecker,
 } from './goalChecker.js'
@@ -192,7 +191,7 @@ describe('runGoalStopCheck', () => {
     expect(checker).toHaveBeenCalledTimes(2)
   })
 
-  test('does not call the checker or block after a user abort', async () => {
+  test('does not call the checker or block after a user abort; goal stays active', async () => {
     setGoal('All tests pass', { sessionId: SESSION })
     const checker = mock(async (_: unknown) => ({ ok: false }))
     const controller = new AbortController()
@@ -206,7 +205,7 @@ describe('runGoalStopCheck', () => {
     expect(checker).not.toHaveBeenCalled()
     expect(outcome.blockingMessage).toBeUndefined()
     expect(outcome.preventContinuation).toBe(true)
-    expect(getGoal(SESSION)?.status).toBe('paused')
+    expect(getGoal(SESSION)?.status).toBe('active')
   })
 
   test('reports a check failure without blocking', async () => {
@@ -252,27 +251,6 @@ describe('goal eligibility and abort handling', () => {
     expect(isGoalEligibleQuery('repl_main_thread', 'agent-1')).toBe(false)
     expect(isGoalEligibleQuery('agent:default', undefined)).toBe(false)
     expect(isGoalEligibleQuery('agent:builtin:Explore', undefined)).toBe(false)
-  })
-
-  test('pauseGoalOnAbort pauses active goals only', () => {
-    setGoal('All tests pass', { sessionId: SESSION })
-    const controller = new AbortController()
-    controller.abort('user-cancel')
-    const message = pauseGoalOnAbort({
-      sessionId: SESSION,
-      signal: controller.signal,
-    })
-    expect(message?.content).toContain('Goal paused: All tests pass')
-    expect(getGoal(SESSION)?.status).toBe('paused')
-  })
-
-  test('pauseGoalOnAbort is a no-op without an aborted signal', () => {
-    setGoal('All tests pass', { sessionId: SESSION })
-    const controller = new AbortController()
-    expect(
-      pauseGoalOnAbort({ sessionId: SESSION, signal: controller.signal }),
-    ).toBeUndefined()
-    expect(getGoal(SESSION)?.status).toBe('active')
   })
 
   test('goal state is isolated per session', async () => {

@@ -312,6 +312,7 @@ import { useSkillsChange } from '../hooks/useSkillsChange.js'
 import { useManagePlugins } from '../hooks/useManagePlugins.js'
 import { Messages } from '../components/Messages.js'
 import { TaskListV2 } from '../components/TaskListV2.js'
+import { GoalStatusRow } from '../components/GoalStatusRow.js'
 import { TeammateViewHeader } from '../components/TeammateViewHeader.js'
 import { useTasksV2WithCollapseEffect } from '../hooks/useTasksV2.js'
 import { maybeMarkProjectOnboardingComplete } from '../projectOnboardingState.js'
@@ -1877,7 +1878,7 @@ export function REPL({
     getGlobalConfig().hasAcknowledgedCostThreshold,
   )
   const [vimMode, setVimMode] = useState<VimMode>('INSERT')
-  const [showBashesDialog, setShowBashesDialog] = useState<string | boolean>(
+  const [showTasksDialog, setShowTasksDialog] = useState<string | boolean>(
     false,
   )
   const [isSearchingHistory, setIsSearchingHistory] = useState(false)
@@ -2622,7 +2623,7 @@ export function REPL({
     onCancel,
     onAgentsKilled: () =>
       setMessages(prev => [...prev, createAgentsKilledMessage()]),
-    isMessageSelectorVisible: isMessageSelectorVisible || !!showBashesDialog,
+    isMessageSelectorVisible: isMessageSelectorVisible || !!showTasksDialog,
     screen,
     abortSignal: abortController?.signal,
     popCommandFromQueue: handleQueuedCommandOnCancel,
@@ -3256,7 +3257,7 @@ export function REPL({
       // stale skill tools would otherwise leak into forked agent permissions.
       // Previously this write was hidden inside getToolUseContext's getAppState
       // (~85 calls/turn); hoisting it here makes getAppState a pure read and stops
-      // ephemeral contexts (permission dialog, BackgroundTasksDialog) from
+      // ephemeral contexts (permission dialog, TasksDialog) from
       // accidentally clearing it mid-turn.
       store.setState(prev => {
         const cur = prev.toolPermissionContext.alwaysAllowRules.command
@@ -5280,11 +5281,11 @@ export function REPL({
 
   // Handle shift+down for teammate navigation and background task management.
   // Guard onOpenBackgroundTasks when a local-jsx dialog (e.g. /mcp) is open —
-  // otherwise Shift+Down stacks BackgroundTasksDialog on top and deadlocks input.
+  // otherwise Shift+Down stacks TasksDialog on top and deadlocks input.
   useBackgroundTaskNavigation({
     onOpenBackgroundTasks: isShowingLocalJSXCommand
       ? undefined
-      : () => setShowBashesDialog(true),
+      : () => setShowTasksDialog(true),
   })
   // Auto-exit viewing mode when teammate completes or errors
   useTeammateViewAutoExit()
@@ -5726,15 +5727,16 @@ export function REPL({
                       {toolJSX.jsx}
                     </Box>
                   )}
-                {!showSpinner &&
-                  !toolJSX?.isLocalJSXCommand &&
-                  showExpandedTodos &&
-                  tasksV2 &&
-                  tasksV2.length > 0 && (
-                    <Box width="100%" flexDirection="column">
-                      <TaskListV2 tasks={tasksV2} isStandalone={true} />
-                    </Box>
-                  )}
+                {!showSpinner && !toolJSX?.isLocalJSXCommand && (
+                  <Box width="100%" flexDirection="column">
+                    <GoalStatusRow />
+                    {showExpandedTodos &&
+                      tasksV2 &&
+                      tasksV2.length > 0 && (
+                        <TaskListV2 tasks={tasksV2} isStandalone={true} />
+                      )}
+                  </Box>
+                )}
                 {focusedInputDialog === 'sandbox-permission' && (
                   <SandboxPermissionRequest
                     key={sandboxPermissionRequestQueue[0]!.hostPattern.host}
@@ -6119,8 +6121,8 @@ export function REPL({
                         setPastedContents={setPastedContents}
                         vimMode={vimMode}
                         setVimMode={setVimMode}
-                        showBashesDialog={showBashesDialog}
-                        setShowBashesDialog={setShowBashesDialog}
+                        showTasksDialog={showTasksDialog}
+                        setShowTasksDialog={setShowTasksDialog}
                         onSubmit={onSubmit}
                         onAgentSubmit={onAgentSubmit}
                         isSearchingHistory={isSearchingHistory}

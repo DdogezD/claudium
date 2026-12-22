@@ -481,6 +481,22 @@ async function getMessagesForSlashCommand(commandName: string, args: string, set
               };
             }
 
+            // Query result — show command output, then send the prompt to
+            // the model as a hidden user message and start a query.
+            if (result.type === 'query') {
+              return {
+                messages: [
+                  userMessage,
+                  createCommandInputMessage(`<local-command-stdout>${result.value}</local-command-stdout>`),
+                  ...(result.metaMessages ?? []).map(m => createUserMessage({ content: m, isMeta: true })),
+                  createUserMessage({ content: result.prompt, isMeta: true })
+                ],
+                shouldQuery: true,
+                command,
+                resultText: result.value
+              };
+            }
+
             // Text result — use system message so it doesn't render as a user bubble
             return {
               messages: [userMessage, createCommandInputMessage(`<local-command-stdout>${result.value}</local-command-stdout>`)],

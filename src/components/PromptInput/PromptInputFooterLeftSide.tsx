@@ -23,6 +23,8 @@ import { count } from '../../utils/array.js'
 import { shouldHideTasksFooter } from '../tasks/taskStatusUtils.js'
 import { isAgentSwarmsEnabled } from '../../utils/agentSwarmsEnabled.js'
 import { TeamStatus } from '../teams/TeamStatus.js'
+import { getGoal, subscribeGoalChanges } from '../../services/goal/goalState.js'
+import { useSyncExternalStore } from 'react'
 import { isInProcessEnabled } from '../../utils/swarm/backends/registry.js'
 import { useAppState } from 'src/state/AppState.js'
 import HistorySearchInput from './HistorySearchInput.js'
@@ -46,6 +48,7 @@ type Props = {
   suppressHint: boolean
   isLoading: boolean
   showMemoryTypeSelector?: boolean
+  goalSelected: boolean
   tasksSelected: boolean
   teamsSelected: boolean
   tmuxSelected: boolean
@@ -65,6 +68,7 @@ export function PromptInputFooterLeftSide({
   toolPermissionContext,
   suppressHint,
   isLoading,
+  goalSelected,
   tasksSelected,
   teamsSelected,
   tmuxSelected,
@@ -112,6 +116,7 @@ export function PromptInputFooterLeftSide({
         toolPermissionContext={toolPermissionContext}
         showHint={!suppressHint && !showVim}
         isLoading={isLoading}
+        goalSelected={goalSelected}
         tasksSelected={tasksSelected}
         teamsSelected={teamsSelected}
         teammateFooterIndex={teammateFooterIndex}
@@ -127,6 +132,7 @@ type ModeIndicatorProps = {
   toolPermissionContext: ToolPermissionContext
   showHint: boolean
   isLoading: boolean
+  goalSelected: boolean
   tasksSelected: boolean
   teamsSelected: boolean
   tmuxSelected: boolean
@@ -139,6 +145,7 @@ function ModeIndicator({
   toolPermissionContext,
   showHint,
   isLoading,
+  goalSelected,
   tasksSelected,
   teamsSelected,
   tmuxSelected,
@@ -168,6 +175,8 @@ function ModeIndicator({
   )
   const tasksV2 = useTasksV2()
   const hasTaskItems = tasksV2 !== undefined && tasksV2.length > 0
+  const goal = useSyncExternalStore(subscribeGoalChanges, () => getGoal())
+  const hasGoal = goal !== undefined && goal.status !== 'completed'
   const escShortcut = useShortcutDisplay(
     'chat:cancel',
     'Chat',
@@ -302,6 +311,16 @@ function ModeIndicator({
     parts.push(...hintParts)
   }
 
+  // Goal pill renders as a Box sibling next to tasks so its click-target Box
+  // isn't nested inside <Text wrap="truncate">.
+  const goalPart = hasGoal ? (
+    <GoalStatusPill
+      goal={goal}
+      goalSelected={goalSelected}
+      onClick={onOpenTasksDialog}
+    />
+  ) : null
+
   // When we have teammate pills, always render them on their own line above other parts
   if (hasTeammatePills) {
     // Don't append spinner hints when viewing a completed teammate —
@@ -322,6 +341,7 @@ function ModeIndicator({
             onOpenDialog={onOpenTasksDialog}
           />
         </Box>
+        {goalPart && <Box>{goalPart}</Box>}
         {otherParts.length > 0 && (
           <Box>
             <Byline>{otherParts}</Byline>
@@ -348,7 +368,7 @@ function ModeIndicator({
       />
     ) : null
 
-  if (parts.length === 0 && !tasksPart && !modePart && showHint) {
+  if (parts.length === 0 && !goalPart && !tasksPart && !modePart && showHint) {
     parts.push(
       <Text dimColor key="shortcuts-hint">
         ? for shortcuts
@@ -395,10 +415,12 @@ function ModeIndicator({
     )
   }
 
-  if (tasksPart && showHint && !hasTeams) {
+  if ((goalPart || tasksPart) && showHint && !hasTeams) {
     parts.push(
       <Text dimColor key="manage-tasks">
-        {tasksSelected ? (
+        {goalSelected ? (
+          <KeyboardShortcutHint shortcut="Enter" action="view goal" />
+        ) : tasksSelected ? (
           <KeyboardShortcutHint shortcut="Enter" action="view tasks" />
         ) : (
           <KeyboardShortcutHint shortcut="↓" action="manage" />
@@ -415,7 +437,7 @@ function ModeIndicator({
   // part (e.g. the selection copy/native-select hints) grow the column
   // from 0→1 row. Always render 1 row in fullscreen; return a space when
   // empty so Yoga reserves the row without painting anything visible.
-  if (parts.length === 0 && !tasksPart && !modePart) {
+  if (parts.length === 0 && !goalPart && !tasksPart && !modePart) {
     return isFullscreenEnvEnabled() ? <Text> </Text> : null
   }
 
@@ -426,6 +448,12 @@ function ModeIndicator({
       {modePart && (
         <Box flexShrink={0}>
           {modePart}
+          {(goalPart || tasksPart || parts.length > 0) && <Text dimColor> · </Text>}
+        </Box>
+      )}
+      {goalPart && (
+        <Box flexShrink={0}>
+          {goalPart}
           {(tasksPart || parts.length > 0) && <Text dimColor> · </Text>}
         </Box>
       )}
@@ -506,4 +534,33 @@ function getSpinnerHintParts(
         ]
       : []),
   ]
+}
+
+
+function GoalStatusPill({
+  goal,
+  goalSelected,
+  onClick,
+}: {
+  goal: NonNullable<ReturnType<typeof getGoal>>
+  goalSelected: boolean
+  onClick?: () => void
+}): React.ReactNode {
+  const [hover, setHover] = useState(false)
+  const label = goal.status === 'paused' ? '1 goal paused' : '1 goal'
+  const content = (
+    <Text color="background" inverse={goalSelected || hover}>
+      {label}
+    </Text>
+  )
+  if (!onClick) return content
+  return (
+    <Box
+      onClick={onClick}
+      onMouseEnter={() => setHover(true)}
+      onMouseLeave={() => setHover(false)}
+    >
+      {content}
+    </Box>
+  )
 }

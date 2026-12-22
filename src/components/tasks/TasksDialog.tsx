@@ -38,6 +38,8 @@ import { intersperse } from 'src/utils/array.js'
 import { TEAM_LEAD_NAME } from 'src/utils/swarm/constants.js'
 import type { CommandResultDisplay } from '../../commands.js'
 import { useRegisterOverlay } from '../../context/overlayContext.js'
+import { getGoal, pauseGoal, subscribeGoalChanges } from '../../services/goal/goalState.js'
+import { useSyncExternalStore } from 'react'
 import type { ExitState } from '../../hooks/useExitOnCtrlCDWithKeybindings.js'
 import type { KeyboardEvent } from '../../ink/events/keyboard-event.js'
 import { Box, Text } from '../../ink.js'
@@ -50,6 +52,8 @@ import { KeyboardShortcutHint } from '../design-system/KeyboardShortcutHint.js'
 import { AsyncAgentDetailDialog } from './AsyncAgentDetailDialog.js'
 import { BackgroundTask as BackgroundTaskComponent } from './BackgroundTask.js'
 import { DreamDetailDialog } from './DreamDetailDialog.js'
+import { GoalDetailDialog } from './GoalDetailDialog.js'
+import { GOAL_TASK_ITEM_ID, buildGoalTaskItem, type GoalTaskItem } from './goalTaskItem.js'
 import { InProcessTeammateDetailDialog } from './InProcessTeammateDetailDialog.js'
 import { ShellDetailDialog } from './ShellDetailDialog.js'
 
@@ -58,7 +62,7 @@ type ViewState = { mode: 'list' } | { mode: 'detail'; itemId: string }
 type Props = {
   onDone: (
     result?: string,
-    options?: { display?: CommandResultDisplay },
+    options?: { display?: CommandResultDisplay; nextInput?: string },
   ) => void
   initialDetailTaskId?: string
 }
@@ -112,9 +116,10 @@ type ListItem =
       label: string
       status: 'running'
     }
+  | GoalTaskItem
 
 // Helper to get filtered background tasks (excludes foregrounded local_agent)
-function getSelectableBackgroundTasks(
+function getSelectableTasks(
   tasks: Record<string, TaskState> | undefined,
   foregroundedTaskId: string | undefined,
 ): TaskState[] {
@@ -124,7 +129,7 @@ function getSelectableBackgroundTasks(
   )
 }
 
-export function BackgroundTasksDialog({
+export function TasksDialog({
   onDone,
   initialDetailTaskId,
 }: Props): React.ReactNode {
@@ -138,6 +143,9 @@ export function BackgroundTasksDialog({
     'ctrl+x ctrl+k',
   )
   const typedTasks = tasks as Record<string, TaskState> | undefined
+  const sessionGoal = useSyncExternalStore(subscribeGoalChanges, () => getGoal())
+  const goalItem = buildGoalTaskItem(sessionGoal)
+  const [goalStopConfirm, setGoalStopConfirm] = useState(false)
 
   // Track if we skipped list view on mount (for back button behavior)
   const skippedListOnMount = useRef(false)
@@ -149,12 +157,16 @@ export function BackgroundTasksDialog({
       skippedListOnMount.current = true
       return { mode: 'detail', itemId: initialDetailTaskId }
     }
-    const allItems = getSelectableBackgroundTasks(
+    const allItems = getSelectableTasks(
       typedTasks,
       foregroundedTaskId,
     )
-    if (allItems.length === 1) {
+    const initialCount = allItems.length + (buildGoalTaskItem(getGoal()) ? 1 : 0)
+    if (initialCount === 1) {
       skippedListOnMount.current = true
+      if (allItems.length === 0) {
+        return { mode: 'detail', itemId: GOAL_TASK_ITEM_ID }
+      }
       return { mode: 'detail', itemId: allItems[0]!.id }
     }
     return { mode: 'list' }
@@ -163,7 +175,7 @@ export function BackgroundTasksDialog({
 
   // Register as modal overlay so parent Chat keybindings (up/down for history)
   // are deactivated while this dialog is open
-  useRegisterOverlay('background-tasks-dialog')
+  useRegisterOverlay('tasks-dialog')
 
   // Memoize the sorted and categorized items together to ensure stable references
   const {
@@ -219,11 +231,13 @@ export function BackgroundTasksDialog({
       workflowTasks: workflows,
       mcpMonitors: monitorMcp,
       dreamTasks,
+      goalItem,
       teammateTasks: [...leaderItem, ...teammates],
-      // Order MUST match JSX render order (teammates \u2192 bash \u2192 monitorMcp \u2192
+      // Order MUST match JSX render order (goal \u2192 teammates \u2192 bash \u2192 monitorMcp \u2192
       // agent \u2192 workflows \u2192 dream) so \u2193/\u2191 navigation moves the cursor
       // visually downward.
       allSelectableItems: [
+        ...(goalItem ? [goalItem] : []),
         ...leaderItem,
         ...teammates,
         ...bash,
@@ -233,7 +247,7 @@ export function BackgroundTasksDialog({
         ...dreamTasks,
       ],
     }
-  }, [typedTasks, foregroundedTaskId, showSpinnerTree])
+  }, [typedTasks, foregroundedTaskId, showSpinnerTree, goalItem])
 
   const currentSelection = allSelectableItems[selectedIndex] ?? null
 
@@ -269,7 +283,7 @@ export function BackgroundTasksDialog({
 
     if (e.key === 'left') {
       e.preventDefault()
-      onDone('Background tasks dialog dismissed', { display: 'system' })
+      onDone('Tasks dialog dismissed', { display: 'system' })
       return
     }
 
@@ -299,7 +313,28 @@ export function BackgroundTasksDialog({
         currentSelection.status === 'running'
       ) {
         void killDreamTask(currentSelection.id)
+      } else if (currentSelection.type === 'goal') {
+        if (!goalStopConfirm) {
+          setGoalStopConfirm(true)
+          return
+        }
+        setGoalStopConfirm(false)
+        pauseGoal(undefined, 'Stopped from /tasks')
+        onDone('Goal stopped. Run /goal <condition> to set another.', {
+          display: 'system',
+        })
       }
+    } else {
+      setGoalStopConfirm(false)
+    }
+
+    if (e.key === 'e' && currentSelection.type === 'goal') {
+      e.preventDefault()
+      onDone(undefined, {
+        display: 'skip',
+        nextInput: `/goal ${currentSelection.goal.condition}`,
+      })
+      return
     }
 
     if (e.key === 'f') {
@@ -339,7 +374,7 @@ export function BackgroundTasksDialog({
   const onDoneEvent = useEffectEvent(onDone)
 
   useEffect(() => {
-    if (viewState.mode !== 'list') {
+    if (viewState.mode !== 'list' && viewState.itemId !== GOAL_TASK_ITEM_ID) {
       const task = (typedTasks ?? {})[viewState.itemId]
       // Workflow tasks get a grace: their detail view stays open through
       // completion so the user sees the final state before eviction.
@@ -350,7 +385,7 @@ export function BackgroundTasksDialog({
         // Task was removed or is no longer a background task (e.g. killed).
         // If we skipped the list on mount, close the dialog entirely.
         if (skippedListOnMount.current) {
-          onDoneEvent('Background tasks dialog dismissed', {
+          onDoneEvent('Tasks dialog dismissed', {
             display: 'system',
           })
         } else {
@@ -371,11 +406,41 @@ export function BackgroundTasksDialog({
   // then a second task started, 'back' should show the list — not close.
   const goBackToList = () => {
     if (skippedListOnMount.current && allSelectableItems.length <= 1) {
-      onDone('Background tasks dialog dismissed', { display: 'system' })
+      onDone('Tasks dialog dismissed', { display: 'system' })
     } else {
       skippedListOnMount.current = false
       setViewState({ mode: 'list' })
     }
+  }
+
+  // Goal detail view (the goal is not a background task in AppState.tasks).
+  if (viewState.mode !== 'list' && viewState.itemId === GOAL_TASK_ITEM_ID) {
+    if (!goalItem) {
+      return null
+    }
+    return (
+      <GoalDetailDialog
+        goal={goalItem.goal}
+        onDone={onDone}
+        onBack={goBackToList}
+        onEditGoal={condition => {
+          onDone(undefined, {
+            display: 'skip',
+            nextInput: `/goal ${condition}`,
+          })
+        }}
+        onStop={
+          goalItem.status === 'active'
+            ? () => {
+                pauseGoal(undefined, 'Stopped from /tasks')
+                onDone('Goal stopped. Run /goal <condition> to set another.', {
+                  display: 'system',
+                })
+              }
+            : undefined
+        }
+      />
+    )
   }
 
   // If an item is selected, show the appropriate view
@@ -434,7 +499,7 @@ export function BackgroundTasksDialog({
           <DreamDetailDialog
             task={task}
             onDone={() =>
-              onDone('Background tasks dialog dismissed', {
+              onDone('Tasks dialog dismissed', {
                 display: 'system',
               })
             }
@@ -496,13 +561,32 @@ export function BackgroundTasksDialog({
           />,
         ]
       : []),
-    ...((currentSelection?.type === 'local_bash' ||
+    ...(currentSelection?.type === 'goal' && !goalStopConfirm
+      ? [
+          <KeyboardShortcutHint
+            key="goal-edit"
+            shortcut="e"
+            action="edit goal"
+          />,
+        ]
+      : []),
+    ...(currentSelection?.type === 'goal' && goalStopConfirm
+      ? [
+          <KeyboardShortcutHint
+            key="goal-confirm"
+            shortcut="x"
+            action="confirm stop"
+          />,
+        ]
+      : []),
+    ...(((currentSelection?.type === 'local_bash' ||
       currentSelection?.type === 'local_agent' ||
       currentSelection?.type === 'in_process_teammate' ||
       currentSelection?.type === 'local_workflow' ||
       currentSelection?.type === 'monitor_mcp' ||
       currentSelection?.type === 'dream') &&
-    currentSelection.status === 'running'
+    currentSelection.status === 'running') ||
+    (currentSelection?.type === 'goal' && !goalStopConfirm)
       ? [<KeyboardShortcutHint key="kill" shortcut="x" action="stop" />]
       : []),
     ...(agentTasks.some(t => t.status === 'running')
@@ -518,7 +602,7 @@ export function BackgroundTasksDialog({
   ]
 
   const handleCancel = () =>
-    onDone('Background tasks dialog dismissed', { display: 'system' })
+    onDone('Tasks dialog dismissed', { display: 'system' })
 
   function renderInputGuide(exitState: ExitState): React.ReactNode {
     if (exitState.pending) {
@@ -535,16 +619,52 @@ export function BackgroundTasksDialog({
       onKeyDown={handleKeyDown}
     >
       <Dialog
-        title="Background tasks"
+        title="Tasks"
         subtitle={<>{subtitle}</>}
         onCancel={handleCancel}
         color="background"
         inputGuide={renderInputGuide}
       >
         {allSelectableItems.length === 0 ? (
-          <Text dimColor>No tasks currently running</Text>
+          <Text dimColor>No tasks or goals</Text>
         ) : (
           <Box flexDirection="column">
+            {goalItem && (
+              <Box flexDirection="column" marginBottom={teammateTasks.length > 0 || bashTasks.length > 0 || agentTasks.length > 0 || workflowTasks.length > 0 || mcpMonitors.length > 0 || dreamTasks.length > 0 ? 1 : 0}>
+                <Text dimColor>
+                  <Text bold>{'  '}Goal</Text>
+                </Text>
+                <Box flexDirection="column">
+                  <Box flexDirection="row">
+                    <Text
+                      dimColor={
+                        isCoordinatorMode() &&
+                        goalItem.id === currentSelection?.id
+                      }
+                    >
+                      {goalItem.id === currentSelection?.id
+                        ? figures.pointer + ' '
+                        : '  '}
+                    </Text>
+                    <Text
+                      color={
+                        goalItem.id === currentSelection?.id &&
+                        !isCoordinatorMode()
+                          ? 'suggestion'
+                          : undefined
+                      }
+                    >
+                      <Text bold>{goalItem.label}</Text>
+                      <Text dimColor>
+                        {' · '}
+                        {goalItem.status === 'paused' ? 'paused' : 'active'}
+                        {goalStopConfirm ? ' · press x again to stop' : ''}
+                      </Text>
+                    </Text>
+                  </Box>
+                </Box>
+              </Box>
+            )}
             {teammateTasks.length > 0 && (
               <Box flexDirection="column">
                 {(bashTasks.length > 0 || agentTasks.length > 0) && (
@@ -764,6 +884,8 @@ function Item({
       <Text color={isSelected && !useGreyPointer ? 'suggestion' : undefined}>
         {item.type === 'leader' ? (
           <Text>@{TEAM_LEAD_NAME}</Text>
+        ) : item.type === 'goal' ? (
+          <Text>{item.label}</Text>
         ) : (
           <BackgroundTaskComponent
             task={item.task}

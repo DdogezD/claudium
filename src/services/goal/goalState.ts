@@ -5,7 +5,13 @@
  * not leak into `/clear`, a new session, a forked session, or a subagent.
  * State lives only for the lifetime of the process.
  */
-import { getSessionId, onSessionSwitch } from '../../bootstrap/state.js'
+import {
+  getSessionId,
+  getTotalInputTokens,
+  getTotalOutputTokens,
+  onSessionSwitch,
+} from '../../bootstrap/state.js'
+import { createSignal } from '../../utils/signal.js'
 
 export type GoalStatus = 'active' | 'completed' | 'paused'
 
@@ -18,17 +24,35 @@ export type GoalState = {
   createdAt: number
   updatedAt: number
   reason?: string
+  /** Reason from the most recent completion check (met or not met). */
+  lastReason?: string
+  /** Token counter baseline captured when the goal was set. */
+  tokensAtStart: number
 }
 
 export const DEFAULT_GOAL_MAX_CHECKS = 20
 
 const goals = new Map<string, GoalState>()
 
+// Goal state is read by UI components via useSyncExternalStore; emit after
+// every mutation so the footer panel updates immediately.
+const goalChanged = createSignal()
+export const subscribeGoalChanges = goalChanged.subscribe
+
 // Session switches replace the active conversation. Drop all in-memory goals
 // so resuming another session cannot revive stale continuation state.
 onSessionSwitch(() => {
   goals.clear()
+  goalChanged.emit()
 })
+
+function totalTokensSoFar(): number {
+  try {
+    return getTotalInputTokens() + getTotalOutputTokens()
+  } catch {
+    return 0
+  }
+}
 
 export function getGoal(sessionId: string = getSessionId()): GoalState | undefined {
   return goals.get(sessionId)
@@ -58,28 +82,35 @@ export function setGoal(
     maxChecks: options?.maxChecks ?? DEFAULT_GOAL_MAX_CHECKS,
     createdAt: now,
     updatedAt: now,
+    tokensAtStart: totalTokensSoFar(),
   }
   goals.set(options?.sessionId ?? getSessionId(), goal)
+  goalChanged.emit()
   return goal
 }
 
 export function clearGoal(
   sessionId: string = getSessionId(),
 ): boolean {
-  return goals.delete(sessionId)
+  const deleted = goals.delete(sessionId)
+  if (deleted) goalChanged.emit()
+  return deleted
 }
 
 export function recordGoalCheck(
   sessionId: string = getSessionId(),
+  reason?: string,
 ): GoalState | undefined {
   const goal = goals.get(sessionId)
   if (!goal) return undefined
   const next: GoalState = {
     ...goal,
     checks: goal.checks + 1,
+    ...(reason !== undefined ? { lastReason: reason } : {}),
     updatedAt: Date.now(),
   }
   goals.set(sessionId, next)
+  goalChanged.emit()
   return next
 }
 
@@ -94,6 +125,23 @@ export function recordGoalContinuation(
     updatedAt: Date.now(),
   }
   goals.set(sessionId, next)
+  goalChanged.emit()
+  return next
+}
+
+export function setGoalLastReason(
+  sessionId: string = getSessionId(),
+  reason?: string,
+): GoalState | undefined {
+  const goal = goals.get(sessionId)
+  if (!goal || reason === undefined) return undefined
+  const next: GoalState = {
+    ...goal,
+    lastReason: reason,
+    updatedAt: Date.now(),
+  }
+  goals.set(sessionId, next)
+  goalChanged.emit()
   return next
 }
 
@@ -110,6 +158,7 @@ export function completeGoal(
     updatedAt: Date.now(),
   }
   goals.set(sessionId, next)
+  goalChanged.emit()
   return next
 }
 
@@ -126,5 +175,6 @@ export function pauseGoal(
     updatedAt: Date.now(),
   }
   goals.set(sessionId, next)
+  goalChanged.emit()
   return next
 }

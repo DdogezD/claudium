@@ -4,6 +4,10 @@ import type { LocalCommandCall } from '../../types/command.js'
 
 const USAGE = 'Usage: /goal <condition>'
 
+export function buildGoalKickoffPrompt(condition: string): string {
+  return `A session-scoped Stop hook is now active with condition: "${condition}". Briefly acknowledge the goal, then immediately start (or continue) working toward it — treat the condition itself as your directive and do not pause to ask the user what to do. The hook will block stopping until the condition holds. It auto-clears once the condition is met — do not tell the user to run \`/goal clear\` after success; that's only for clearing a goal early.`
+}
+
 export const call: LocalCommandCall = async (args, _context) => {
   const rawArgs = args ?? ''
   const trimmed = rawArgs.trim()
@@ -48,7 +52,8 @@ export const call: LocalCommandCall = async (args, _context) => {
 
   const goal = setGoal(trimmed, { sessionId })
   return {
-    type: 'text',
+    type: 'query',
     value: `Goal set: ${goal.condition}`,
+    prompt: buildGoalKickoffPrompt(goal.condition),
   }
 }

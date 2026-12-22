@@ -28,6 +28,7 @@ import {
   pauseGoal,
   recordGoalCheck,
   recordGoalContinuation,
+  setGoalLastReason,
 } from './goalState.js'
 import { getSessionId } from '../../bootstrap/state.js'
 
@@ -231,13 +232,6 @@ export type RunGoalStopCheckOptions = {
   checker?: GoalChecker
 }
 
-function pausedMessage(condition: string): SystemInformationalMessage {
-  return createSystemMessage(
-    `Goal paused: ${condition} (stopped by user).`,
-    'warning',
-  )
-}
-
 function limitReachedMessage(maxChecks: number): SystemInformationalMessage {
   return createSystemMessage(
     `Goal paused: reached the turn limit (${maxChecks} checks).`,
@@ -246,18 +240,13 @@ function limitReachedMessage(maxChecks: number): SystemInformationalMessage {
 }
 
 function abortOutcome(
-  sessionId: string,
-  signal?: AbortSignal,
+  _sessionId: string,
+  _signal?: AbortSignal,
 ): GoalStopCheckOutcome {
-  // Backgrounding (Ctrl+B) is not a user stop; keep the goal active.
-  if (signal?.reason === 'background') {
-    return { systemMessages: [] }
-  }
-  const paused = pauseGoal(sessionId, 'Stopped by user')
-  return {
-    systemMessages: paused ? [pausedMessage(paused.condition)] : [],
-    preventContinuation: true,
-  }
+  // Stopping the current turn (Esc / Ctrl+C / backgrounding) must not clear
+  // or pause the goal: the goal stays active and the next user message
+  // resumes work toward it.
+  return { systemMessages: [], preventContinuation: true }
 }
 
 /**
@@ -336,6 +325,9 @@ export async function runGoalStopCheck({
   }
 
   if (verdict.ok) {
+    if (verdict.reason !== undefined) {
+      setGoalLastReason(sessionId, verdict.reason)
+    }
     const completed = completeGoal(sessionId, verdict.reason)
     return {
       systemMessages: [
@@ -361,6 +353,7 @@ export async function runGoalStopCheck({
 
   recordGoalContinuation(sessionId)
   const reason = verdict.reason?.trim() || 'The condition is not met yet.'
+  setGoalLastReason(sessionId, reason)
   const blockingMessage = createUserMessage({
     content: `Goal not met: ${latestGoal.condition}. ${reason} Continue working toward it.`,
     isMeta: true,
@@ -385,29 +378,6 @@ export function isGoalEligibleQuery(
   return (
     querySource === 'sdk' || querySource.startsWith('repl_main_thread')
   )
-}
-
-/**
- * Pauses an active goal when the main-session query is aborted by the user.
- * Returns a user-facing system message if the goal transitioned to paused.
- * Backgrounding (Ctrl+B / abort reason 'background') is not a user stop and
- * is intentionally excluded.
- */
-export function pauseGoalOnAbort({
-  sessionId = getSessionId(),
-  signal,
-}: {
-  sessionId?: string
-  signal?: AbortSignal
-} = {}): SystemInformationalMessage | undefined {
-  if (!signal?.aborted) {
-    return undefined
-  }
-  if (signal.reason === 'background') {
-    return undefined
-  }
-  const paused = pauseGoal(sessionId, 'Stopped by user')
-  return paused ? pausedMessage(paused.condition) : undefined
 }
 
 export { DEFAULT_GOAL_MAX_CHECKS }

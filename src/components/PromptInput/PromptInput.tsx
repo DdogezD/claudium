@@ -81,7 +81,8 @@ import { HistorySearchDialog } from '../HistorySearchDialog.js';
 import { QuickOpenDialog } from '../QuickOpenDialog.js';
 import TextInput from '../TextInput.js';
 import { ThinkingToggle } from '../ThinkingToggle.js';
-import { BackgroundTasksDialog } from '../tasks/BackgroundTasksDialog.js';
+import { TasksDialog } from '../tasks/TasksDialog.js';
+import { getGoal, subscribeGoalChanges } from '../../services/goal/goalState.js';
 import { shouldHideTasksFooter } from '../tasks/taskStatusUtils.js';
 import { TeamsDialog } from '../teams/TeamsDialog.js';
 import VimTextInput from '../VimTextInput.js';
@@ -129,8 +130,8 @@ type Props = {
   setPastedContents: React.Dispatch<React.SetStateAction<Record<number, PastedContent>>>;
   vimMode: VimMode;
   setVimMode: (mode: VimMode) => void;
-  showBashesDialog: string | boolean;
-  setShowBashesDialog: (show: string | boolean) => void;
+  showTasksDialog: string | boolean;
+  setShowTasksDialog: (show: string | boolean) => void;
   onExit: () => void;
   onSubmit: (input: string, helpers: PromptInputHelpers, options?: {
     fromKeybinding?: boolean;
@@ -173,8 +174,8 @@ function PromptInput({
   setPastedContents,
   vimMode,
   setVimMode,
-  showBashesDialog,
-  setShowBashesDialog,
+  showTasksDialog,
+  setShowTasksDialog,
   onExit,
   onSubmit: onSubmitProp,
   onAgentSubmit,
@@ -360,8 +361,10 @@ function PromptInput({
   // pill must stay navigable whenever the panel has rows — not just when
   // something is running.
   const tasksFooterVisible = runningTaskCount > 0 && !shouldHideTasksFooter(tasks, showSpinnerTree);
+  const sessionGoal = useSyncExternalStore(subscribeGoalChanges, () => getGoal());
+  const goalFooterVisible = sessionGoal !== undefined && sessionGoal.status !== 'completed';
   const teamsFooterVisible = cachedTeams.length > 0;
-  const footerItems = useMemo(() => [tasksFooterVisible && 'tasks', tmuxFooterVisible && 'tmux', bagelFooterVisible && 'bagel', teamsFooterVisible && 'teams'].filter(Boolean) as FooterItem[], [tasksFooterVisible, tmuxFooterVisible, bagelFooterVisible, teamsFooterVisible]);
+  const footerItems = useMemo(() => [goalFooterVisible && 'goal', tasksFooterVisible && 'tasks', tmuxFooterVisible && 'tmux', bagelFooterVisible && 'bagel', teamsFooterVisible && 'teams'].filter(Boolean) as FooterItem[], [goalFooterVisible, tasksFooterVisible, tmuxFooterVisible, bagelFooterVisible, teamsFooterVisible]);
 
   // Effective selection: null if the selected pill stopped rendering.
   // immediately; the useEffect below clears the raw state so it doesn't
@@ -376,6 +379,7 @@ function PromptInput({
       });
     }
   }, [rawFooterSelection, footerItemSelected, setAppState]);
+  const goalSelected = footerItemSelected === 'goal';
   const tasksSelected = footerItemSelected === 'tasks';
   const tmuxSelected = footerItemSelected === 'tmux';
   const bagelSelected = footerItemSelected === 'bagel';
@@ -1308,8 +1312,13 @@ function PromptInput({
       navigateFooter(-1, true);
     },
     'footer:down': () => {
+      if (goalSelected) {
+        setShowTasksDialog(true);
+        selectFooterItem(null);
+        return;
+      }
       if (tasksSelected && !isTeammateMode) {
-        setShowBashesDialog(true);
+        setShowTasksDialog(true);
         selectFooterItem(null);
         return;
       }
@@ -1337,6 +1346,10 @@ function PromptInput({
         return;
       }
       switch (footerItemSelected) {
+        case 'goal':
+          setShowTasksDialog(true);
+          selectFooterItem(null);
+          break;
         case 'tasks':
           if (isTeammateMode) {
             // Enter switches to the selected agent's view
@@ -1353,7 +1366,7 @@ function PromptInput({
             if (selectedTaskId) {
               enterTeammateView(selectedTaskId, setAppState);
             } else {
-              setShowBashesDialog(true);
+              setShowTasksDialog(true);
               selectFooterItem(null);
             }
           }
@@ -1513,7 +1526,7 @@ function PromptInput({
     });
     setCursorOffset(offset);
   }, [input, textInputColumns, isSearchingHistory, cursorOffset, maxVisibleLines]);
-  const handleOpenTasksDialog = useCallback((taskId?: string) => setShowBashesDialog(taskId ?? true), [setShowBashesDialog]);
+  const handleOpenTasksDialog = useCallback((taskId?: string) => setShowTasksDialog(taskId ?? true), [setShowTasksDialog]);
   const placeholder = defaultPlaceholder;
 
   // Calculate if input has multiple lines
@@ -1553,8 +1566,23 @@ function PromptInput({
   // Memoized so the portal useEffect doesn't churn on every PromptInput render.
   const autoModeOptInDialog = useMemo(() => null, []);
   useSetPromptOverlayDialog(isFullscreenEnvEnabled() ? autoModeOptInDialog : null);
-  if (showBashesDialog) {
-    return <BackgroundTasksDialog onDone={() => setShowBashesDialog(false)} initialDetailTaskId={typeof showBashesDialog === 'string' ? showBashesDialog : undefined} />;
+  if (showTasksDialog) {
+    return (
+      <TasksDialog
+        onDone={(result, options) => {
+          setShowTasksDialog(false);
+          if (options?.nextInput !== undefined) {
+            const next = options.nextInput;
+            onModeChange('prompt');
+            trackAndSetInput(next);
+            setCursorOffset(next.length);
+          }
+        }}
+        initialDetailTaskId={
+          typeof showTasksDialog === 'string' ? showTasksDialog : undefined
+        }
+      />
+    );
   }
   if (isAgentSwarmsEnabled() && showTeamsDialog) {
     return <TeamsDialog initialTeams={cachedTeams} onDone={() => {
@@ -1699,7 +1727,7 @@ function PromptInput({
             {textInputElement}
           </Box>
         </Box>}
-      <PromptInputFooter apiKeyStatus={apiKeyStatus} debug={debug} exitMessage={exitMessage} vimMode={isVimModeEnabled() ? vimMode : undefined} mode={mode} verbose={verbose} suggestions={suggestions} selectedSuggestion={selectedSuggestion} maxColumnWidth={maxColumnWidth} toolPermissionContext={effectiveToolPermissionContext} helpOpen={helpOpen} suppressHint={input.length > 0} isLoading={isLoading} tasksSelected={tasksSelected} teamsSelected={teamsSelected} tmuxSelected={tmuxSelected} teammateFooterIndex={teammateFooterIndex} ideSelection={ideSelection} mcpClients={mcpClients} isPasting={isPasting} isInputWrapped={isInputWrapped} messages={messages} isSearching={isSearchingHistory} historyQuery={historyQuery} setHistoryQuery={setHistoryQuery} historyFailedMatch={historyFailedMatch} onOpenTasksDialog={isFullscreenEnvEnabled() ? handleOpenTasksDialog : undefined} />
+      <PromptInputFooter apiKeyStatus={apiKeyStatus} debug={debug} exitMessage={exitMessage} vimMode={isVimModeEnabled() ? vimMode : undefined} mode={mode} verbose={verbose} suggestions={suggestions} selectedSuggestion={selectedSuggestion} maxColumnWidth={maxColumnWidth} toolPermissionContext={effectiveToolPermissionContext} helpOpen={helpOpen} suppressHint={input.length > 0} isLoading={isLoading} goalSelected={goalSelected} tasksSelected={tasksSelected} teamsSelected={teamsSelected} tmuxSelected={tmuxSelected} teammateFooterIndex={teammateFooterIndex} ideSelection={ideSelection} mcpClients={mcpClients} isPasting={isPasting} isInputWrapped={isInputWrapped} messages={messages} isSearching={isSearchingHistory} historyQuery={historyQuery} setHistoryQuery={setHistoryQuery} historyFailedMatch={historyFailedMatch} onOpenTasksDialog={isFullscreenEnvEnabled() ? handleOpenTasksDialog : undefined} />
       {isFullscreenEnvEnabled() ? null : autoModeOptInDialog}
       {isFullscreenEnvEnabled() ?
     // position=absolute takes zero layout height so the spinner

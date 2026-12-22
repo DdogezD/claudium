@@ -20,6 +20,14 @@ export type LocalCommandResult =
       compactionResult: CompactionResult
       displayText?: string
     }
+  | {
+      // Shows `value` as command output, then sends `prompt` to the model
+      // (isMeta user message) and starts a query.
+      type: 'query'
+      value: string
+      prompt: string
+      metaMessages?: string[]
+    }
   | { type: 'skip' } // Skip messages
 
 export type PromptCommand = {

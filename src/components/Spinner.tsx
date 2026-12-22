@@ -16,6 +16,7 @@ import type { Theme } from 'src/utils/theme.js'
 import { getSpinnerVerbs } from '../constants/spinnerVerbs.js'
 import { MessageResponse } from './MessageResponse.js'
 import { TaskListV2 } from './TaskListV2.js'
+import { GoalStatusRow } from './GoalStatusRow.js'
 import { useTasksV2 } from '../hooks/useTasksV2.js'
 import type { Task } from '../utils/tasks.js'
 import { useAppState } from '../state/AppState.js'
@@ -373,33 +374,36 @@ function SpinnerWithVerbInner({
           leaderIdleText={leaderIsIdle ? 'Idle' : undefined}
           leaderTokenCount={leaderTokenCount}
         />
-      ) : showExpandedTodos && tasksV2 && tasksV2.length > 0 ? (
+      ) : (
         <Box width="100%" flexDirection="column">
-          <MessageResponse>
-            <TaskListV2 tasks={tasksV2} />
-          </MessageResponse>
-        </Box>
-      ) : nextTask || effectiveTip || budgetText ? (
-        // IMPORTANT: we need this width="100%" to avoid an Ink bug where the
-        // tip gets duplicated over and over while the spinner is running if
-        // the terminal is very small. TODO: fix this in Ink.
-        <Box width="100%" flexDirection="column">
-          {budgetText && (
+          <GoalStatusRow />
+          {showExpandedTodos && tasksV2 && tasksV2.length > 0 ? (
             <MessageResponse>
-              <Text dimColor>{budgetText}</Text>
+              <TaskListV2 tasks={tasksV2} />
             </MessageResponse>
-          )}
-          {(nextTask || effectiveTip) && (
-            <MessageResponse>
-              <Text dimColor>
-                {nextTask
-                  ? `Next: ${nextTask.subject}`
-                  : `Tip: ${effectiveTip}`}
-              </Text>
-            </MessageResponse>
-          )}
+          ) : nextTask || effectiveTip || budgetText ? (
+            // IMPORTANT: we need this width="100%" to avoid an Ink bug where the
+            // tip gets duplicated over and over while the spinner is running if
+            // the terminal is very small. TODO: fix this in Ink.
+            <>
+              {budgetText && (
+                <MessageResponse>
+                  <Text dimColor>{budgetText}</Text>
+                </MessageResponse>
+              )}
+              {(nextTask || effectiveTip) && (
+                <MessageResponse>
+                  <Text dimColor>
+                    {nextTask
+                      ? `Next: ${nextTask.subject}`
+                      : `Tip: ${effectiveTip}`}
+                  </Text>
+                </MessageResponse>
+              )}
+            </>
+          ) : null}
         </Box>
-      ) : null}
+      )}
     </Box>
   )
 }

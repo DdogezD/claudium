@@ -22,8 +22,8 @@ function callGoal(args: string) {
 }
 
 function textOf(result: Awaited<ReturnType<typeof callGoal>>): string {
-  expect(result.type).toBe('text')
-  return result.type === 'text' ? result.value : ''
+  expect(result.type === 'text' || result.type === 'query').toBe(true)
+  return result.type === 'text' || result.type === 'query' ? result.value : ''
 }
 
 describe('/goal command metadata', () => {
@@ -57,6 +57,17 @@ describe('/goal command behavior', () => {
     expect(state?.checks).toBe(0)
     expect(state?.continuations).toBe(0)
     expect(state?.maxChecks).toBe(20)
+  })
+
+  test('setting a goal returns a query result with a kickoff prompt', async () => {
+    const result = await callGoal('All tests pass')
+    expect(result.type).toBe('query')
+    if (result.type === 'query') {
+      expect(result.value).toBe('Goal set: All tests pass')
+      expect(result.prompt).toContain('All tests pass')
+      expect(result.prompt).toContain('Stop hook')
+      expect(result.prompt).toContain('do not pause to ask the user')
+    }
   })
 
   test('trims surrounding whitespace from the condition', async () => {

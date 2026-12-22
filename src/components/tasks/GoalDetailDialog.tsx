@@ -1,0 +1,117 @@
+import React, { useState } from 'react'
+import { useInterval } from 'usehooks-ts'
+import type { CommandResultDisplay } from '../../commands.js'
+import type { KeyboardEvent } from '../../ink/events/keyboard-event.js'
+import { Box, Text } from '../../ink.js'
+import { useKeybindings } from '../../keybindings/useKeybinding.js'
+import type { GoalState } from '../../services/goal/goalState.js'
+import { formatDuration } from '../../utils/format.js'
+import { Byline } from '../design-system/Byline.js'
+import { Dialog } from '../design-system/Dialog.js'
+import { KeyboardShortcutHint } from '../design-system/KeyboardShortcutHint.js'
+
+type Props = {
+  goal: GoalState
+  onDone: (
+    result?: string,
+    options?: { display?: CommandResultDisplay; nextInput?: string },
+  ) => void
+  onBack?: () => void
+  onStop?: () => void
+  onEditGoal?: (condition: string) => void
+}
+
+export function GoalDetailDialog({
+  goal,
+  onDone,
+  onBack,
+  onStop,
+  onEditGoal,
+}: Props): React.ReactNode {
+  const [, setTick] = useState(0)
+  useInterval(() => setTick(t => t + 1), goal.status === 'active' ? 1000 : null)
+
+  const handleClose = () => onDone('Goal details dismissed', { display: 'system' })
+
+  useKeybindings(
+    {
+      'confirm:yes': handleClose,
+    },
+    { context: 'Confirmation' },
+  )
+
+  const handleKeyDown = (e: KeyboardEvent) => {
+    if (e.key === ' ') {
+      e.preventDefault()
+      handleClose()
+    } else if (e.key === 'left' && onBack) {
+      e.preventDefault()
+      onBack()
+    } else if (e.key === 'x' && onStop) {
+      e.preventDefault()
+      onStop()
+    } else if (e.key === 'e' && onEditGoal) {
+      e.preventDefault()
+      onEditGoal(goal.condition)
+    }
+  }
+
+  const runtimeMs = Math.max(0, Date.now() - goal.createdAt)
+
+  return (
+    <Box
+      flexDirection="column"
+      tabIndex={0}
+      autoFocus
+      onKeyDown={handleKeyDown}
+    >
+      <Dialog
+        title="Goal details"
+        onCancel={handleClose}
+        color="background"
+        inputGuide={exitState =>
+          exitState.pending ? (
+            <Text>Press {exitState.keyName} again to exit</Text>
+          ) : (
+            <Byline>
+              {onBack && <KeyboardShortcutHint shortcut="←" action="go back" />}
+              {onEditGoal && <KeyboardShortcutHint shortcut="e" action="edit goal" />}
+              <KeyboardShortcutHint shortcut="Esc/Enter/Space" action="close" />
+              {onStop && <KeyboardShortcutHint shortcut="x" action="stop" />}
+            </Byline>
+          )
+        }
+      >
+        <Box flexDirection="column">
+          <Text>
+            <Text bold>Status:</Text>{' '}
+            <Text color={goal.status === 'active' ? 'suggestion' : 'warning'}>
+              {goal.status === 'active' ? 'active' : goal.status}
+            </Text>
+          </Text>
+          <Text>
+            <Text bold>Condition:</Text> {goal.condition}
+          </Text>
+          <Text>
+            <Text bold>Runtime:</Text> {formatDuration(runtimeMs)}
+          </Text>
+          <Text>
+            <Text bold>Checks:</Text> {goal.checks}/{goal.maxChecks}
+          </Text>
+          <Text>
+            <Text bold>Turns:</Text> {goal.continuations}
+          </Text>
+          <Text>
+            <Text bold>Last check:</Text>{' '}
+            {goal.lastReason ?? 'not yet evaluated'}
+          </Text>
+          {goal.reason ? (
+            <Text>
+              <Text bold>Note:</Text> {goal.reason}
+            </Text>
+          ) : null}
+        </Box>
+      </Dialog>
+    </Box>
+  )
+}

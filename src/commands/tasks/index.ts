@@ -4,7 +4,7 @@ const tasks = {
   type: 'local-jsx',
   name: 'tasks',
   aliases: ['bashes'],
-  description: 'List and manage background tasks',
+  description: 'List and manage tasks and goals',
   load: () => import('./tasks.js'),
 } satisfies Command
 
