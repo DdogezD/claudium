@@ -3,6 +3,7 @@ import { homedir } from 'os'
 import { join } from 'path'
 import {
   checkPathSafetyForAutoEdit,
+  DANGEROUS_DIRECTORIES,
   DANGEROUS_FILES,
 } from './filesystem.js'
 import { expandPath } from '../path.js'
@@ -67,6 +68,19 @@ describe('user git config directory protection', () => {
       if (xdg === undefined) delete process.env.XDG_CONFIG_HOME
       else process.env.XDG_CONFIG_HOME = xdg
     }
+  })
+})
+
+describe('git hook directory protection', () => {
+  test('.husky is in DANGEROUS_DIRECTORIES', () => {
+    expect(DANGEROUS_DIRECTORIES).toContain('.husky')
+  })
+
+  test('.husky/pre-commit requires confirmation while normal project files do not', () => {
+    const hook = check('/tmp/claudium-project/.husky/pre-commit')
+    expect(hook.safe).toBe(false)
+    const source = check('/tmp/claudium-project/src/index.ts')
+    expect(source.safe).toBe(true)
   })
 })
 
