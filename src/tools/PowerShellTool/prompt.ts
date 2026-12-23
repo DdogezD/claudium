@@ -1,9 +1,11 @@
 import { isEnvTruthy } from '../../utils/envUtils.js'
 import { getMaxOutputLength } from '../../utils/shell/outputLimits.js'
 import {
+  getCachedPowerShellPath,
   getPowerShellEdition,
   type PowerShellEdition,
 } from '../../utils/shell/powershellDetection.js'
+import { isWslInteropPowerShell } from '../../utils/shell/wslPowerShell.js'
 import {
   getDefaultBashTimeoutMs,
   getMaxBashTimeoutMs,
@@ -70,16 +72,29 @@ function getEditionSection(edition: PowerShellEdition | null): string {
    - To chain commands conditionally: \`A; if ($?) { B }\`. Unconditionally: \`A; B\`.`
 }
 
+export function getWslInteropSection(): string {
+  return `WSL interop environment:
+   - This PowerShell executable runs on Windows and is invoked from inside WSL. The working directory is the Linux project directory, exposed in PowerShell through a drive mapping. Relative paths and Unix-style absolute paths (e.g. /home/user/project) resolve against that drive; Get-Location prints the mapped drive form, not a Linux path.
+   - \`~\` expands to the Windows user profile, not your Linux home. Use absolute paths instead of \`~\`.
+   - Only Windows executables are on PATH. Linux-side tools from the WSL distro (bun, rg, etc.) are not available here — use the Bash tool for those. Windows git rejects WSL paths with a "dubious ownership" error — use the Bash tool for git operations.
+   - Windows drive paths (e.g. C:\\Windows) refer to the Windows filesystem, not the WSL project.
+   - Environment variables are Windows', not the WSL shell's; only variables explicitly forwarded are visible via \`$env:NAME\`.
+   - Output is UTF-8, and paths outside the project (including \`~\`) require manual approval.`
+}
+
 export async function getPrompt(): Promise<string> {
   const backgroundNote = getBackgroundUsageNote()
   const sleepGuidance = getSleepGuidance()
   const edition = await getPowerShellEdition()
+  const psPath = await getCachedPowerShellPath()
+  const wslInterop = psPath !== null && isWslInteropPowerShell(psPath)
 
   return `Executes a given PowerShell command with optional timeout. Working directory persists between commands; shell state (variables, functions) does not.
 
 IMPORTANT: This tool is for terminal operations via PowerShell: git, npm, docker, and PS cmdlets. DO NOT use it for file operations (reading, writing, editing, searching, finding files) - use the specialized tools for this instead.
 
 ${getEditionSection(edition)}
+${wslInterop ? getWslInteropSection() + '\n' : ''}
 
 Before executing the command, please follow these steps:
 

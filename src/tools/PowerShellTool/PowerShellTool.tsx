@@ -18,7 +18,7 @@ import { truncate } from '../../utils/format.js';
 import { lazySchema } from '../../utils/lazySchema.js';
 import { logError } from '../../utils/log.js';
 import type { PermissionResult } from '../../utils/permissions/PermissionResult.js';
-import { getPlatform } from '../../utils/platform.js';
+import { isWindowsPowerShellHost } from '../../utils/shell/wslPowerShell.js';
 import { maybeRecordPluginHint } from '../../utils/plugins/hintRecommendation.js';
 import { exec } from '../../utils/Shell.js';
 import type { ExecResult } from '../../utils/ShellCommand.js';
@@ -204,19 +204,20 @@ export function detectBlockedSleepPattern(command: string): string | null {
 
 /**
  * On Windows native, sandbox is unavailable (bwrap/sandbox-exec are
- * POSIX-only). If enterprise policy has sandbox.enabled AND forbids
- * unsandboxed commands, PowerShell cannot comply — refuse execution
- * rather than silently bypass the policy. On Linux/macOS/WSL2, pwsh
- * runs as a native binary under the sandbox same as bash, so this
- * gate does not apply.
+ * POSIX-only); the same holds for Windows PowerShell reached through WSL
+ * interop, which is a Windows binary and cannot be wrapped by bwrap. If
+ * enterprise policy has sandbox.enabled AND forbids unsandboxed commands,
+ * PowerShell cannot comply — refuse execution rather than silently bypass
+ * the policy. On Linux/macOS, a native pwsh runs under the sandbox same as
+ * bash, so this gate does not apply.
  *
  * Checked in BOTH validateInput (clean tool-runner error) and call()
  * (covers direct callers like promptShellExecution.ts that skip
  * validateInput). The call() guard is the load-bearing one.
  */
-const WINDOWS_SANDBOX_POLICY_REFUSAL = 'Enterprise policy requires sandboxing, but sandboxing is not available on native Windows. Shell command execution is blocked on this platform by policy.';
+const WINDOWS_SANDBOX_POLICY_REFUSAL = 'Enterprise policy requires sandboxing, but Windows PowerShell cannot be sandboxed on this host. Shell command execution is blocked on this platform by policy.';
 function isWindowsSandboxPolicyViolation(): boolean {
-  return getPlatform() === 'windows' && SandboxManager.isSandboxEnabledInSettings() && !SandboxManager.areUnsandboxedCommandsAllowed();
+  return isWindowsPowerShellHost() && SandboxManager.isSandboxEnabledInSettings() && !SandboxManager.areUnsandboxedCommandsAllowed();
 }
 
 // Check if background tasks are disabled at module load time
@@ -707,13 +708,12 @@ async function* runPowerShellCommand({
         lastTotalBytes = isIncomplete ? totalBytes : 0;
       },
       preventCwdChanges,
-      // Sandbox works on Linux/macOS/WSL2 — pwsh there is a native binary and
-      // SandboxManager.wrapWithSandbox wraps it same as bash (Shell.ts uses
-      // /bin/sh for the outer spawn to parse the POSIX-quoted bwrap/sandbox-exec
-      // string). On Windows native, sandbox is unsupported; shouldUseSandbox()
-      // returns false via isSandboxingEnabled() → isSupportedPlatform() → false.
-      // The explicit platform check is redundant-but-obvious.
-      shouldUseSandbox: getPlatform() === 'windows' ? false : shouldUseSandbox({
+      // Sandbox works on Linux/macOS/WSL2 with a native pwsh — it is wrapped
+      // same as bash (Shell.ts uses /bin/sh for the outer spawn to parse the
+      // POSIX-quoted bwrap/sandbox-exec string). On Windows native and WSL
+      // interop the PowerShell executable is a Windows binary that cannot be
+      // wrapped by bwrap/sandbox-exec, so skip sandboxing there.
+      shouldUseSandbox: isWindowsPowerShellHost() ? false : shouldUseSandbox({
         command,
         dangerouslyDisableSandbox
       }),

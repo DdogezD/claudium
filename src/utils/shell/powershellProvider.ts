@@ -3,6 +3,14 @@ import { join } from 'path'
 import { join as posixJoin } from 'path/posix'
 import { getSessionEnvVars } from '../sessionEnvVars.js'
 import type { ShellProvider } from './shellProvider.js'
+import {
+  buildWslInteropCwdWrite,
+  buildWslInteropPrologue,
+  getWslInteropEncodingPrologue,
+  getWslRootUnc,
+  isWslInteropPowerShell,
+  linuxPathToPsDrivePath,
+} from './wslPowerShell.js'
 
 /**
  * PowerShell invocation flags + command. Shared by the provider's getSpawnArgs
@@ -38,10 +46,23 @@ export function createPowerShellProvider(shellPath: string): ShellProvider {
         id: number | string
         sandboxTmpDir?: string
         useSandbox: boolean
+        cwd?: string
       },
     ): Promise<{ commandString: string; cwdFilePath: string }> {
       // Stash sandboxTmpDir for getEnvironmentOverrides (mirrors bashProvider)
       currentSandboxTmpDir = opts.useSandbox ? opts.sandboxTmpDir : undefined
+
+      // Windows PowerShell reached through WSL interop sees the Linux
+      // filesystem as a UNC path. Map the WSL root to a PSDrive and cd to
+      // the Linux cwd through it so /abs paths resolve and the cwd tracking
+      // file stays writable.
+      const wslInterop = isWslInteropPowerShell(shellPath)
+      const wslRootUnc = wslInterop ? getWslRootUnc() : undefined
+      const interopPrologue =
+        wslInterop && wslRootUnc
+          ? getWslInteropEncodingPrologue(shellPath) +
+            buildWslInteropPrologue(opts.cwd ?? tmpdir())
+          : ''
 
       // When sandboxed, tmpdir() is not writable — the sandbox only allows
       // writes to sandboxTmpDir. Put the cwd tracking file there so the
@@ -51,7 +72,12 @@ export function createPowerShellProvider(shellPath: string): ShellProvider {
         opts.useSandbox && opts.sandboxTmpDir
           ? posixJoin(opts.sandboxTmpDir, `claude-pwd-ps-${opts.id}`)
           : join(tmpdir(), `claude-pwd-ps-${opts.id}`)
-      const escapedCwdFilePath = cwdFilePath.replace(/'/g, "''")
+      // On interop the Windows process must be given a drive-mapped path.
+      const cwdFilePathForPs =
+        wslInterop && wslRootUnc
+          ? linuxPathToPsDrivePath(cwdFilePath)
+          : cwdFilePath
+      const escapedCwdFilePath = cwdFilePathForPs.replace(/'/g, "''")
       // Exit-code capture: prefer $LASTEXITCODE when a native exe ran.
       // On PS 5.1, a native command that writes to stderr while the stream
       // is PS-redirected (e.g. `git push 2>&1`) sets $? = $false even when
@@ -62,8 +88,12 @@ export function createPowerShellProvider(shellPath: string): ShellProvider {
       // is also true: `native-fail; cmdlet-ok` now returns the native
       // exit code (was 0 — old logic only looked at $? which the trailing
       // cmdlet set true). Both rarer than the git/npm/curl stderr case.
-      const cwdTracking = `\n; $_ec = if ($null -ne $LASTEXITCODE) { $LASTEXITCODE } elseif ($?) { 0 } else { 1 }\n; (Get-Location).Path | Out-File -FilePath '${escapedCwdFilePath}' -Encoding utf8 -NoNewline\n; exit $_ec`
-      const psCommand = command + cwdTracking
+      const cwdWrite =
+        wslInterop && wslRootUnc
+          ? buildWslInteropCwdWrite(escapedCwdFilePath, wslRootUnc)
+          : `(Get-Location).Path | Out-File -FilePath '${escapedCwdFilePath}' -Encoding utf8 -NoNewline`
+      const cwdTracking = `\n; $_ec = if ($null -ne $LASTEXITCODE) { $LASTEXITCODE } elseif ($?) { 0 } else { 1 }\n; ${cwdWrite}\n; exit $_ec`
+      const psCommand = `${interopPrologue}${command}${cwdTracking}`
 
       // Sandbox wraps the returned commandString as `<binShell> -c '<cmd>'` —
       // hardcoded `-c`, no way to inject -NoProfile -NonInteractive. So for
@@ -116,6 +146,19 @@ export function createPowerShellProvider(shellPath: string): ShellProvider {
         // PowerShell on Linux/macOS honors TMPDIR for [System.IO.Path]::GetTempPath()
         env.TMPDIR = currentSandboxTmpDir
         env.CLAUDE_CODE_TMPDIR = currentSandboxTmpDir
+      }
+      // WSL interop only forwards env vars named in WSLENV. /env session
+      // vars would otherwise be invisible to the Windows PowerShell child.
+      if (isWslInteropPowerShell(shellPath)) {
+        const forwarded = [...getSessionEnvVars().keys()].filter(k =>
+          /^[A-Za-z_][A-Za-z0-9_]*$/.test(k),
+        )
+        if (forwarded.length > 0) {
+          env.WSLENV = [
+            ...(process.env.WSLENV ? [process.env.WSLENV] : []),
+            ...forwarded,
+          ].join(':')
+        }
       }
       return env
     },

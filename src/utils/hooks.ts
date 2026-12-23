@@ -22,6 +22,12 @@ import { getCachedPowerShellPath } from './shell/powershellDetection.js'
 import { DEFAULT_HOOK_SHELL } from './shell/shellProvider.js'
 import { buildPowerShellArgs } from './shell/powershellProvider.js'
 import {
+  buildWslInteropPrologue,
+  getWslInteropEncodingPrologue,
+  getWslRootUnc,
+  isWslInteropPowerShell,
+} from './shell/wslPowerShell.js'
+import {
   loadPluginOptions,
   substituteUserConfigVariables,
 } from './plugins/pluginOptionsStorage.js'
@@ -994,8 +1000,32 @@ async function execCommandHook(
           `PowerShell, or remove "shell": "powershell" to use bash.`,
       )
     }
-    child = spawn(pwshPath, buildPowerShellArgs(finalCommand), {
-      env: envVars,
+    // WSL interop: map the distro root to a drive and cd there, so relative
+    // and Unix-absolute paths resolve like they do in the Linux shell.
+    const interop = isWslInteropPowerShell(pwshPath)
+    const wslRootUnc = interop ? getWslRootUnc() : undefined
+    const hookCommand =
+      interop && wslRootUnc
+        ? buildWslInteropPrologue(safeCwd) +
+          getWslInteropEncodingPrologue(pwshPath) +
+          finalCommand
+        : finalCommand
+    // Env vars we set (CLAUDE_PROJECT_DIR, plugin roots, …) carry Linux
+    // paths; WSLENV tells interop to translate the flagged ones to Windows
+    // paths. /p = path-list style translation (single path is fine too).
+    const hookEnv = interop
+      ? {
+          ...envVars,
+          WSLENV: [
+            ...(envVars.WSLENV ? [envVars.WSLENV] : []),
+            'CLAUDE_PROJECT_DIR/p',
+            'CLAUDE_PLUGIN_ROOT/p',
+            'CLAUDE_PLUGIN_DATA/p',
+          ].join(':'),
+        }
+      : envVars
+    child = spawn(pwshPath, buildPowerShellArgs(hookCommand), {
+      env: hookEnv,
       cwd: safeCwd,
       // Prevent visible console window on Windows (no-op on other platforms)
       windowsHide: true,

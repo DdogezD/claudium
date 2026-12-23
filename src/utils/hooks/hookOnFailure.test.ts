@@ -27,6 +27,7 @@ import { resetPowerShellCache } from '../shell/powershellDetection.js'
 const originalInteractive = getIsInteractive()
 const originalCwd = process.cwd()
 const originalConfigDir = process.env.CLAUDE_CONFIG_DIR
+const originalPowerShellPath = process.env.CLAUDE_CODE_POWERSHELL_PATH
 let root: string
 
 beforeEach(() => {
@@ -51,6 +52,11 @@ afterEach(() => {
     delete process.env.CLAUDE_CONFIG_DIR
   } else {
     process.env.CLAUDE_CONFIG_DIR = originalConfigDir
+  }
+  if (originalPowerShellPath === undefined) {
+    delete process.env.CLAUDE_CODE_POWERSHELL_PATH
+  } else {
+    process.env.CLAUDE_CODE_POWERSHELL_PATH = originalPowerShellPath
   }
   fs.rmSync(root, { recursive: true, force: true })
 })
@@ -81,6 +87,9 @@ function configureCommandHooks(
   updateSettingsForSource('userSettings', { hooks } as never)
   resetSettingsCache()
   if (resetPowerShell) {
+    // Force PowerShell to look unavailable regardless of what's on PATH
+    // (WSL interop makes powershell.exe resolvable on this platform).
+    process.env.CLAUDE_CODE_POWERSHELL_PATH = ''
     resetPowerShellCache()
   }
   captureHooksConfigSnapshot()

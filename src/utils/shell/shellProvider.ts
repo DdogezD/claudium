@@ -17,6 +17,8 @@ export type ShellProvider = {
       id: number | string
       sandboxTmpDir?: string
       useSandbox: boolean
+      /** Current session cwd (Linux path). Used by interop/cross-host shells. */
+      cwd?: string
     },
   ): Promise<{ commandString: string; cwdFilePath: string }>
 

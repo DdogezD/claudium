@@ -11,7 +11,7 @@ import type {
 
 type ParsedStatement = ParsedPowerShellCommand['statements'][number]
 
-import { getPlatform } from '../../utils/platform.js'
+import { isWindowsPowerShellHost } from '../../utils/shell/wslPowerShell.js'
 import {
   COMMON_ALIASES,
   deriveSecurityFlags,
@@ -1031,7 +1031,7 @@ export function isCwdChangingCmdlet(name: string): boolean {
     // ndr/mount are PS aliases for New-PSDrive on Windows only. On POSIX,
     // 'mount' is the native mount(8) command; treating it as PSDrive-creating
     // would false-positive. (bug #15 / review nit)
-    (getPlatform() === 'windows' &&
+    (isWindowsPowerShellHost() &&
       (canonical === 'ndr' || canonical === 'mount'))
   )
 }
@@ -1487,7 +1487,7 @@ export function isAllowlistedCommand(
       }
       return (
         arg.startsWith('-') ||
-        (process.platform === 'win32' && arg.startsWith('/'))
+        (isWindowsPowerShellHost() && arg.startsWith('/'))
       )
     })
     return !hasFlags
@@ -1508,7 +1508,7 @@ export function isAllowlistedCommand(
     const isFlag = isCmdlet
       ? isPowerShellParameter(arg, cmd.elementTypes?.[i + 1])
       : arg.startsWith('-') ||
-        (process.platform === 'win32' && arg.startsWith('/'))
+        (isWindowsPowerShellHost() && arg.startsWith('/'))
     if (isFlag) {
       // For cmdlets, normalize Unicode dash to ASCII hyphen for safeFlags
       // comparison (safeFlags entries are always written with ASCII `-`).

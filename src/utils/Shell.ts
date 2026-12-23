@@ -203,15 +203,6 @@ export async function exec(
     getClaudeTempDirName(),
   )
 
-  const { commandString: builtCommand, cwdFilePath } =
-    await provider.buildExecCommand(command, {
-      id,
-      sandboxTmpDir: shouldUseSandbox ? sandboxTmpDir : undefined,
-      useSandbox: shouldUseSandbox ?? false,
-    })
-
-  let commandString = builtCommand
-
   let cwd = pwd()
 
   // Recover if the current working directory no longer exists on disk.
@@ -233,6 +224,16 @@ export async function exec(
       )
     }
   }
+
+  const { commandString: builtCommand, cwdFilePath } =
+    await provider.buildExecCommand(command, {
+      id,
+      sandboxTmpDir: shouldUseSandbox ? sandboxTmpDir : undefined,
+      useSandbox: shouldUseSandbox ?? false,
+      cwd,
+    })
+
+  let commandString = builtCommand
 
   // If already aborted, don't spawn the process at all
   if (abortSignal.aborted) {

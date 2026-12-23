@@ -32,6 +32,10 @@ import {
   isPathInSandboxWriteAllowlist,
 } from '../../utils/permissions/pathValidation.js'
 import { getPlatform } from '../../utils/platform.js'
+import {
+  isWslInteropPowerShellActive,
+  mapWslPsDrivePathToLinux,
+} from '../../utils/shell/wslPowerShell.js'
 import type {
   ParsedCommandElement,
   ParsedPowerShellCommand,
@@ -843,10 +847,11 @@ function expandTilde(filePath: string): string {
  * as the user typed them.
  */
 export function isDangerousRemovalRawPath(filePath: string): boolean {
-  const expanded = expandTilde(filePath.replace(/^['"]|['"]$/g, '')).replace(
-    /\\/g,
-    '/',
-  )
+  const raw = filePath.replace(/^['"]|['"]$/g, '')
+  const mapped = isWslInteropPowerShellActive()
+    ? mapWslPsDrivePathToLinux(raw)
+    : raw
+  const expanded = expandTilde(mapped).replace(/\\/g, '/')
   return isDangerousRemovalPath(expanded)
 }
 
@@ -1024,7 +1029,30 @@ function validatePath(
   operationType: FileOperationType,
 ): ResolvedPathCheckResult {
   // Remove surrounding quotes if present
-  const cleanPath = expandTilde(filePath.replace(/^['"]|['"]$/g, ''))
+  const rawPath = filePath.replace(/^['"]|['"]$/g, '')
+  // On WSL interop the provider prepends a drive mapping for the Linux root
+  // (CLAUDIUM_WSL:\...). Map it back so validation resolves the real path.
+  const wslInterop = isWslInteropPowerShellActive()
+  if (
+    wslInterop &&
+    (rawPath === '~' ||
+      rawPath.startsWith('~/') ||
+      rawPath.startsWith('~\\'))
+  ) {
+    // Windows PowerShell expands ~ to the Windows user profile, which is
+    // outside the Linux validator's view; require manual approval.
+    return {
+      allowed: false,
+      resolvedPath: rawPath,
+      decisionReason: {
+        type: 'other',
+        reason:
+          'Tilde paths expand to the Windows user profile in WSL interop and require manual approval',
+      },
+    }
+  }
+  const mappedPath = wslInterop ? mapWslPsDrivePathToLinux(rawPath) : rawPath
+  const cleanPath = expandTilde(mappedPath)
 
   // SECURITY: PowerShell Core normalizes backslashes to forward slashes on all
   // platforms, but path.resolve on Linux/Mac treats them as literal characters.
@@ -1152,6 +1180,12 @@ function validatePath(
   // (C:, D:). Use a single character class [a-z0-9] to catch mixed alphanumeric
   // PSDrive names like `a1:`, `1a:` — the previous alternation `[a-z]{2,}|[0-9]+`
   // missed those since `a1` is neither pure letters nor pure digits.
+  //
+  // WSL interop is deliberately NOT treated as Windows here: a command there
+  // can still name `C:\Windows` (a real Windows path), but this validator
+  // resolves paths against the Linux filesystem, so such a path is
+  // unvalidatable and must fall through the POSIX branch to ask. The only
+  // sanctioned drive prefix is the mapped WSL root, removed above.
   const providerPathRegex =
     getPlatform() === 'windows' ? /^[a-z0-9]{2,}:/i : /^[a-z0-9]+:/i
   if (providerPathRegex.test(normalizedPath)) {

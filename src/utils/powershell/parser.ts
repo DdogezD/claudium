@@ -2,6 +2,7 @@ import { execa } from 'execa'
 import { logForDebugging } from '../debug.js'
 import { memoizeWithLRU } from '../memoize.js'
 import { getCachedPowerShellPath } from '../shell/powershellDetection.js'
+import { isWslInteropPowerShell } from '../shell/wslPowerShell.js'
 import { jsonParse } from '../slowOperations.js'
 import { subprocessEnv } from '../subprocessEnv.js'
 
@@ -641,6 +642,29 @@ export const MAX_COMMAND_LENGTH =
     ? WINDOWS_MAX_COMMAND_LENGTH
     : UNIX_MAX_COMMAND_LENGTH
 
+// Prepended to the parse script on WSL interop so Windows PowerShell's JSON
+// output is UTF-8 instead of the console codepage (Chinese/accents would
+// otherwise be mangled in .Extent.Text before JSON parsing).
+const WSL_INTEROP_PARSE_PROLOGUE =
+  '[Console]::OutputEncoding=[System.Text.Encoding]::UTF8; $ProgressPreference="SilentlyContinue"; '
+
+/**
+ * Effective UTF-8 byte budget for the user command. Windows native and WSL
+ * interop both go through CreateProcess's 32K argv cap; on interop the
+ * encoding prologue eats into the same budget.
+ */
+function getMaxCommandLength(pwshPath: string): number {
+  if (process.platform === 'win32') return WINDOWS_MAX_COMMAND_LENGTH
+  if (isWslInteropPowerShell(pwshPath)) {
+    return Math.max(
+      0,
+      WINDOWS_MAX_COMMAND_LENGTH -
+        Math.ceil((WSL_INTEROP_PARSE_PROLOGUE.length * 3) / 4),
+    )
+  }
+  return UNIX_MAX_COMMAND_LENGTH
+}
+
 const INVALID_RESULT_BASE: Omit<
   ParsedPowerShellCommand,
   'errors' | 'originalCommand'
@@ -685,7 +709,7 @@ function toUtf16LeBase64(text: string): string {
  * The user command is Base64-encoded (UTF-8) and embedded in a variable
  * to prevent injection attacks.
  */
-function buildParseScript(command: string): string {
+function buildParseScript(command: string, wslInterop: boolean): string {
   const encoded =
     typeof Buffer !== 'undefined'
       ? Buffer.from(command, 'utf8').toString('base64')
@@ -694,7 +718,8 @@ function buildParseScript(command: string): string {
             .encode(command)
             .reduce((s, b) => s + String.fromCharCode(b), ''),
         )
-  return `$EncodedCommand = '${encoded}'\n${PARSE_SCRIPT_BODY}`
+  const prologue = wslInterop ? WSL_INTEROP_PARSE_PROLOGUE : ''
+  return `${prologue}$EncodedCommand = '${encoded}'\n${PARSE_SCRIPT_BODY}`
 }
 
 /**
@@ -1137,23 +1162,6 @@ function transformRawOutput(raw: RawParsedOutput): ParsedPowerShellCommand {
 async function parsePowerShellCommandImpl(
   command: string,
 ): Promise<ParsedPowerShellCommand> {
-  // SECURITY: MAX_COMMAND_LENGTH is a UTF-8 BYTE budget (see derivation at the
-  // constant definition). command.length counts UTF-16 code units; a CJK
-  // character is 1 code unit but 3 UTF-8 bytes, so .length under-reports by
-  // up to 3× and allows argv overflow on Windows → CreateProcess fails →
-  // valid:false → deny rules degrade to ask. Finding #36.
-  const commandBytes = Buffer.byteLength(command, 'utf8')
-  if (commandBytes > MAX_COMMAND_LENGTH) {
-    logForDebugging(
-      `PowerShell parser: command too long (${commandBytes} bytes, max ${MAX_COMMAND_LENGTH})`,
-    )
-    return makeInvalidResult(
-      command,
-      `Command too long for parsing (${commandBytes} bytes). Maximum supported length is ${MAX_COMMAND_LENGTH} bytes.`,
-      'CommandTooLong',
-    )
-  }
-
   const pwshPath = await getCachedPowerShellPath()
   if (!pwshPath) {
     return makeInvalidResult(
@@ -1163,7 +1171,25 @@ async function parsePowerShellCommandImpl(
     )
   }
 
-  const script = buildParseScript(command)
+  // SECURITY: MAX_COMMAND_LENGTH is a UTF-8 BYTE budget (see derivation at the
+  // constant definition). command.length counts UTF-16 code units; a CJK
+  // character is 1 code unit but 3 UTF-8 bytes, so .length under-reports by
+  // up to 3× and allows argv overflow on Windows → CreateProcess fails →
+  // valid:false → deny rules degrade to ask. Finding #36.
+  const maxCommandLength = getMaxCommandLength(pwshPath)
+  const commandBytes = Buffer.byteLength(command, 'utf8')
+  if (commandBytes > maxCommandLength) {
+    logForDebugging(
+      `PowerShell parser: command too long (${commandBytes} bytes, max ${maxCommandLength})`,
+    )
+    return makeInvalidResult(
+      command,
+      `Command too long for parsing (${commandBytes} bytes). Maximum supported length is ${maxCommandLength} bytes.`,
+      'CommandTooLong',
+    )
+  }
+
+  const script = buildParseScript(command, isWslInteropPowerShell(pwshPath))
 
   // Pass the script to PowerShell via -EncodedCommand.
   // -EncodedCommand takes a Base64-encoded UTF-16LE string and executes it,

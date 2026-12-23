@@ -1,6 +1,10 @@
 import { realpath, stat } from 'fs/promises'
 import { getPlatform } from '../platform.js'
 import { which } from '../which.js'
+import {
+  getPowerShellPathOverride,
+  resetWslPowerShellCache,
+} from './wslPowerShell.js'
 
 async function probePath(p: string): Promise<string | null> {
   try {
@@ -22,6 +26,9 @@ async function probePath(p: string): Promise<string | null> {
  * Windows/macOS, PATH is sufficient.
  */
 export async function findPowerShell(): Promise<string | null> {
+  const override = getPowerShellPathOverride()
+  if (override !== undefined) return override
+
   const pwshPath = await which('pwsh')
   if (pwshPath) {
     // Snap launcher hangs in subprocesses. Prefer the direct binary.
@@ -51,6 +58,16 @@ export async function findPowerShell(): Promise<string | null> {
   const powershellPath = await which('powershell')
   if (powershellPath) {
     return powershellPath
+  }
+
+  // WSL interop: fall back to Windows executables on PATH when no native
+  // pwsh/powershell is installed in the distro. `which()` on Linux does not
+  // append PATHEXT, so the `.exe` names must be probed explicitly.
+  if (getPlatform() === 'wsl' && process.env.WSL_DISTRO_NAME) {
+    const pwshExe = await which('pwsh.exe')
+    if (pwshExe) return pwshExe
+    const powershellExe = await which('powershell.exe')
+    if (powershellExe) return powershellExe
   }
 
   return null
@@ -104,4 +121,5 @@ export async function getPowerShellEdition(): Promise<PowerShellEdition | null> 
  */
 export function resetPowerShellCache(): void {
   cachedPowerShellPath = null
+  resetWslPowerShellCache()
 }
