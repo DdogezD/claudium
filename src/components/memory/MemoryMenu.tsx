@@ -1,6 +1,6 @@
 import * as React from 'react'
 import type { CommandResultDisplay } from '../../commands.js'
-import { Box, Link, Text } from '../../ink.js'
+import { Box, Text } from '../../ink.js'
 import { startManualMemoryConsolidation } from '../../services/memoryConsolidation/consolidation.js'
 import type { ToolUseContext } from '../../Tool.js'
 import { logError } from '../../utils/log.js'
@@ -86,12 +86,6 @@ export function MemoryMenu({
           skipExitHandling={!standalone}
         />
       </React.Suspense>
-
-      <Box marginTop={1}>
-        <Text dimColor>
-          Learn more: <Link url="https://code.claude.com/docs/en/memory" />
-        </Text>
-      </Box>
     </Box>
   )
 
