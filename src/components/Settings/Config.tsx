@@ -752,7 +752,7 @@ export function Config({
     },
     {
       id: 'domainRules',
-      label: 'Domain rules (search · fetch · sandbox)',
+      label: 'Domain rules',
       value: domainRulesSummary(
         deriveDomainRules({
           searchAllowed: settingsData?.webSearch?.allowedDomains ?? [],
