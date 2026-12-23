@@ -714,6 +714,7 @@ function createCollapsedGroup(
 export function collapseReadSearchGroups(
   messages: RenderableMessage[],
   tools: Tools,
+  verbose: boolean = false,
 ): RenderableMessage[] {
   const result: RenderableMessage[] = []
   let currentGroup = createEmptyGroup()
@@ -856,7 +857,12 @@ export function collapseReadSearchGroups(
       // of the first tool use, not displaced by intervening skippable messages.
       // Exception: nested_memory attachments are pushed through even during a group so
       // ⎿ Loaded lines cluster tightly instead of being split by the badge's marginTop.
-      if (
+      // In verbose/transcript rendering skippable messages are visible inline, so
+      // deferring them would reorder thinking blocks after the whole tool group.
+      if (verbose) {
+        flushGroup()
+        result.push(msg)
+      } else if (
         currentGroup.messages.length > 0 &&
         !(msg.type === 'attachment' && msg.attachment.type === 'nested_memory')
       ) {

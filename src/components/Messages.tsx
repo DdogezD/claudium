@@ -626,7 +626,7 @@ const MessagesImpl = ({
       const collapsed = collapseBackgroundBashNotifications(
         collapseHookSummaries(
           collapseTeammateShutdowns(
-            collapseReadSearchGroups(groupedMessages, tools),
+            collapseReadSearchGroups(groupedMessages, tools, verbose),
           ),
         ),
         verbose,
