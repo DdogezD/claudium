@@ -3,7 +3,6 @@
  * Tracks access to session memory and transcript files via Read, Grep, Glob tools.
  * Also tracks memdir file access via Read, Grep, Glob, Edit, and Write tools.
  */
-import { feature } from 'bun:bundle'
 import { registerHookCallbacks } from '../bootstrap/state.js'
 import type { HookInput, HookJSONOutput } from '../entrypoints/agentSdkTypes.js'
 import { FILE_EDIT_TOOL_NAME } from '../tools/FileEditTool/constants.js'
@@ -22,12 +21,6 @@ import {
   detectSessionPatternType,
   isAutoMemFile,
 } from './memoryFileDetection.js'
-
-/* eslint-disable @typescript-eslint/no-require-imports */
-const teamMemPaths = feature('TEAMMEM')
-  ? (require('../memdir/teamMemPaths.js') as typeof import('../memdir/teamMemPaths.js'))
-  : null
-/* eslint-enable @typescript-eslint/no-require-imports */
 
 /**
  * Extract the file path from a tool input for memdir detection.
@@ -116,11 +109,7 @@ export function isMemoryFileAccess(
   }
 
   const filePath = getFilePathFromInput(toolName, toolInput)
-  if (
-    filePath &&
-    (isAutoMemFile(filePath) ||
-      (feature('TEAMMEM') && teamMemPaths!.isTeamMemFile(filePath)))
-  ) {
+  if (filePath && isAutoMemFile(filePath)) {
     return true
   }
 

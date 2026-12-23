@@ -238,8 +238,6 @@ export type SystemMemorySavedMessage = SystemMessageBase & {
   writtenPaths: string[]
   /** Overrides the default "Saved" verb (e.g. "Improved"). */
   verb?: string
-  /** Number of written paths that came from team memory (TEAMMEM only). */
-  teamCount?: number
 }
 
 export type SystemAgentsKilledMessage = SystemMessageBase & {
@@ -417,10 +415,6 @@ export type CollapsedReadSearchGroup = {
   displayMessage: CollapsibleMessage
   uuid: UUID
   timestamp: string
-  // TEAMMEM-only counts
-  teamMemorySearchCount?: number
-  teamMemoryReadCount?: number
-  teamMemoryWriteCount?: number
   // MCP tool calls
   mcpCallCount?: number
   mcpServerNames?: string[]

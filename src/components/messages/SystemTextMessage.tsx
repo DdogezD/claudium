@@ -1,6 +1,5 @@
 // biome-ignore-all assist/source/organizeImports: ANT-ONLY import markers must not be reordered
 import { Box, Text, type TextProps } from '../../ink.js'
-import { feature } from 'bun:bundle'
 import * as React from 'react'
 import { useState } from 'react'
 import sample from 'lodash-es/sample.js'
@@ -14,11 +13,6 @@ import { basename } from 'path'
 import { MessageResponse } from '../MessageResponse.js'
 import { FilePathLink } from '../FilePathLink.js'
 import { openPath } from '../../utils/browser.js'
-/* eslint-disable @typescript-eslint/no-require-imports */
-const teamMemSaved = feature('TEAMMEM')
-  ? (require('./teamMemSaved.js') as typeof import('./teamMemSaved.js'))
-  : null
-/* eslint-enable @typescript-eslint/no-require-imports */
 import { TURN_COMPLETION_VERBS } from '../../constants/turnCompletionVerbs.js'
 import { useTerminalSize } from '../../hooks/useTerminalSize.js'
 import type {
@@ -406,16 +400,9 @@ function MemorySavedMessage({
 }): React.ReactNode {
   const bg = useSelectedMessageBg()
   const { writtenPaths } = message
-  const team = feature('TEAMMEM')
-    ? teamMemSaved!.teamMemSavedPart(message)
-    : null
-  const privateCount = writtenPaths.length - (team?.count ?? 0)
-  const parts = [
-    privateCount > 0
-      ? `${privateCount} ${privateCount === 1 ? 'memory' : 'memories'}`
-      : null,
-    team?.segment,
-  ].filter(Boolean)
+  const count = writtenPaths.length
+  const memoryLabel =
+    count > 0 ? `${count} ${count === 1 ? 'memory' : 'memories'}` : null
   return (
     <Box
       flexDirection="column"
@@ -427,7 +414,7 @@ function MemorySavedMessage({
           <Text dimColor>{BLACK_CIRCLE}</Text>
         </Box>
         <Text>
-          {message.verb ?? 'Saved'} {parts.join(' \u00B7 ')}
+          {message.verb ?? 'Saved'} {memoryLabel}
         </Text>
       </Box>
       {writtenPaths.map(p => (

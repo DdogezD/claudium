@@ -1213,7 +1213,7 @@ function astRedirectsToOutputRedirections(redirects: Redirect[]): {
 // that module silently breaks feature('BASH_CLASSIFIER') evaluation (drops
 // every pendingClassifierCheck spread). Verified in PR #21503 round 3:
 // baseline classifier tests 30/30 pass, after deletion 22/30 fail. See
-// team memory: bun-feature-dce-cliff.md. Hit 3× in PR #21075 + twice in
+// memory: bun-feature-dce-cliff.md. Hit 3× in PR #21075 + twice in
 // #21503. The expanded version lives here (the only prod consumer) instead.
 //
 // KEEP IN SYNC with:
