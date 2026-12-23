@@ -59,6 +59,7 @@ import {
 import { DetailedEffortSettingsDialog } from './DetailedEffortSettingsDialog.js'
 import { AntiRepetitionSettingsDialog } from './AntiRepetitionSettingsDialog.js'
 import { AntiLoopSettingsDialog } from './AntiLoopSettingsDialog.js'
+import { MemoryMenu } from '../memory/MemoryMenu.js'
 import { getAdvisorModel } from '../../utils/advisor.js'
 import {
   formatProfileSummary,
@@ -75,6 +76,7 @@ import {
   getMemoryFiles,
   hasExternalClaudeMdIncludes,
 } from 'src/utils/claudemd.js'
+import { isAutoMemoryEnabled } from '../../memdir/paths.js'
 import { KeyboardShortcutHint } from '../design-system/KeyboardShortcutHint.js'
 import { ConfigurableShortcutHint } from '../ConfigurableShortcutHint.js'
 import { Byline } from '../design-system/Byline.js'
@@ -251,6 +253,7 @@ type SubMenu =
   | 'DetailedEffortSettings'
   | 'AntiRepetitionSettings'
   | 'AntiLoopSettings'
+  | 'Memory'
 
 export function Config({
   onClose,
@@ -518,6 +521,13 @@ export function Config({
       ).join(',')}`,
       type: 'managedEnum' as const,
       onChange: () => {},
+    },
+    {
+      id: 'memory',
+      label: 'Memory',
+      value: isAutoMemoryEnabled() ? 'on' : 'off',
+      type: 'managedEnum' as const,
+      onChange: () => {}, // handled by MemoryMenu submenu
     },
     ...(isFileCheckpointingAvailable
       ? [
@@ -1152,6 +1162,7 @@ export function Config({
     const iu = initialUserSettings
     updateSettingsForSource('userSettings', {
       alwaysThinkingEnabled: iu?.alwaysThinkingEnabled,
+      autoMemoryEnabled: iu?.autoMemoryEnabled,
       antiRepetition:
         iu?.antiRepetition === undefined
           ? undefined
@@ -1321,7 +1332,8 @@ export function Config({
       setting.id === 'domainRules' ||
       setting.id === 'detailedEffortSettings' ||
       setting.id === 'antiRepetitionSettings' ||
-      setting.id === 'antiLoopSettings'
+      setting.id === 'antiLoopSettings' ||
+      setting.id === 'memory'
     ) {
       // managedEnum items open a submenu — isDirty is set by the submenu's
       // completion callback, not here (submenu may be cancelled).
@@ -1385,6 +1397,10 @@ export function Config({
           setShowSubmenu('AntiLoopSettings')
           setTabsHidden(true)
           return
+        case 'memory':
+          setShowSubmenu('Memory')
+          setTabsHidden(true)
+          return
       }
     }
     if (setting.type === 'enum') {
@@ -1395,6 +1411,7 @@ export function Config({
       return
     }
   }, [filteredSettingsItems, selectedIndex, setTabsHidden])
+
   const moveSelection = (delta: -1 | 1): void => {
     setShowThinkingWarning(false)
     const prev = selectedIndexRef.current
@@ -2087,6 +2104,33 @@ export function Config({
             </>
           )
         })()
+      ) : showSubmenu === 'Memory' ? (
+        <>
+          <MemoryMenu
+            context={context}
+            standalone={false}
+            onAutoMemoryToggle={enabled => {
+              isDirty.current = true
+              setSettingsData(getInitialSettings())
+              setChanges(prev => ({
+                ...prev,
+                'Auto-memory': enabled ? 'on' : 'off',
+              }))
+            }}
+            onDone={result => {
+              if (result) {
+                context.addNotification?.({
+                  key: 'memory-menu',
+                  text: result,
+                  priority: 'immediate',
+                  timeoutMs: 5000,
+                })
+              }
+              setShowSubmenu(null)
+              setTabsHidden(false)
+            }}
+          />
+        </>
       ) : (
         <Box flexDirection="column" gap={1} marginY={insideModal ? undefined : 1}>
           <SearchBox
