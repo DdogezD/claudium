@@ -1,4 +1,3 @@
-import { feature } from 'bun:bundle'
 import * as React from 'react'
 import {
   type ReactNode,
@@ -13,10 +12,9 @@ import {
   useNotifications,
 } from 'src/context/notifications.js'
 
-import { type AppState, useAppState } from 'src/state/AppState.js'
+import { useAppState } from 'src/state/AppState.js'
 import type { DOMElement } from '../../ink/dom.js'
 import type { VerificationStatus } from '../../hooks/useApiKeyVerification.js'
-import { useIdeConnectionStatus } from '../../hooks/useIdeConnectionStatus.js'
 import type { IDESelection } from '../../hooks/useIdeSelection.js'
 import { useMainLoopModel } from '../../hooks/useMainLoopModel.js'
 import { Box, Text } from '../../ink.js'
@@ -34,7 +32,6 @@ import {
 import { getContextWindowForModel } from '../../utils/context.js'
 import { resolveAppliedEffort } from '../../utils/effort.js'
 import { getExternalEditor } from '../../utils/editor.js'
-import { isEnvTruthy } from '../../utils/envUtils.js'
 import { formatDuration } from '../../utils/format.js'
 import { setEnvHookNotifier } from '../../utils/hooks/fileChangedWatcher.js'
 import { toIDEDisplayName } from '../../utils/ide.js'
@@ -51,27 +48,16 @@ export const FOOTER_TEMPORARY_STATUS_TIMEOUT = 5000
 
 const AUTO_COMPACT_NOTICE = '(Auto-compacting...)'
 
-type Props = {
-  apiKeyStatus: VerificationStatus
-  debug: boolean
-  verbose: boolean
-  messages: Message[]
-  ideSelection: IDESelection | undefined
-  mcpClients?: MCPServerConnection[]
-  isInputWrapped?: boolean
-  isNarrow?: boolean
-}
-
-export function Notifications({
-  apiKeyStatus,
-  debug,
-  verbose,
+/**
+ * Persistent context-window and reasoning-effort row. Extracted so the
+ * fullscreen footer can render it in the footer line instead of inside the
+ * 1-row absolute notification slot above the prompt.
+ */
+export function ContextStatus({
   messages,
-  ideSelection,
-  mcpClients,
-  isInputWrapped = false,
-  isNarrow = false,
-}: Props): ReactNode {
+}: {
+  messages: Message[]
+}): ReactNode {
   const tokenUsage = useMemo(() => {
     const messagesForTokenCount = getMessagesAfterCompactBoundary(messages)
     // Count only what will actually be submitted on the next request: the
@@ -91,7 +77,92 @@ export function Notifications({
   const autoCompactNotice =
     pendingAutoCompact && isAutoCompactEnabled() ? pendingAutoCompact : undefined
   const isShowingCompactMessage = autoCompactNotice !== undefined
-  const { status: ideStatus } = useIdeConnectionStatus(mcpClients)
+
+  const effortValue = resolveAppliedEffort(mainLoopModel, undefined)
+  const displayWindow = formatTokenCount(getContextWindowForModel(mainLoopModel))
+  // Keep the last nonzero usage across brief gaps at a compaction boundary.
+  const lastStable = useRef({ usage: 0, pct: 100 })
+  let isAboveWarningThreshold = false
+  if (messages.length === 0) {
+    lastStable.current = { usage: 0, pct: 100 }
+  } else if (tokenUsage > 0) {
+    const warningState = calculateTokenWarningState(tokenUsage, mainLoopModel)
+    lastStable.current = { usage: tokenUsage, pct: warningState.percentLeft }
+    isAboveWarningThreshold = warningState.isAboveWarningThreshold
+  }
+  const displayUsage = lastStable.current.usage
+  const contextSize =
+    displayUsage > 0 || isShowingCompactMessage
+      ? `${formatTokenCount(displayUsage)}/${displayWindow}`
+      : displayWindow
+  const observeNoticePaint = useCallback(
+    (node: DOMElement | null) => {
+      if (!node || !autoCompactNotice) return
+      let root = node
+      while (root.parentNode) root = root.parentNode
+      return root.observeTextPaint?.(
+        node,
+        AUTO_COMPACT_NOTICE,
+        autoCompactNotice.onPainted,
+      )
+    },
+    [autoCompactNotice],
+  )
+
+  return (
+    <Box ref={observeNoticePaint}>
+      <Text wrap="truncate">
+        <Text dimColor>{contextSize}</Text>
+        {isShowingCompactMessage ? (
+          <Text color="error">{` ${AUTO_COMPACT_NOTICE}`}</Text>
+        ) : isAboveWarningThreshold && isProactiveAutoCompactEnabled() ? (
+          <Text color="error">{' (Auto-compaction will occur soon)'}</Text>
+        ) : displayUsage > 0 ? (
+          <Text dimColor>{` (${lastStable.current.pct}% available)`}</Text>
+        ) : null}
+        <Text dimColor>{` · ${effortValue ?? 'auto'}`}</Text>
+      </Text>
+    </Box>
+  )
+}
+
+type Props = {
+  apiKeyStatus: VerificationStatus
+  debug: boolean
+  verbose: boolean
+  messages: Message[]
+  ideSelection: IDESelection | undefined
+  mcpClients?: MCPServerConnection[]
+  isInputWrapped?: boolean
+  isNarrow?: boolean
+}
+
+export function Notifications({
+  apiKeyStatus,
+  debug,
+  verbose,
+  messages,
+  isInputWrapped = false,
+  isNarrow = false,
+}: Props): ReactNode {
+  const tokenUsage = useMemo(() => {
+    const messagesForTokenCount = getMessagesAfterCompactBoundary(messages)
+    // Count only what will actually be submitted on the next request: the
+    // last response's input+cache baseline plus tool_results/user messages
+    // added since. The model's own streaming output (thinking/text/tool_use)
+    // is excluded — providers may strip it from replayed history, and
+    // counting it (either raw usage or an estimate) made the footer jump up
+    // while a thinking turn streamed and drop back on the next request.
+    return tokenCountForSubmittedContext(messagesForTokenCount)
+  }, [messages])
+
+  // AppState-sourced model — same source as API requests. getMainLoopModel()
+  // re-reads settings.json on every call, so another session's /model write
+  // would leak into this session's display (anthropics/claude-code#37596).
+  const pendingAutoCompact = useAppState(s => s.autoCompactNotice)
+  const autoCompactNotice =
+    pendingAutoCompact && isAutoCompactEnabled() ? pendingAutoCompact : undefined
+  const isShowingCompactMessage = autoCompactNotice !== undefined
   const notifications = useAppState(s => s.notifications)
   const { addNotification, removeNotification } = useNotifications()
 
@@ -108,12 +179,6 @@ export function Notifications({
     })
     return () => setEnvHookNotifier(null)
   }, [addNotification])
-
-  // Check if we should show the IDE selection indicator
-  const shouldShowIdeSelection =
-    ideStatus === 'connected' &&
-    (ideSelection?.filePath ||
-      (ideSelection?.text && ideSelection.lineCount > 0))
 
   // Check if the external editor hint should be shown
   const editor = getExternalEditor()
@@ -161,16 +226,11 @@ export function Notifications({
         overflowX="hidden"
       >
         <NotificationContent
-          ideSelection={ideSelection}
-          mcpClients={mcpClients}
           notifications={notifications}
           apiKeyStatus={apiKeyStatus}
           debug={debug}
           verbose={verbose}
-          messages={messages}
           tokenUsage={tokenUsage}
-          mainLoopModel={mainLoopModel}
-          autoCompactNotice={autoCompactNotice}
         />
       </Box>
     </SentryErrorBoundary>
@@ -178,19 +238,12 @@ export function Notifications({
 }
 
 function NotificationContent({
-  ideSelection,
-  mcpClients,
   notifications,
   apiKeyStatus,
   debug,
   verbose,
-  messages,
   tokenUsage,
-  mainLoopModel,
-  autoCompactNotice,
 }: {
-  ideSelection: IDESelection | undefined
-  mcpClients?: MCPServerConnection[]
   notifications: {
     current: Notification | null
     queue: Notification[]
@@ -198,10 +251,7 @@ function NotificationContent({
   apiKeyStatus: VerificationStatus
   debug: boolean
   verbose: boolean
-  messages: Message[]
   tokenUsage: number
-  mainLoopModel: string
-  autoCompactNotice: AppState['autoCompactNotice']
 }): ReactNode {
   // Poll apiKeyHelper inflight state to show slow-helper notice.
   // Gated on configuration — most users never set apiKeyHelper, so the
@@ -220,43 +270,6 @@ function NotificationContent({
     )
     return () => clearInterval(interval)
   }, [])
-
-  const isBriefOnly = feature('KAIROS_BRIEF')
-    ? // biome-ignore lint/correctness/useHookAtTopLevel: feature() is a compile-time constant
-      useAppState(s => s.isBriefOnly)
-    : false
-
-  const effortValue = resolveAppliedEffort(mainLoopModel, undefined)
-  const displayWindow = formatTokenCount(getContextWindowForModel(mainLoopModel))
-  // Keep the last nonzero usage across brief gaps at a compaction boundary.
-  const lastStable = useRef({ usage: 0, pct: 100 })
-  let isAboveWarningThreshold = false
-  if (messages.length === 0) {
-    lastStable.current = { usage: 0, pct: 100 }
-  } else if (tokenUsage > 0) {
-    const warningState = calculateTokenWarningState(tokenUsage, mainLoopModel)
-    lastStable.current = { usage: tokenUsage, pct: warningState.percentLeft }
-    isAboveWarningThreshold = warningState.isAboveWarningThreshold
-  }
-  const displayUsage = lastStable.current.usage
-  const isShowingCompactMessage = autoCompactNotice !== undefined
-  const contextSize =
-    displayUsage > 0 || isShowingCompactMessage
-      ? `${formatTokenCount(displayUsage)}/${displayWindow}`
-      : displayWindow
-  const observeNoticePaint = useCallback(
-    (node: DOMElement | null) => {
-      if (!node || !autoCompactNotice) return
-      let root = node
-      while (root.parentNode) root = root.parentNode
-      return root.observeTextPaint?.(
-        node,
-        AUTO_COMPACT_NOTICE,
-        autoCompactNotice.onPainted,
-      )
-    },
-    [autoCompactNotice],
-  )
 
   return (
     <>
@@ -318,19 +331,6 @@ function NotificationContent({
         )}
       <MemoryUsageIndicator />
       <SandboxPromptFooterHint />
-      <Box ref={observeNoticePaint}>
-        <Text wrap="truncate">
-          <Text dimColor>{contextSize}</Text>
-          {isShowingCompactMessage ? (
-            <Text color="error">{` ${AUTO_COMPACT_NOTICE}`}</Text>
-          ) : isAboveWarningThreshold && isProactiveAutoCompactEnabled() ? (
-            <Text color="error">{' (Auto-compaction will occur soon)'}</Text>
-          ) : displayUsage > 0 ? (
-            <Text dimColor>{` (${lastStable.current.pct}% available)`}</Text>
-          ) : null}
-          <Text dimColor>{` · ${effortValue ?? 'auto'}`}</Text>
-        </Text>
-      </Box>
     </>
   )
 }

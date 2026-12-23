@@ -11,7 +11,7 @@ import { createStore } from '../../state/store.js'
 import * as config from '../../utils/config.js'
 import { createAssistantMessage, createCompactBoundaryMessage } from '../../utils/messages.js'
 import { getTheme } from '../../utils/theme.js'
-import { Notifications } from './Notifications.js'
+import { ContextStatus, Notifications } from './Notifications.js'
 
 function glyphs(output: string) {
   return new Parser().feed(output).flatMap(action => action.type === 'text'
@@ -68,8 +68,11 @@ function footer(store: AppStateStore, usage: number, compacted = false) {
     ? [annotateBoundaryWithPreservedSegment(boundary, boundary.uuid, [response]), response]
     : [response]
   return <AppStoreContext.Provider value={store}>
-    <Notifications apiKeyStatus="valid" debug={false} verbose={false}
-      messages={messages} ideSelection={undefined} />
+    <Box flexDirection="column" alignItems="flex-end">
+      <Notifications apiKeyStatus="valid" debug={false} verbose={false}
+        messages={messages} ideSelection={undefined} />
+      <ContextStatus messages={messages} />
+    </Box>
   </AppStoreContext.Provider>
 }
 
