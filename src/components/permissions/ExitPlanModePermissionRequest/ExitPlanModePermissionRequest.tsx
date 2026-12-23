@@ -536,8 +536,7 @@ export function buildPlanApprovalOptions({
 
   options.push({
     label: 'Yes, and keep working until done',
-    value: 'yes-persist-plan',
-    description: 'Starts a plan goal that keeps pushing across turns until the plan is implemented'
+    value: 'yes-persist-plan'
   });
   options.push({
     label: 'Yes, and bypass permissions',
