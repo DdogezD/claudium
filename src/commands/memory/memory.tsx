@@ -6,18 +6,38 @@ import { MemoryFileSelector } from '../../components/memory/MemoryFileSelector.j
 import { getRelativeMemoryPath } from '../../components/memory/MemoryUpdateNotification.js';
 import { Box, Link, Text } from '../../ink.js';
 import type { LocalJSXCommandCall } from '../../types/command.js';
+import type { ToolUseContext } from '../../Tool.js';
 import { clearMemoryFileCaches, getMemoryFiles } from '../../utils/claudemd.js';
 import { getClaudeConfigHomeDir } from '../../utils/envUtils.js';
 import { getErrnoCode } from '../../utils/errors.js';
 import { logError } from '../../utils/log.js';
 import { editFileInEditor } from '../../utils/promptEditor.js';
+import { startManualMemoryConsolidation } from '../../services/memoryConsolidation/consolidation.js';
 function MemoryCommand({
-  onDone
+  onDone,
+  context
 }: {
   onDone: (result?: string, options?: {
     display?: CommandResultDisplay;
   }) => void;
+  context: ToolUseContext;
 }): React.ReactNode {
+  const handleConsolidate = async () => {
+    try {
+      const result = await startManualMemoryConsolidation({
+        toolUseContext: context,
+        appendSystemMessage: context.appendSystemMessage
+      });
+      onDone(result, {
+        display: 'system'
+      });
+    } catch (error) {
+      logError(error);
+      onDone(`Memory consolidation failed: ${error}`, {
+        display: 'system'
+      });
+    }
+  };
   const handleSelectMemoryFile = async (memoryPath: string) => {
     try {
       // Create claude directory if it doesn't exist (idempotent with recursive)
@@ -69,7 +89,11 @@ function MemoryCommand({
   return <Dialog title="Memory" onCancel={handleCancel} color="remember">
       <Box flexDirection="column">
         <React.Suspense fallback={null}>
-          <MemoryFileSelector onSelect={handleSelectMemoryFile} onCancel={handleCancel} />
+          <MemoryFileSelector
+            onSelect={handleSelectMemoryFile}
+            onCancel={handleCancel}
+            onConsolidate={handleConsolidate}
+          />
         </React.Suspense>
 
         <Box marginTop={1}>
@@ -80,10 +104,10 @@ function MemoryCommand({
       </Box>
     </Dialog>;
 }
-export const call: LocalJSXCommandCall = async onDone => {
+export const call: LocalJSXCommandCall = async (onDone, context) => {
   // Clear + prime before rendering — Suspense handles the unprimed case,
   // but awaiting here avoids a fallback flash on initial open.
   clearMemoryFileCaches();
   await getMemoryFiles();
-  return <MemoryCommand onDone={onDone} />;
+  return <MemoryCommand onDone={onDone} context={context} />;
 };

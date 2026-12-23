@@ -1,9 +1,11 @@
 // biome-ignore-all assist/source/organizeImports: ANT-ONLY import markers must not be reordered
-// Background memory consolidation. Runs the consolidation prompt as a forked
-// subagent when the time/session gates pass and the user enabled auto memory
-// consolidation.
+// Memory consolidation. Runs the consolidation prompt as a forked subagent:
+//   - Automatically from stopHooks when the time/session gates pass and
+//     the user enabled auto memory consolidation.
+//   - Manually from /memory ("Consolidate memories now"), which bypasses the
+//     time/session gates but still honors the cross-process lock.
 //
-// Gate order (cheapest first):
+// Automatic gate order (cheapest first):
 //   1. Time: hours since lastConsolidatedAt >= minHours (one stat)
 //   2. Sessions: transcript count with mtime > lastConsolidatedAt >= minSessions
 //   3. Lock: no other process mid-consolidation
@@ -15,6 +17,7 @@ import type { REPLHookContext } from '../../utils/hooks/postSamplingHooks.js'
 import {
   type CacheSafeParams,
   createCacheSafeParams,
+  getLastCacheSafeParams,
   runForkedAgent,
 } from '../../utils/forkedAgent.js'
 import {
@@ -51,6 +54,9 @@ import {
 } from '../../tasks/MemoryConsolidationTask/MemoryConsolidationTask.js'
 import { FILE_EDIT_TOOL_NAME } from '../../tools/FileEditTool/constants.js'
 import { FILE_WRITE_TOOL_NAME } from '../../tools/FileWriteTool/prompt.js'
+import { fetchSystemPromptParts } from '../../utils/queryContext.js'
+import { asSystemPrompt } from '../../utils/systemPromptType.js'
+import { getMessagesAfterCompactBoundary } from '../../utils/messages.js'
 
 const SESSION_SCAN_INTERVAL_MS = 10 * 60 * 1000
 
@@ -261,6 +267,113 @@ export async function executeMemoryConsolidation(
   appendSystemMessage?: AppendSystemMessageFn,
 ): Promise<void> {
   await runner?.(context, appendSystemMessage)
+}
+
+/**
+ * Manual trigger from /memory. Bypasses the enabled/time/session gates but
+ * still requires the memory directory to be enabled and the lock to be free.
+ * Returns a user-facing status string; the actual run happens in background.
+ */
+export async function startManualMemoryConsolidation(params: {
+  toolUseContext: ToolUseContext
+  appendSystemMessage?: AppendSystemMessageFn
+}): Promise<string> {
+  const { toolUseContext, appendSystemMessage } = params
+  if (!isAutoMemoryEnabled()) {
+    return 'Memory consolidation skipped: auto-memory is disabled.'
+  }
+
+  // Read the previous consolidation time BEFORE acquiring the lock, since
+  // acquiring stamps the lock mtime to now.
+  let lastAt = 0
+  try {
+    lastAt = await readLastConsolidatedAt()
+  } catch {
+    // best-effort
+  }
+
+  let priorMtime: number | null
+  try {
+    priorMtime = await tryAcquireConsolidationLock()
+  } catch (e: unknown) {
+    return `Memory consolidation failed to start: ${(e as Error).message}`
+  }
+  if (priorMtime === null) {
+    return 'Memory consolidation is already running.'
+  }
+
+  let sessionIds: string[] = []
+  try {
+    const currentSession = getSessionId()
+    sessionIds = (await listSessionsTouchedSince(lastAt)).filter(
+      id => id !== currentSession,
+    )
+  } catch (e: unknown) {
+    logForDebugging(
+      `[memoryConsolidation] listSessionsTouchedSince failed: ${(e as Error).message}`,
+    )
+  }
+
+  let cacheSafeParams: CacheSafeParams
+  try {
+    cacheSafeParams = await buildManualCacheSafeParams(toolUseContext)
+  } catch (e: unknown) {
+    await rollbackConsolidationLock(priorMtime)
+    return `Memory consolidation failed to start: ${(e as Error).message}`
+  }
+
+  // Fire-and-forget; the task registry makes progress visible in the footer
+  // and Shift+Down dialog.
+  void runConsolidation({
+    toolUseContext,
+    cacheSafeParams,
+    sessionIds,
+    priorMtime,
+    appendSystemMessage,
+  })
+  return 'Memory consolidation started.'
+}
+
+async function buildManualCacheSafeParams(
+  context: ToolUseContext,
+): Promise<CacheSafeParams> {
+  const forkContextMessages = getMessagesAfterCompactBoundary(context.messages)
+  const saved = getLastCacheSafeParams()
+  if (saved) {
+    return {
+      systemPrompt: saved.systemPrompt,
+      userContext: saved.userContext,
+      systemContext: saved.systemContext,
+      toolUseContext: context,
+      forkContextMessages,
+    }
+  }
+  const appState = context.getAppState()
+  const { defaultSystemPrompt, userContext, systemContext } =
+    await fetchSystemPromptParts({
+      tools: context.options.tools,
+      mainLoopModel: context.options.mainLoopModel,
+      additionalWorkingDirectories: Array.from(
+        appState.toolPermissionContext.additionalWorkingDirectories.keys(),
+      ),
+      mcpClients: context.options.mcpClients,
+      customSystemPrompt: context.options.customSystemPrompt,
+    })
+  const systemPrompt = asSystemPrompt([
+    ...(context.options.customSystemPrompt !== undefined
+      ? [context.options.customSystemPrompt]
+      : defaultSystemPrompt),
+    ...(context.options.appendSystemPrompt
+      ? [context.options.appendSystemPrompt]
+      : []),
+  ])
+  return {
+    systemPrompt,
+    userContext,
+    systemContext,
+    toolUseContext: context,
+    forkContextMessages,
+  }
 }
 
 /**

@@ -31,15 +31,18 @@ interface ExtendedMemoryFileInfo extends MemoryFileInfo {
 let lastSelectedPath: string | undefined
 
 const OPEN_FOLDER_PREFIX = '__open_folder__'
+const CONSOLIDATE_VALUE = '__consolidate__'
 
 type Props = {
   onSelect: (path: string) => void
   onCancel: () => void
+  onConsolidate: () => void
 }
 
 export function MemoryFileSelector({
   onSelect,
   onCancel,
+  onConsolidate,
 }: Props): React.ReactNode {
   const existingMemoryFiles = use(getMemoryFiles())
 
@@ -200,10 +203,25 @@ export function MemoryFileSelector({
         ? 'never'
         : `last ran ${formatRelativeTimeAgo(new Date(lastConsolidatedAt))}`
 
-  // Initialize with last selected path if it's still in the options, otherwise use first option
+  // Prepend the manual consolidation action when auto memory is on.
+  const hasConsolidationOption = isAutoMemoryEnabled()
+  const allOptions = hasConsolidationOption
+    ? [
+        {
+          label: 'Consolidate memories now',
+          value: CONSOLIDATE_VALUE,
+          description: 'Merge recent sessions into memory files and prune the index',
+          disabled: isConsolidating,
+        },
+        ...memoryOptions,
+      ]
+    : memoryOptions
+
+  // Initialize with last selected path if it's still in the options, otherwise
+  // the first memory file (not the consolidation action).
+  const fileOptionValues = memoryOptions.map(opt => opt.value)
   const initialPath =
-    lastSelectedPath &&
-    memoryOptions.some(opt => opt.value === lastSelectedPath)
+    lastSelectedPath && fileOptionValues.includes(lastSelectedPath)
       ? lastSelectedPath
       : memoryOptions[0]?.value || ''
 
@@ -286,9 +304,13 @@ export function MemoryFileSelector({
 
       <Select
         defaultFocusValue={initialPath}
-        options={memoryOptions}
+        options={allOptions}
         isDisabled={toggleFocused}
         onChange={value => {
+          if (value === CONSOLIDATE_VALUE) {
+            onConsolidate()
+            return
+          }
           if (value.startsWith(OPEN_FOLDER_PREFIX)) {
             const folderPath = value.slice(OPEN_FOLDER_PREFIX.length)
             // Ensure folder exists before opening (idempotent; swallow
