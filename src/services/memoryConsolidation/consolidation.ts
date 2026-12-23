@@ -10,6 +10,7 @@ import {
 import {
   createUserMessage,
   createMemorySavedMessage,
+  createSystemMessage,
 } from '../../utils/messages.js'
 import type { Message } from '../../types/message.js'
 import { logForDebugging } from '../../utils/debug.js'
@@ -96,15 +97,20 @@ ${sessionIds.map(id => `- ${id}`).join('\n')}`
     // Inline completion summary in the main transcript (same surface as
     // extractMemories's "Saved N memories" message).
     const taskState = toolUseContext.getAppState().tasks?.[taskId]
-    if (
-      appendSystemMessage &&
-      isMemoryConsolidationTask(taskState) &&
-      taskState.filesTouched.length > 0
-    ) {
-      appendSystemMessage({
-        ...createMemorySavedMessage(taskState.filesTouched),
-        verb: 'Improved',
-      })
+    if (appendSystemMessage && isMemoryConsolidationTask(taskState)) {
+      if (taskState.filesTouched.length > 0) {
+        appendSystemMessage({
+          ...createMemorySavedMessage(taskState.filesTouched),
+          verb: 'Improved',
+        })
+      } else {
+        appendSystemMessage(
+          createSystemMessage(
+            'Memory consolidation: no changes needed',
+            'suggestion',
+          ),
+        )
+      }
     }
     logForDebugging(
       `[memoryConsolidation] completed — cache: read=${result.totalUsage.cache_read_input_tokens} created=${result.totalUsage.cache_creation_input_tokens}`,
