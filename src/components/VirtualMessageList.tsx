@@ -188,6 +188,46 @@ function computeStickyPromptText(msg: RenderableMessage): string | null {
 }
 
 /**
+ * Keep the item-key cache aligned with the messages array. Streaming only
+ * appends, so the common case pushes one key and reuses the previous array.
+ * Reordering (reorderMessagesInUI), grouping, or compaction rewrites the
+ * middle of the array, so the prefix is validated by UUID, not just by
+ * messages[0] — stale keys collide in React's keyed list and rows (including
+ * tool results) silently disappear or move.
+ */
+export function syncItemKeys<M extends { uuid: string }>(
+  keys: string[],
+  prevUuids: string[],
+  sameItemKey: boolean,
+  messages: readonly M[],
+  itemKey: (msg: M) => string,
+): { keys: string[]; uuids: string[] } {
+  const cachedCount = keys.length
+  let canAppend =
+    sameItemKey && cachedCount > 0 && messages.length >= cachedCount
+  if (canAppend) {
+    for (let i = 0; i < cachedCount; i++) {
+      if (messages[i]!.uuid !== prevUuids[i]) {
+        canAppend = false
+        break
+      }
+    }
+  }
+  if (canAppend) {
+    for (let i = cachedCount; i < messages.length; i++) {
+      const msg = messages[i]!
+      keys.push(itemKey(msg))
+      prevUuids.push(msg.uuid)
+    }
+    return { keys, uuids: prevUuids }
+  }
+  return {
+    keys: messages.map(m => itemKey(m)),
+    uuids: messages.map(m => m.uuid),
+  }
+}
+
+/**
  * Virtualized message list for fullscreen mode. Split from Messages.tsx so
  * useVirtualScroll is called unconditionally (rules-of-hooks) — Messages.tsx
  * conditionally renders either this or a plain .map().
@@ -278,25 +318,26 @@ export function VirtualMessageList({
 }: Props): React.ReactNode {
   // Incremental key array. Streaming appends one message at a time; rebuilding
   // the full string array on every commit allocates O(n) per message (~1MB
-  // churn at 27k messages). Append-only delta push when the prefix matches;
-  // fall back to full rebuild on compaction, /clear, or itemKey change.
+  // churn at 27k messages). Append-only delta push when the existing prefix
+  // still has the same UUIDs; fall back to full rebuild on compaction, /clear,
+  // or itemKey change. Both reorderMessagesInUI (pulls a tool_result from the
+  // tail to right after its tool_use) and collapseReadSearchGroups (merges or
+  // absorbs messages) rewrite the middle of the array, so checking only
+  // messages[0] kept stale keys — duplicate keys made React collapse rows,
+  // hiding tool results and anchoring sticky-prompt jumps to the wrong item.
   const keysRef = useRef<string[]>([])
-  const prevMessagesRef = useRef<typeof messages>(messages)
+  const prevUuidsRef = useRef<string[]>([])
   const prevItemKeyRef = useRef(itemKey)
-  if (
-    prevItemKeyRef.current !== itemKey ||
-    messages.length < keysRef.current.length ||
-    messages[0] !== prevMessagesRef.current[0]
-  ) {
-    keysRef.current = messages.map(m => itemKey(m))
-  } else {
-    for (let i = keysRef.current.length; i < messages.length; i++) {
-      keysRef.current.push(itemKey(messages[i]!))
-    }
-  }
-  prevMessagesRef.current = messages
+  const { keys, uuids } = syncItemKeys(
+    keysRef.current,
+    prevUuidsRef.current,
+    prevItemKeyRef.current === itemKey,
+    messages,
+    itemKey,
+  )
+  keysRef.current = keys
+  prevUuidsRef.current = uuids
   prevItemKeyRef.current = itemKey
-  const keys = keysRef.current
   const {
     range,
     topSpacer,

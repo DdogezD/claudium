@@ -326,6 +326,11 @@ export function FullscreenLayout({
     const s = scrollRef?.current
     const dividerY = dividerYRef?.current
     if (!s || dividerY == null) return false
+    // scrollToBottom flips sticky without moving scrollTop synchronously
+    // (the renderer pins it on the next paint) and does not notify after
+    // that pin. Reading sticky first lets the pill clear immediately on
+    // "Jump to bottom" instead of staying stuck until the next scroll event.
+    if (s.isSticky()) return false
     return (
       s.getScrollTop() + s.getPendingDelta() + s.getViewportHeight() < dividerY
     )
