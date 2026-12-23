@@ -33,12 +33,17 @@ type Props = {
   onSelect: (path: string) => void
   onCancel: () => void
   onConsolidate: () => void
+  onAutoMemoryToggle?: (enabled: boolean) => void
+  /** Skip the global Ctrl-C/D exit bindings when embedded in another dialog. */
+  skipExitHandling?: boolean
 }
 
 export function MemoryFileSelector({
   onSelect,
   onCancel,
   onConsolidate,
+  onAutoMemoryToggle,
+  skipExitHandling = false,
 }: Props): React.ReactNode {
   const existingMemoryFiles = use(getMemoryFiles())
 
@@ -207,9 +212,10 @@ export function MemoryFileSelector({
     const newValue = !autoMemoryOn
     updateSettingsForSource('userSettings', { autoMemoryEnabled: newValue })
     setAutoMemoryOn(newValue)
+    onAutoMemoryToggle?.(newValue)
   }
 
-  useExitOnCtrlCDWithKeybindings()
+  useExitOnCtrlCDWithKeybindings(undefined, undefined, !skipExitHandling)
 
   useKeybinding('confirm:no', onCancel, { context: 'Confirmation' })
 
