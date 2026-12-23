@@ -1,5 +1,4 @@
 import { feature } from 'bun:bundle'
-import { initMemoryConsolidation } from '../services/memoryConsolidation/consolidation.js'
 import { initMagicDocs } from '../services/MagicDocs/magicDocs.js'
 import { initSkillImprovement } from './hooks/skillImprovement.js'
 
@@ -27,7 +26,6 @@ export function startBackgroundHousekeeping(): void {
   if (feature('EXTRACT_MEMORIES')) {
     extractMemoriesModule!.initExtractMemories()
   }
-  initMemoryConsolidation()
   void autoUpdateMarketplacesAndPluginsInBackground()
   if (feature('LODESTONE') && getIsInteractive()) {
     void registerProtocolModule!.ensureDeepLinkProtocolRegistered()

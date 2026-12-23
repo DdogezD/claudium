@@ -2,21 +2,18 @@ import chalk from 'chalk'
 import { mkdir } from 'fs/promises'
 import { join } from 'path'
 import * as React from 'react'
-import { use, useEffect, useState } from 'react'
+import { use, useState } from 'react'
 import { getOriginalCwd } from '../../bootstrap/state.js'
 import { useExitOnCtrlCDWithKeybindings } from '../../hooks/useExitOnCtrlCDWithKeybindings.js'
 import { Box, Text } from '../../ink.js'
 import { useKeybinding } from '../../keybindings/useKeybinding.js'
 import { getAutoMemPath, isAutoMemoryEnabled } from '../../memdir/paths.js'
-import { isMemoryConsolidationEnabled } from '../../services/memoryConsolidation/config.js'
-import { readLastConsolidatedAt } from '../../services/memoryConsolidation/consolidationLock.js'
 import { useAppState } from '../../state/AppState.js'
 import { getAgentMemoryDir } from '../../tools/AgentTool/agentMemory.js'
 import { openPath } from '../../utils/browser.js'
 import { getMemoryFiles, type MemoryFileInfo } from '../../utils/claudemd.js'
 import { getClaudeConfigHomeDir } from '../../utils/envUtils.js'
 import { getDisplayPath } from '../../utils/file.js'
-import { formatRelativeTimeAgo } from '../../utils/format.js'
 import { projectIsInGitRepo } from '../../utils/memory/versions.js'
 import { updateSettingsForSource } from '../../utils/settings/settings.js'
 import { Select } from '../CustomSelect/index.js'
@@ -31,7 +28,6 @@ interface ExtendedMemoryFileInfo extends MemoryFileInfo {
 let lastSelectedPath: string | undefined
 
 const OPEN_FOLDER_PREFIX = '__open_folder__'
-const CONSOLIDATE_VALUE = '__consolidate__'
 
 type Props = {
   onSelect: (path: string) => void
@@ -181,78 +177,36 @@ export function MemoryFileSelector({
 
   memoryOptions.push(...folderOptions)
 
-  // Consolidation status: prefer live task state (this session fired it),
-  // fall back to the cross-process lock mtime.
+  // Consolidation status: prefer live task state (this session fired it).
   const isConsolidating = useAppState(s =>
     Object.values(s.tasks).some(
       t => t.type === 'memory_consolidation' && t.status === 'running',
     ),
   )
-  const [lastConsolidatedAt, setLastConsolidatedAt] = useState<number | null>(
-    null,
-  )
-  useEffect(() => {
-    void readLastConsolidatedAt().then(setLastConsolidatedAt)
-  }, [isConsolidating])
-
-  const consolidationStatus = isConsolidating
-    ? 'running'
-    : lastConsolidatedAt === null
-      ? '' // stat in flight
-      : lastConsolidatedAt === 0
-        ? 'never'
-        : `last ran ${formatRelativeTimeAgo(new Date(lastConsolidatedAt))}`
-
-  // Prepend the manual consolidation action when auto memory is on.
-  const hasConsolidationOption = isAutoMemoryEnabled()
-  const allOptions = hasConsolidationOption
-    ? [
-        {
-          label: 'Consolidate memories now',
-          value: CONSOLIDATE_VALUE,
-          description: 'Merge recent sessions into memory files and prune the index',
-          disabled: isConsolidating,
-        },
-        ...memoryOptions,
-      ]
-    : memoryOptions
-
-  // Initialize with last selected path if it's still in the options, otherwise
-  // the first memory file (not the consolidation action).
-  const fileOptionValues = memoryOptions.map(opt => opt.value)
+  // Initialize with last selected path if it's still in the options, otherwise use first option
   const initialPath =
-    lastSelectedPath && fileOptionValues.includes(lastSelectedPath)
+    lastSelectedPath &&
+    memoryOptions.some(opt => opt.value === lastSelectedPath)
       ? lastSelectedPath
       : memoryOptions[0]?.value || ''
 
   // Toggle state (local copy of settings so the UI updates immediately)
   const [autoMemoryOn, setAutoMemoryOn] = useState(isAutoMemoryEnabled)
-  const [consolidationOn, setConsolidationOn] = useState(
-    isMemoryConsolidationEnabled,
-  )
 
-  // Consolidation toggle is only meaningful when auto-memory is on. Snapshot
-  // at mount so the row doesn't vanish mid-navigation if the user toggles
-  // auto-memory off.
-  const [showConsolidationRow] = useState(isAutoMemoryEnabled)
+  // The consolidation action is only meaningful when auto-memory is on.
+  // Snapshot at mount so the row doesn't vanish mid-navigation if the user
+  // toggles auto-memory off.
+  const [showConsolidateRow] = useState(isAutoMemoryEnabled)
 
-  // null = Select has focus, 0 = auto-memory, 1 = consolidation (if shown)
+  // null = Select has focus, 0 = auto-memory, 1 = consolidate now (when shown)
   const [focusedToggle, setFocusedToggle] = useState<number | null>(null)
   const toggleFocused = focusedToggle !== null
-  const lastToggleIndex = showConsolidationRow ? 1 : 0
+  const lastToggleIndex = showConsolidateRow ? 1 : 0
 
   function handleToggleAutoMemory(): void {
     const newValue = !autoMemoryOn
     updateSettingsForSource('userSettings', { autoMemoryEnabled: newValue })
     setAutoMemoryOn(newValue)
-  }
-
-  function handleToggleConsolidation(): void {
-    const newValue = !consolidationOn
-    updateSettingsForSource('userSettings', {
-      autoMemoryConsolidationEnabled: newValue,
-    })
-    setConsolidationOn(newValue)
   }
 
   useExitOnCtrlCDWithKeybindings()
@@ -263,7 +217,7 @@ export function MemoryFileSelector({
     'confirm:yes',
     () => {
       if (focusedToggle === 0) handleToggleAutoMemory()
-      else if (focusedToggle === 1) handleToggleConsolidation()
+      else if (focusedToggle === 1 && !isConsolidating) onConsolidate()
     },
     { context: 'Confirmation', isActive: toggleFocused },
   )
@@ -290,13 +244,15 @@ export function MemoryFileSelector({
         <ListItem isFocused={focusedToggle === 0}>
           <Text>Auto-memory: {autoMemoryOn ? 'on' : 'off'}</Text>
         </ListItem>
-        {showConsolidationRow && (
+        {showConsolidateRow && (
           <ListItem isFocused={focusedToggle === 1} styled={false}>
-            <Text color={focusedToggle === 1 ? 'suggestion' : undefined}>
-              Auto-consolidation: {consolidationOn ? 'on' : 'off'}
-              {consolidationStatus && (
-                <Text dimColor> · {consolidationStatus}</Text>
-              )}
+            <Text
+              color={focusedToggle === 1 ? 'suggestion' : undefined}
+              dimColor={isConsolidating}
+            >
+              {isConsolidating
+                ? 'Consolidating memories…'
+                : 'Consolidate memories now'}
             </Text>
           </ListItem>
         )}
@@ -304,13 +260,9 @@ export function MemoryFileSelector({
 
       <Select
         defaultFocusValue={initialPath}
-        options={allOptions}
+        options={memoryOptions}
         isDisabled={toggleFocused}
         onChange={value => {
-          if (value === CONSOLIDATE_VALUE) {
-            onConsolidate()
-            return
-          }
           if (value.startsWith(OPEN_FOLDER_PREFIX)) {
             const folderPath = value.slice(OPEN_FOLDER_PREFIX.length)
             // Ensure folder exists before opening (idempotent; swallow

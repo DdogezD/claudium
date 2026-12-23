@@ -1,22 +1,9 @@
-// biome-ignore-all assist/source/organizeImports: ANT-ONLY import markers must not be reordered
-// Memory consolidation. Runs the consolidation prompt as a forked subagent:
-//   - Automatically from stopHooks when the time/session gates pass and
-//     the user enabled auto memory consolidation.
-//   - Manually from /memory ("Consolidate memories now"), which bypasses the
-//     time/session gates but still honors the cross-process lock.
-//
-// Automatic gate order (cheapest first):
-//   1. Time: hours since lastConsolidatedAt >= minHours (one stat)
-//   2. Sessions: transcript count with mtime > lastConsolidatedAt >= minSessions
-//   3. Lock: no other process mid-consolidation
-//
-// State is closure-scoped inside initMemoryConsolidation() rather than
-// module-level (tests call it in beforeEach for a fresh closure).
+// Memory consolidation. Runs the consolidation prompt as a forked subagent
+// when triggered manually from /memory ("Consolidate memories now"). The
+// cross-process lock prevents overlapping runs.
 
-import type { REPLHookContext } from '../../utils/hooks/postSamplingHooks.js'
 import {
   type CacheSafeParams,
-  createCacheSafeParams,
   getLastCacheSafeParams,
   runForkedAgent,
 } from '../../utils/forkedAgent.js'
@@ -29,14 +16,8 @@ import { logForDebugging } from '../../utils/debug.js'
 import type { ToolUseContext } from '../../Tool.js'
 
 import { isAutoMemoryEnabled, getAutoMemPath } from '../../memdir/paths.js'
-import { isMemoryConsolidationEnabled } from './config.js'
 import { getProjectDir } from '../../utils/sessionStorage.js'
-import {
-  getOriginalCwd,
-  getKairosActive,
-  getIsRemoteMode,
-  getSessionId,
-} from '../../bootstrap/state.js'
+import { getOriginalCwd, getSessionId } from '../../bootstrap/state.js'
 import { createAutoMemCanUseTool } from '../extractMemories/extractMemories.js'
 import { buildConsolidationPrompt } from './consolidationPrompt.js'
 import {
@@ -58,37 +39,7 @@ import { fetchSystemPromptParts } from '../../utils/queryContext.js'
 import { asSystemPrompt } from '../../utils/systemPromptType.js'
 import { getMessagesAfterCompactBoundary } from '../../utils/messages.js'
 
-const SESSION_SCAN_INTERVAL_MS = 10 * 60 * 1000
-
-type ConsolidationScheduleConfig = {
-  minHours: number
-  minSessions: number
-}
-
-const DEFAULTS: ConsolidationScheduleConfig = {
-  minHours: 24,
-  minSessions: 5,
-}
-
-function getConfig(): ConsolidationScheduleConfig {
-  return { ...DEFAULTS }
-}
-
-function isGateOpen(): boolean {
-  if (getKairosActive()) return false
-  if (getIsRemoteMode()) return false
-  if (!isAutoMemoryEnabled()) return false
-  return isMemoryConsolidationEnabled()
-}
-
 type AppendSystemMessageFn = NonNullable<ToolUseContext['appendSystemMessage']>
-
-let runner:
-  | ((
-      context: REPLHookContext,
-      appendSystemMessage?: AppendSystemMessageFn,
-    ) => Promise<void>)
-  | null = null
 
 /**
  * Core execution: register the task, run the forked consolidation agent,
@@ -170,109 +121,14 @@ ${sessionIds.map(id => `- ${id}`).join('\n')}`
       `[memoryConsolidation] fork failed: ${(e as Error).message}`,
     )
     failMemoryConsolidationTask(taskId, setAppState)
-    // Rewind mtime so time-gate passes again. Scan throttle is the backoff.
     await rollbackConsolidationLock(priorMtime)
   }
 }
 
 /**
- * Call once at startup (from backgroundHousekeeping alongside
- * initExtractMemories), or per-test in beforeEach for a fresh closure.
- */
-export function initMemoryConsolidation(): void {
-  let lastSessionScanAt = 0
-
-  runner = async function runAutoConsolidation(
-    context,
-    appendSystemMessage,
-  ) {
-    const cfg = getConfig()
-    if (!isGateOpen()) return
-
-    // --- Time gate ---
-    let lastAt: number
-    try {
-      lastAt = await readLastConsolidatedAt()
-    } catch (e: unknown) {
-      logForDebugging(
-        `[memoryConsolidation] readLastConsolidatedAt failed: ${(e as Error).message}`,
-      )
-      return
-    }
-    const hoursSince = (Date.now() - lastAt) / 3_600_000
-    if (hoursSince < cfg.minHours) return
-
-    // --- Scan throttle ---
-    const sinceScanMs = Date.now() - lastSessionScanAt
-    if (sinceScanMs < SESSION_SCAN_INTERVAL_MS) {
-      logForDebugging(
-        `[memoryConsolidation] scan throttle — time-gate passed but last scan was ${Math.round(sinceScanMs / 1000)}s ago`,
-      )
-      return
-    }
-    lastSessionScanAt = Date.now()
-
-    // --- Session gate ---
-    let sessionIds: string[]
-    try {
-      sessionIds = await listSessionsTouchedSince(lastAt)
-    } catch (e: unknown) {
-      logForDebugging(
-        `[memoryConsolidation] listSessionsTouchedSince failed: ${(e as Error).message}`,
-      )
-      return
-    }
-    // Exclude the current session (its mtime is always recent).
-    const currentSession = getSessionId()
-    sessionIds = sessionIds.filter(id => id !== currentSession)
-    if (sessionIds.length < cfg.minSessions) {
-      logForDebugging(
-        `[memoryConsolidation] skip — ${sessionIds.length} sessions since last consolidation, need ${cfg.minSessions}`,
-      )
-      return
-    }
-
-    // --- Lock ---
-    let priorMtime: number | null
-    try {
-      priorMtime = await tryAcquireConsolidationLock()
-    } catch (e: unknown) {
-      logForDebugging(
-        `[memoryConsolidation] lock acquire failed: ${(e as Error).message}`,
-      )
-      return
-    }
-    if (priorMtime === null) return
-
-    logForDebugging(
-      `[memoryConsolidation] firing — ${hoursSince.toFixed(1)}h since last, ${sessionIds.length} sessions to review`,
-    )
-
-    await runConsolidation({
-      toolUseContext: context.toolUseContext,
-      cacheSafeParams: createCacheSafeParams(context),
-      sessionIds,
-      priorMtime,
-      appendSystemMessage,
-    })
-  }
-}
-
-/**
- * Entry point from stopHooks. No-op until initMemoryConsolidation() has been
- * called. Per-turn cost when enabled: one stat.
- */
-export async function executeMemoryConsolidation(
-  context: REPLHookContext,
-  appendSystemMessage?: AppendSystemMessageFn,
-): Promise<void> {
-  await runner?.(context, appendSystemMessage)
-}
-
-/**
- * Manual trigger from /memory. Bypasses the enabled/time/session gates but
- * still requires the memory directory to be enabled and the lock to be free.
- * Returns a user-facing status string; the actual run happens in background.
+ * Manual trigger from /memory. Requires auto-memory to be enabled and the
+ * cross-process lock to be free. Returns a user-facing status string; the
+ * actual run happens in background.
  */
 export async function startManualMemoryConsolidation(params: {
   toolUseContext: ToolUseContext

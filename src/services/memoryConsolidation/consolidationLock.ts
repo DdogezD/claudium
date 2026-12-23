@@ -24,7 +24,6 @@ function lockPath(): string {
 
 /**
  * mtime of the lock file = lastConsolidatedAt. 0 if absent.
- * Per-turn cost: one stat.
  */
 export async function readLastConsolidatedAt(): Promise<number> {
   try {
@@ -102,18 +101,15 @@ export async function rollbackConsolidationLock(
     await utimes(path, t, t)
   } catch (e: unknown) {
     logForDebugging(
-      `[memoryConsolidation] rollback failed: ${(e as Error).message} — next trigger delayed to minHours`,
+      `[memoryConsolidation] rollback failed: ${(e as Error).message}`,
     )
   }
 }
 
 /**
  * Session IDs with mtime after sinceMs. listCandidates handles UUID
- * validation (excludes agent-*.jsonl) and parallel stat.
- *
- * Uses mtime (sessions TOUCHED since), not birthtime (0 on ext4).
- * Caller excludes the current session. Scans per-cwd transcripts — it's
- * a skip-gate, so undercounting worktree sessions is safe.
+ * validation (excludes agent-*.jsonl) and parallel stat. Uses mtime
+ * (sessions TOUCHED since), not birthtime (0 on ext4).
  */
 export async function listSessionsTouchedSince(
   sinceMs: number,
@@ -121,19 +117,4 @@ export async function listSessionsTouchedSince(
   const dir = getProjectDir(getOriginalCwd())
   const candidates = await listCandidates(dir, true)
   return candidates.filter(c => c.mtime > sinceMs).map(c => c.sessionId)
-}
-
-/**
- * Stamp the lock mtime as the last consolidation time. Best-effort.
- */
-export async function recordConsolidation(): Promise<void> {
-  try {
-    // Memory dir may not exist yet.
-    await mkdir(getAutoMemPath(), { recursive: true })
-    await writeFile(lockPath(), String(process.pid))
-  } catch (e: unknown) {
-    logForDebugging(
-      `[memoryConsolidation] recordConsolidation write failed: ${(e as Error).message}`,
-    )
-  }
 }

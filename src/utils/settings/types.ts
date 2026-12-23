@@ -1041,12 +1041,6 @@ export const SettingsSchema = lazySchema(() =>
         .describe(
           'Custom directory path for auto-memory storage. Supports ~/ prefix for home directory expansion. Ignored if set in projectSettings (checked-in .claude/settings.json) for security. When unset, defaults to ~/.claude/projects/<sanitized-cwd>/memory/.',
         ),
-      autoMemoryConsolidationEnabled: z
-        .boolean()
-        .optional()
-        .describe(
-          'Enable background memory consolidation across sessions. Off unless explicitly set to true.',
-        ),
       showThinkingSummaries: z
         .boolean()
         .optional()

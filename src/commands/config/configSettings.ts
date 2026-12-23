@@ -418,12 +418,6 @@ const SETTING_DEFINITIONS: readonly ConfigSettingDefinition[] = [
     apply: applySettingsBoolean('autoMemoryEnabled'),
   },
   {
-    key: 'autoMemoryConsolidationEnabled',
-    kind: 'boolean',
-    description: 'Enable background memory consolidation',
-    apply: applySettingsBoolean('autoMemoryConsolidationEnabled'),
-  },
-  {
     key: 'showThinkingSummaries',
     kind: 'boolean',
     description: 'Show thinking summaries in the transcript view',

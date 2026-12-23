@@ -46,7 +46,6 @@ const extractMemoriesModule = feature('EXTRACT_MEMORIES')
 /* eslint-enable @typescript-eslint/no-require-imports */
 
 import type { QuerySource } from '../constants/querySource.js'
-import { executeMemoryConsolidation } from '../services/memoryConsolidation/consolidation.js'
 import { isBareMode } from '../utils/envUtils.js'
 import {
   createCacheSafeParams,
@@ -93,9 +92,9 @@ export async function* handleStopHooks(
     saveCacheSafeParams(createCacheSafeParams(stopHookContext))
   }
 
-  // --bare / SIMPLE: skip background bookkeeping (memory extraction,
-  // memory consolidation). Scripted -p calls don't want auto-memory or forked
-  // agents contending for resources during shutdown.
+  // --bare / SIMPLE: skip background bookkeeping (memory extraction).
+  // Scripted -p calls don't want auto-memory or forked agents contending for
+  // resources during shutdown.
   if (!isBareMode()) {
     if (
       feature('EXTRACT_MEMORIES') &&
@@ -106,12 +105,6 @@ export async function* handleStopHooks(
       // print.ts drains the in-flight promise after flushing the response
       // but before gracefulShutdownSync (see drainPendingExtraction).
       void extractMemoriesModule!.executeExtractMemories(
-        stopHookContext,
-        toolUseContext.appendSystemMessage,
-      )
-    }
-    if (!toolUseContext.agentId) {
-      void executeMemoryConsolidation(
         stopHookContext,
         toolUseContext.appendSystemMessage,
       )
