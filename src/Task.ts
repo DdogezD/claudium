@@ -9,7 +9,7 @@ export type TaskType =
   | 'in_process_teammate'
   | 'local_workflow'
   | 'monitor_mcp'
-  | 'dream'
+  | 'memory_consolidation'
 
 export type TaskStatus =
   | 'pending'
@@ -81,7 +81,7 @@ const TASK_ID_PREFIXES: Record<string, string> = {
   in_process_teammate: 't',
   local_workflow: 'w',
   monitor_mcp: 'm',
-  dream: 'd',
+  memory_consolidation: 'c',
 }
 
 // Get task ID prefix

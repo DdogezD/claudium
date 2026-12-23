@@ -16,9 +16,9 @@ import {
   exitTeammateView,
 } from 'src/state/teammateViewHelpers.js'
 import {
-  DreamTask,
-  type DreamTaskState,
-} from 'src/tasks/DreamTask/DreamTask.js'
+  MemoryConsolidationTask,
+  type MemoryConsolidationTaskState,
+} from 'src/tasks/MemoryConsolidationTask/MemoryConsolidationTask.js'
 import { InProcessTeammateTask } from 'src/tasks/InProcessTeammateTask/InProcessTeammateTask.js'
 import type { InProcessTeammateTaskState } from 'src/tasks/InProcessTeammateTask/types.js'
 import type { LocalAgentTaskState } from 'src/tasks/LocalAgentTask/LocalAgentTask.js'
@@ -56,7 +56,7 @@ import { Dialog } from '../design-system/Dialog.js'
 import { KeyboardShortcutHint } from '../design-system/KeyboardShortcutHint.js'
 import { AsyncAgentDetailDialog } from './AsyncAgentDetailDialog.js'
 import { BackgroundTask as BackgroundTaskComponent } from './BackgroundTask.js'
-import { DreamDetailDialog } from './DreamDetailDialog.js'
+import { MemoryConsolidationDetailDialog } from './MemoryConsolidationDetailDialog.js'
 import { GoalDetailDialog } from './GoalDetailDialog.js'
 import { GOAL_TASK_ITEM_ID, buildGoalTaskItem, type GoalTaskItem } from './goalTaskItem.js'
 import { InProcessTeammateDetailDialog } from './InProcessTeammateDetailDialog.js'
@@ -114,10 +114,10 @@ type ListItem =
     }
   | {
       id: string
-      type: 'dream'
+      type: 'memory_consolidation'
       label: string
       status: string
-      task: DeepImmutable<DreamTaskState>
+      task: DeepImmutable<MemoryConsolidationTaskState>
     }
   | {
       id: string
@@ -193,7 +193,7 @@ export function TasksDialog({
     teammateTasks,
     workflowTasks,
     mcpMonitors,
-    dreamTasks,
+    consolidationTasks,
     allSelectableItems,
   } = useMemo(() => {
     // Filter to only show running/pending background tasks, matching the status bar count
@@ -217,7 +217,9 @@ export function TasksDialog({
     )
     const workflows = sorted.filter(item => item.type === 'local_workflow')
     const monitorMcp = sorted.filter(item => item.type === 'monitor_mcp')
-    const dreamTasks = sorted.filter(item => item.type === 'dream')
+    const consolidationTasks = sorted.filter(
+      item => item.type === 'memory_consolidation',
+    )
     // In spinner-tree mode, exclude teammates from the dialog (they appear in the tree)
     const teammates = showSpinnerTree
       ? []
@@ -239,11 +241,11 @@ export function TasksDialog({
       agentTasks: agent,
       workflowTasks: workflows,
       mcpMonitors: monitorMcp,
-      dreamTasks,
+      consolidationTasks,
       goalItem,
       teammateTasks: [...leaderItem, ...teammates],
       // Order MUST match JSX render order (goal \u2192 teammates \u2192 bash \u2192 monitorMcp \u2192
-      // agent \u2192 workflows \u2192 dream) so \u2193/\u2191 navigation moves the cursor
+      // agent \u2192 workflows \u2192 consolidation) so \u2193/\u2191 navigation moves the cursor
       // visually downward.
       allSelectableItems: [
         ...(goalItem ? [goalItem] : []),
@@ -253,7 +255,7 @@ export function TasksDialog({
         ...monitorMcp,
         ...agent,
         ...workflows,
-        ...dreamTasks,
+        ...consolidationTasks,
       ],
     }
   }, [typedTasks, foregroundedTaskId, showSpinnerTree, goalItem])
@@ -318,10 +320,10 @@ export function TasksDialog({
       ) {
         void killTeammateTask(currentSelection.id)
       } else if (
-        currentSelection.type === 'dream' &&
+        currentSelection.type === 'memory_consolidation' &&
         currentSelection.status === 'running'
       ) {
-        void killDreamTask(currentSelection.id)
+        void killConsolidationTask(currentSelection.id)
       } else if (currentSelection.type === 'goal') {
         if (currentSelection.status === 'paused') {
           return
@@ -397,8 +399,8 @@ export function TasksDialog({
     await InProcessTeammateTask.kill(taskId, setAppState)
   }
 
-  async function killDreamTask(taskId: string): Promise<void> {
-    await DreamTask.kill(taskId, setAppState)
+  async function killConsolidationTask(taskId: string): Promise<void> {
+    await MemoryConsolidationTask.kill(taskId, setAppState)
   }
 
   // Wrap onDone in useEffectEvent to get a stable reference that always calls
@@ -545,9 +547,9 @@ export function TasksDialog({
             key={`teammate-${task.id}`}
           />
         )
-      case 'dream':
+      case 'memory_consolidation':
         return (
-          <DreamDetailDialog
+          <MemoryConsolidationDetailDialog
             task={task}
             onDone={() =>
               onDone('Tasks dialog dismissed', {
@@ -557,10 +559,10 @@ export function TasksDialog({
             onBack={goBackToList}
             onKill={
               task.status === 'running'
-                ? () => void killDreamTask(task.id)
+                ? () => void killConsolidationTask(task.id)
                 : undefined
             }
-            key={`dream-${task.id}`}
+            key={`consolidation-${task.id}`}
           />
         )
     }
@@ -649,7 +651,7 @@ export function TasksDialog({
       currentSelection?.type === 'in_process_teammate' ||
       currentSelection?.type === 'local_workflow' ||
       currentSelection?.type === 'monitor_mcp' ||
-      currentSelection?.type === 'dream') &&
+      currentSelection?.type === 'memory_consolidation') &&
     currentSelection.status === 'running') ||
     (currentSelection?.type === 'goal' &&
       currentSelection.status !== 'paused' &&
@@ -697,7 +699,7 @@ export function TasksDialog({
         ) : (
           <Box flexDirection="column">
             {goalItem && (
-              <Box flexDirection="column" marginBottom={teammateTasks.length > 0 || bashTasks.length > 0 || agentTasks.length > 0 || workflowTasks.length > 0 || mcpMonitors.length > 0 || dreamTasks.length > 0 ? 1 : 0}>
+              <Box flexDirection="column" marginBottom={teammateTasks.length > 0 || bashTasks.length > 0 || agentTasks.length > 0 || workflowTasks.length > 0 || mcpMonitors.length > 0 || consolidationTasks.length > 0 ? 1 : 0}>
                 <Text dimColor>
                   <Text bold>
                     {'  '}
@@ -849,7 +851,7 @@ export function TasksDialog({
               </Box>
             )}
 
-            {dreamTasks.length > 0 && (
+            {consolidationTasks.length > 0 && (
               <Box
                 flexDirection="column"
                 marginTop={
@@ -863,7 +865,7 @@ export function TasksDialog({
                 }
               >
                 <Box flexDirection="column">
-                  {dreamTasks.map(item => (
+                  {consolidationTasks.map(item => (
                     <Item
                       key={item.id}
                       item={item}
@@ -922,10 +924,10 @@ function toListItem(task: BackgroundTaskState): ListItem {
         status: task.status,
         task,
       }
-    case 'dream':
+    case 'memory_consolidation':
       return {
         id: task.id,
-        type: 'dream',
+        type: 'memory_consolidation',
         label: task.description,
         status: task.status,
         task,

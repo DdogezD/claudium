@@ -4,14 +4,14 @@ import { useElapsedTime } from '../../hooks/useElapsedTime.js'
 import type { KeyboardEvent } from '../../ink/events/keyboard-event.js'
 import { Box, Text } from '../../ink.js'
 import { useKeybindings } from '../../keybindings/useKeybinding.js'
-import type { DreamTaskState } from '../../tasks/DreamTask/DreamTask.js'
+import type { MemoryConsolidationTaskState } from '../../tasks/MemoryConsolidationTask/MemoryConsolidationTask.js'
 import { plural } from '../../utils/stringUtils.js'
 import { Byline } from '../design-system/Byline.js'
 import { Dialog } from '../design-system/Dialog.js'
 import { KeyboardShortcutHint } from '../design-system/KeyboardShortcutHint.js'
 
 type Props = {
-  task: DeepImmutable<DreamTaskState>
+  task: DeepImmutable<MemoryConsolidationTaskState>
   onDone: () => void
   onBack?: () => void
   onKill?: () => void
@@ -20,7 +20,7 @@ type Props = {
 // How many recent turns to render. Earlier turns collapse to a count.
 const VISIBLE_TURNS = 6
 
-export function DreamDetailDialog({
+export function MemoryConsolidationDetailDialog({
   task,
   onDone,
   onBack,

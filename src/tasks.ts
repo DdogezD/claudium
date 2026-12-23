@@ -1,7 +1,7 @@
 import type { Task, TaskType } from './Task.js'
-import { DreamTask } from './tasks/DreamTask/DreamTask.js'
 import { LocalAgentTask } from './tasks/LocalAgentTask/LocalAgentTask.js'
 import { LocalShellTask } from './tasks/LocalShellTask/LocalShellTask.js'
+import { MemoryConsolidationTask } from './tasks/MemoryConsolidationTask/MemoryConsolidationTask.js'
 
 /**
  * Get all tasks.
@@ -12,7 +12,7 @@ export function getAllTasks(): Task[] {
   const tasks: Task[] = [
     LocalShellTask,
     LocalAgentTask,
-    DreamTask,
+    MemoryConsolidationTask,
   ]
   return tasks
 }

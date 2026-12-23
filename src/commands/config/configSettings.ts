@@ -418,10 +418,10 @@ const SETTING_DEFINITIONS: readonly ConfigSettingDefinition[] = [
     apply: applySettingsBoolean('autoMemoryEnabled'),
   },
   {
-    key: 'autoDreamEnabled',
+    key: 'autoMemoryConsolidationEnabled',
     kind: 'boolean',
     description: 'Enable background memory consolidation',
-    apply: applySettingsBoolean('autoDreamEnabled'),
+    apply: applySettingsBoolean('autoMemoryConsolidationEnabled'),
   },
   {
     key: 'showThinkingSummaries',

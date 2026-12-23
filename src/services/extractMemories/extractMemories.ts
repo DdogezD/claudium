@@ -151,7 +151,7 @@ function denyAutoMemTool(tool: Tool, reason: string) {
 /**
  * Creates a canUseTool function that allows Read/Grep/Glob (unrestricted),
  * read-only Bash commands, and Edit/Write only for paths within the
- * auto-memory directory. Shared by extractMemories and autoDream.
+ * auto-memory directory. Shared by extractMemories and memory consolidation.
  */
 export function createAutoMemCanUseTool(memoryDir: string): CanUseToolFn {
   return async (tool: Tool, input: Record<string, unknown>) => {

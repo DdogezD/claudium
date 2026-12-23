@@ -8,9 +8,8 @@ import { useExitOnCtrlCDWithKeybindings } from '../../hooks/useExitOnCtrlCDWithK
 import { Box, Text } from '../../ink.js'
 import { useKeybinding } from '../../keybindings/useKeybinding.js'
 import { getAutoMemPath, isAutoMemoryEnabled } from '../../memdir/paths.js'
-
-import { isAutoDreamEnabled } from '../../services/autoDream/config.js'
-import { readLastConsolidatedAt } from '../../services/autoDream/consolidationLock.js'
+import { isMemoryConsolidationEnabled } from '../../services/memoryConsolidation/config.js'
+import { readLastConsolidatedAt } from '../../services/memoryConsolidation/consolidationLock.js'
 import { useAppState } from '../../state/AppState.js'
 import { getAgentMemoryDir } from '../../tools/AgentTool/agentMemory.js'
 import { openPath } from '../../utils/browser.js'
@@ -179,6 +178,28 @@ export function MemoryFileSelector({
 
   memoryOptions.push(...folderOptions)
 
+  // Consolidation status: prefer live task state (this session fired it),
+  // fall back to the cross-process lock mtime.
+  const isConsolidating = useAppState(s =>
+    Object.values(s.tasks).some(
+      t => t.type === 'memory_consolidation' && t.status === 'running',
+    ),
+  )
+  const [lastConsolidatedAt, setLastConsolidatedAt] = useState<number | null>(
+    null,
+  )
+  useEffect(() => {
+    void readLastConsolidatedAt().then(setLastConsolidatedAt)
+  }, [isConsolidating])
+
+  const consolidationStatus = isConsolidating
+    ? 'running'
+    : lastConsolidatedAt === null
+      ? '' // stat in flight
+      : lastConsolidatedAt === 0
+        ? 'never'
+        : `last ran ${formatRelativeTimeAgo(new Date(lastConsolidatedAt))}`
+
   // Initialize with last selected path if it's still in the options, otherwise use first option
   const initialPath =
     lastSelectedPath &&
@@ -188,38 +209,19 @@ export function MemoryFileSelector({
 
   // Toggle state (local copy of settings so the UI updates immediately)
   const [autoMemoryOn, setAutoMemoryOn] = useState(isAutoMemoryEnabled)
-  const [autoDreamOn, setAutoDreamOn] = useState(isAutoDreamEnabled)
-
-  // Dream row is only meaningful when auto-memory is on (dream consolidates
-  // that dir). Snapshot at mount so the row doesn't vanish mid-navigation
-  // if the user toggles auto-memory off.
-  const [showDreamRow] = useState(isAutoMemoryEnabled)
-
-  // Dream status: prefer live task state (this session fired it), fall back
-  // to the cross-process lock mtime.
-  const isDreamRunning = useAppState(s =>
-    Object.values(s.tasks).some(
-      t => t.type === 'dream' && t.status === 'running',
-    ),
+  const [consolidationOn, setConsolidationOn] = useState(
+    isMemoryConsolidationEnabled,
   )
-  const [lastDreamAt, setLastDreamAt] = useState<number | null>(null)
-  useEffect(() => {
-    if (!showDreamRow) return
-    void readLastConsolidatedAt().then(setLastDreamAt)
-  }, [showDreamRow, isDreamRunning])
 
-  const dreamStatus = isDreamRunning
-    ? 'running'
-    : lastDreamAt === null
-      ? '' // stat in flight
-      : lastDreamAt === 0
-        ? 'never'
-        : `last ran ${formatRelativeTimeAgo(new Date(lastDreamAt))}`
+  // Consolidation toggle is only meaningful when auto-memory is on. Snapshot
+  // at mount so the row doesn't vanish mid-navigation if the user toggles
+  // auto-memory off.
+  const [showConsolidationRow] = useState(isAutoMemoryEnabled)
 
-  // null = Select has focus, 0 = auto-memory, 1 = auto-dream (if showDreamRow)
+  // null = Select has focus, 0 = auto-memory, 1 = consolidation (if shown)
   const [focusedToggle, setFocusedToggle] = useState<number | null>(null)
   const toggleFocused = focusedToggle !== null
-  const lastToggleIndex = showDreamRow ? 1 : 0
+  const lastToggleIndex = showConsolidationRow ? 1 : 0
 
   function handleToggleAutoMemory(): void {
     const newValue = !autoMemoryOn
@@ -227,10 +229,12 @@ export function MemoryFileSelector({
     setAutoMemoryOn(newValue)
   }
 
-  function handleToggleAutoDream(): void {
-    const newValue = !autoDreamOn
-    updateSettingsForSource('userSettings', { autoDreamEnabled: newValue })
-    setAutoDreamOn(newValue)
+  function handleToggleConsolidation(): void {
+    const newValue = !consolidationOn
+    updateSettingsForSource('userSettings', {
+      autoMemoryConsolidationEnabled: newValue,
+    })
+    setConsolidationOn(newValue)
   }
 
   useExitOnCtrlCDWithKeybindings()
@@ -241,7 +245,7 @@ export function MemoryFileSelector({
     'confirm:yes',
     () => {
       if (focusedToggle === 0) handleToggleAutoMemory()
-      else if (focusedToggle === 1) handleToggleAutoDream()
+      else if (focusedToggle === 1) handleToggleConsolidation()
     },
     { context: 'Confirmation', isActive: toggleFocused },
   )
@@ -268,13 +272,12 @@ export function MemoryFileSelector({
         <ListItem isFocused={focusedToggle === 0}>
           <Text>Auto-memory: {autoMemoryOn ? 'on' : 'off'}</Text>
         </ListItem>
-        {showDreamRow && (
+        {showConsolidationRow && (
           <ListItem isFocused={focusedToggle === 1} styled={false}>
             <Text color={focusedToggle === 1 ? 'suggestion' : undefined}>
-              Auto-dream: {autoDreamOn ? 'on' : 'off'}
-              {dreamStatus && <Text dimColor> · {dreamStatus}</Text>}
-              {!isDreamRunning && autoDreamOn && (
-                <Text dimColor> · /dream to run</Text>
+              Auto-consolidation: {consolidationOn ? 'on' : 'off'}
+              {consolidationStatus && (
+                <Text dimColor> · {consolidationStatus}</Text>
               )}
             </Text>
           </ListItem>

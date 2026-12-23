@@ -17,7 +17,7 @@ export type QuerySource =
   | 'advisor'
   | 'agent_creation'
   | 'agent_summary'
-  | 'auto_dream'
+  | 'memory_consolidation'
   | 'auto_mode'
   | 'auto_mode_critique'
   | 'away_summary'

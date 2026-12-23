@@ -197,7 +197,7 @@ export function BackgroundTaskStatus({
   return (
     <>
       <SummaryPill selected={tasksSelected} onClick={onOpenDialog}>
-        {label === 'dreaming' ? label : `${label} running`}
+        {`${label} running`}
       </SummaryPill>
       {pillNeedsCta(runningTasks) && (
         <Text dimColor> · {figures.arrowDown} to view</Text>

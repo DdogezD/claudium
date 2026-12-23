@@ -59,7 +59,7 @@ export const SUPPORTED_SETTINGS: Record<string, SettingConfig> = {
     type: 'boolean',
     description: 'Enable auto-memory',
   },
-  autoDreamEnabled: {
+  autoMemoryConsolidationEnabled: {
     source: 'settings',
     type: 'boolean',
     description: 'Enable background memory consolidation',

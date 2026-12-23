@@ -60,7 +60,7 @@ export async function tryAcquireConsolidationLock(): Promise<number | null> {
   if (mtimeMs !== undefined && Date.now() - mtimeMs < HOLDER_STALE_MS) {
     if (holderPid !== undefined && isProcessRunning(holderPid)) {
       logForDebugging(
-        `[autoDream] lock held by live PID ${holderPid} (mtime ${Math.round((Date.now() - mtimeMs) / 1000)}s ago)`,
+        `[memoryConsolidation] lock held by live PID ${holderPid} (mtime ${Math.round((Date.now() - mtimeMs) / 1000)}s ago)`,
       )
       return null
     }
@@ -102,7 +102,7 @@ export async function rollbackConsolidationLock(
     await utimes(path, t, t)
   } catch (e: unknown) {
     logForDebugging(
-      `[autoDream] rollback failed: ${(e as Error).message} — next trigger delayed to minHours`,
+      `[memoryConsolidation] rollback failed: ${(e as Error).message} — next trigger delayed to minHours`,
     )
   }
 }
@@ -124,17 +124,16 @@ export async function listSessionsTouchedSince(
 }
 
 /**
- * Stamp from manual /dream. Optimistic — fires at prompt-build time,
- * no post-skill completion hook. Best-effort.
+ * Stamp the lock mtime as the last consolidation time. Best-effort.
  */
 export async function recordConsolidation(): Promise<void> {
   try {
-    // Memory dir may not exist yet (manual /dream before any auto-trigger).
+    // Memory dir may not exist yet.
     await mkdir(getAutoMemPath(), { recursive: true })
     await writeFile(lockPath(), String(process.pid))
   } catch (e: unknown) {
     logForDebugging(
-      `[autoDream] recordConsolidation write failed: ${(e as Error).message}`,
+      `[memoryConsolidation] recordConsolidation write failed: ${(e as Error).message}`,
     )
   }
 }

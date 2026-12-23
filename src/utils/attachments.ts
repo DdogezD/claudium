@@ -1308,7 +1308,7 @@ export function getDateChangeAttachments(
   setLastEmittedDate(currentDate)
 
   // Assistant mode: flush yesterday's transcript to the per-day file so
-  // the /dream skill (1–5am local) finds it even if no compaction fires
+  // the memory consolidation pass finds it even if no compaction fires
   // today. Fire-and-forget; writeSessionTranscriptSegment buckets by
   // message timestamp so a multi-day gap flushes each day correctly.
 

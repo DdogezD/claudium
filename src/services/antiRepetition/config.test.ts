@@ -26,5 +26,5 @@ test('allows only primary loop sources and skips auxiliary requests', () => {
     'agent:default', 'agent:custom', 'agent:builtin:Explore']) expect(isAntiRepetitionQuerySource(source)).toBe(true)
   for (const source of ['', 'sdk_extra', 'repl_main_thread_fake', 'agent:builtin:', 'agent:unknown',
     'advisor', 'session_memory', 'web_search_tool',
-    'tool_use_summary_generation', 'auto_dream', 'rename_generate_name']) expect(isAntiRepetitionQuerySource(source)).toBe(false)
+    'tool_use_summary_generation', 'memory_consolidation', 'rename_generate_name']) expect(isAntiRepetitionQuerySource(source)).toBe(false)
 })

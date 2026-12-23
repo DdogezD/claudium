@@ -54,7 +54,7 @@
 | agent-prompt-coding-session-title-generator.md | utils/sessionTitle.ts | agent-prompt-coding-session-title-generator.md | 10 / 18 |
 | agent-prompt-conversation-summarization.md | services/compact/prompt.ts | agent-prompt-conversation-summarization.md | 44 / 0 |
 | agent-prompt-determine-which-memory-files-to-attach.md | memdir/findRelevantMemories.ts | agent-prompt-determine-which-memory-files-to-attach.md | 3 / 7 |
-| agent-prompt-dream-memory-consolidation.md | services/autoDream/consolidationPrompt.ts | agent-prompt-dream-memory-consolidation.md | 2 / 3 |
+| agent-prompt-dream-memory-consolidation.md | services/memoryConsolidation/consolidationPrompt.ts | agent-prompt-dream-memory-consolidation.md | 2 / 3 |
 | agent-prompt-explore.md | tools/AgentTool/built-in/exploreAgent.ts | agent-prompt-explore.md | 2 / 2 |
 | agent-prompt-general-purpose.md | tools/AgentTool/built-in/generalPurposeAgent.ts | agent-prompt-general-purpose.md | 15 / 17 |
 | agent-prompt-hook-condition-evaluator.md | utils/hooks/execPromptHook.ts | agent-prompt-hook-condition-evaluator.md | 3 / 8 |

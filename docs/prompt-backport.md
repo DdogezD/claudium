@@ -61,7 +61,7 @@ claudium 以 Claude Code 2.1.87 为基线（首个提交 `4b9d30f`）。本页�
 - `agent-prompt-explore.md` / `agent-prompt-plan-mode-enhanced.md`：337 将 Bash 换为 Shell 工具名并加 Windows 分支；claudium 只有 BashTool，保持 Bash 分支等价的现有文本，不引入不存在工具名。
 - `agent-prompt-conversation-summarization.md` / `agent-prompt-recent-message-summarization.md` → `services/compact/prompt.ts`：补入 337 的安全相关指令保留句（`Preserve any security-relevant instructions or constraints verbatim...`），同步 base/partial 变体。
 - `agent-prompt-determine-which-memory-files-to-attach.md` → `memdir/findRelevantMemories.ts`：采用 337 的保守选择规则（[user]/[project]、不重复选入），仅在 claudium 侧Query结构支持时加入；不引入不支持的状态。
-- `agent-prompt-dream-memory-consolidation.md` → `services/autoDream/consolidationPrompt.ts`：采用 337 移除 `logs/YYYY/...` 布局后的措辞（claudium 仍支持 `logs/`/`sessions/` 则保留对应行），加入 memory format 说明。
+- `agent-prompt-dream-memory-consolidation.md` → `services/memoryConsolidation/consolidationPrompt.ts`：采用 337 移除 `logs/YYYY/...` 布局后的措辞（claudium 仍支持 `logs/`/`sessions/` 则保留对应行），加入 memory format 说明。
 - `agent-prompt-auto-mode-rule-reviewer.md` → `cli/handlers/autoMode.ts`：claudium 无 `hard_deny` 类别，仅采用 337 对 `soft_deny` 的描述？——claudium 规则类别仍是三类，保持不变，跳过 337 新增的 hard_deny（功能不存在）。
 - `skill-debugging.md` → `skills/bundled/debug.ts`：337 仅把 `claude --debug` 等变量化；保留 claudium 的 `claudium --debug` 去品牌文本，不引入 `CLAUDE_CODE_GUIDE_SUBAGENT_NAME`（功能已删）。
 - `skills/bundled/updateConfig.ts`：保留 claudium 的 domain rules/modelProfiles/antiRepeat 段与去品牌；采纳 337 对 hook handoff 的措辞变化中不依赖 `/hooks` 的部分（claudium 有 /hooks 命令则保留），并同步 `/config` 相关的措辞（337 把 Config Tool 改为 `/config` 命令示例——claudium 支持 Config tool，需按实际能力选择）。

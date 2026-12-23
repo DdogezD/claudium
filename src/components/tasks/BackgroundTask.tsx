@@ -96,7 +96,7 @@ export function BackgroundTask({
           />
         </Text>
       )
-    case 'dream': {
+    case 'memory_consolidation': {
       const n = task.filesTouched.length
       const detail =
         task.phase === 'updating' && n > 0
