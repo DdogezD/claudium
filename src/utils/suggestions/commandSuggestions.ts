@@ -478,8 +478,15 @@ export function generateCommandSuggestions(
   // implementations and should both be available to the user
   const fuseSuggestions = sortedResults.map(result => {
     const cmd = result.r.item.command
-    // Only show alias in parentheses if the user typed an alias
-    const matchedAlias = findMatchedAlias(query, cmd.aliases)
+    // Only show alias in parentheses if the user typed an alias. A prefix of
+    // the command name (e.g. "reload" for alias "reload-plugins") doesn't
+    // count — the canonical name should render on its own.
+    const nameMatches = getCommandName(cmd)
+      .toLowerCase()
+      .startsWith(query)
+    const matchedAlias = nameMatches
+      ? undefined
+      : findMatchedAlias(query, cmd.aliases)
     return createCommandSuggestionItem(cmd, matchedAlias)
   })
   // Skip the prepend if hiddenExact is already in fuseSuggestions — this
