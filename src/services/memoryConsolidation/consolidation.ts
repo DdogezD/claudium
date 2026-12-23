@@ -29,7 +29,7 @@ import {
 } from './consolidationLock.js'
 import {
   registerMemoryConsolidationTask,
-  addMemoryConsolidationTurn,
+  recordMemoryConsolidationFiles,
   completeMemoryConsolidationTask,
   failMemoryConsolidationTask,
   isMemoryConsolidationTask,
@@ -239,10 +239,8 @@ async function buildManualCacheSafeParams(
 }
 
 /**
- * Watch the forked agent's messages. For each assistant turn, extracts any
- * text blocks (the agent's reasoning/summary — what the user wants to see)
- * and collapses tool_use blocks to a count. Edit/Write file_paths are
- * collected for phase-flip + the inline completion message.
+ * Watch the forked agent's messages. Edit/Write file_paths are collected for
+ * phase-flip + the inline completion message.
  */
 function makeConsolidationProgressWatcher(
   taskId: string,
@@ -250,30 +248,21 @@ function makeConsolidationProgressWatcher(
 ): (msg: Message) => void {
   return msg => {
     if (msg.type !== 'assistant') return
-    let text = ''
-    let toolUseCount = 0
     const touchedPaths: string[] = []
     for (const block of msg.message.content) {
-      if (block.type === 'text') {
-        text += block.text
-      } else if (block.type === 'tool_use') {
-        toolUseCount++
-        if (
-          block.name === FILE_EDIT_TOOL_NAME ||
-          block.name === FILE_WRITE_TOOL_NAME
-        ) {
-          const input = block.input as { file_path?: unknown }
-          if (typeof input.file_path === 'string') {
-            touchedPaths.push(input.file_path)
-          }
+      if (
+        block.type === 'tool_use' &&
+        (block.name === FILE_EDIT_TOOL_NAME ||
+          block.name === FILE_WRITE_TOOL_NAME)
+      ) {
+        const input = block.input as { file_path?: unknown }
+        if (typeof input.file_path === 'string') {
+          touchedPaths.push(input.file_path)
         }
       }
     }
-    addMemoryConsolidationTurn(
-      taskId,
-      { text: text.trim(), toolUseCount },
-      touchedPaths,
-      setAppState,
-    )
+    if (touchedPaths.length > 0) {
+      recordMemoryConsolidationFiles(taskId, touchedPaths, setAppState)
+    }
   }
 }

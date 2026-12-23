@@ -17,9 +17,6 @@ type Props = {
   onKill?: () => void
 }
 
-// How many recent turns to render. Earlier turns collapse to a count.
-const VISIBLE_TURNS = 6
-
 export function MemoryConsolidationDetailDialog({
   task,
   onDone,
@@ -48,12 +45,6 @@ export function MemoryConsolidationDetailDialog({
       onKill()
     }
   }
-
-  // Turns with text to show. Tool-only turns (text='') are dropped entirely —
-  // the per-turn toolUseCount already captures that work.
-  const visibleTurns = task.turns.filter(t => t.text !== '')
-  const shown = visibleTurns.slice(-VISIBLE_TURNS)
-  const hidden = visibleTurns.length - shown.length
 
   return (
     <Box
@@ -104,31 +95,6 @@ export function MemoryConsolidationDetailDialog({
               <Text color="error">{task.status}</Text>
             )}
           </Text>
-
-          {shown.length === 0 ? (
-            <Text dimColor>
-              {task.status === 'running' ? 'Starting…' : '(no text output)'}
-            </Text>
-          ) : (
-            <>
-              {hidden > 0 && (
-                <Text dimColor>
-                  ({hidden} earlier {plural(hidden, 'turn')})
-                </Text>
-              )}
-              {shown.map((turn, i) => (
-                <Box key={i} flexDirection="column">
-                  <Text wrap="wrap">{turn.text}</Text>
-                  {turn.toolUseCount > 0 && (
-                    <Text dimColor>
-                      {'  '}({turn.toolUseCount}{' '}
-                      {plural(turn.toolUseCount, 'tool')})
-                    </Text>
-                  )}
-                </Box>
-              ))}
-            </>
-          )}
         </Box>
       </Dialog>
     </Box>

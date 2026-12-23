@@ -8,15 +8,6 @@ import type { SetAppState, Task, TaskStateBase } from '../../Task.js'
 import { createTaskStateBase, generateTaskId } from '../../Task.js'
 import { registerTask, updateTaskState } from '../../utils/task/framework.js'
 
-// Keep only the N most recent turns for live display.
-const MAX_TURNS = 30
-
-// A single assistant turn from the consolidation agent, tool uses collapsed to a count.
-export type MemoryConsolidationTurn = {
-  text: string
-  toolUseCount: number
-}
-
 // No phase detection — the prompt has a 4-stage structure
 // (orient/gather/consolidate/prune) but we don't parse it. Just flip from
 // 'starting' to 'updating' when the first Edit/Write tool_use lands.
@@ -34,8 +25,6 @@ export type MemoryConsolidationTaskState = TaskStateBase & {
    * were touched".
    */
   filesTouched: string[]
-  /** Assistant text responses, tool uses collapsed. Prompt is NOT included. */
-  turns: MemoryConsolidationTurn[]
   abortController?: AbortController
   /** Stashed so kill can rewind the lock mtime (same path as fork-failure). */
   priorMtime: number
@@ -68,7 +57,6 @@ export function registerMemoryConsolidationTask(
     phase: 'starting',
     sessionsReviewing: opts.sessionsReviewing,
     filesTouched: [],
-    turns: [],
     abortController: opts.abortController,
     priorMtime: opts.priorMtime,
   }
@@ -76,32 +64,19 @@ export function registerMemoryConsolidationTask(
   return id
 }
 
-export function addMemoryConsolidationTurn(
+export function recordMemoryConsolidationFiles(
   taskId: string,
-  turn: MemoryConsolidationTurn,
   touchedPaths: string[],
   setAppState: SetAppState,
 ): void {
   updateTaskState<MemoryConsolidationTaskState>(taskId, setAppState, task => {
     const seen = new Set(task.filesTouched)
     const newTouched = touchedPaths.filter(p => !seen.has(p) && seen.add(p))
-    // Skip the update entirely if the turn is empty AND nothing new was
-    // touched. Avoids re-rendering on pure no-ops.
-    if (
-      turn.text === '' &&
-      turn.toolUseCount === 0 &&
-      newTouched.length === 0
-    ) {
-      return task
-    }
+    if (newTouched.length === 0) return task
     return {
       ...task,
-      phase: newTouched.length > 0 ? 'updating' : task.phase,
-      filesTouched:
-        newTouched.length > 0
-          ? [...task.filesTouched, ...newTouched]
-          : task.filesTouched,
-      turns: task.turns.slice(-(MAX_TURNS - 1)).concat(turn),
+      phase: 'updating',
+      filesTouched: [...task.filesTouched, ...newTouched],
     }
   })
 }
