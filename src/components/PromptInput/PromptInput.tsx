@@ -209,11 +209,27 @@ function PromptInput({
     setCursorOffset(input.length);
     lastInternalInputRef.current = input;
   }
+  // Track input length for stash hint
+  const prevInputLengthRef = useRef(input.length);
+  const peakInputLengthRef = useRef(input.length);
+
+  // Programmatic input replacements (history navigation/search) reset the
+  // length tracker so a jump between unrelated entries isn't mistaken for the
+  // user gradually clearing their draft.
+  const resetStashHintTracking = useCallback((length: number) => {
+    prevInputLengthRef.current = length;
+    peakInputLengthRef.current = length;
+  }, []);
+
   // Wrap onInputChange to track internal changes before they trigger re-render
   const trackAndSetInput = React.useCallback((value: string) => {
     lastInternalInputRef.current = value;
     onInputChange(value);
   }, [onInputChange]);
+  const trackAndSetHistoryInput = useCallback((value: string) => {
+    resetStashHintTracking(value.length);
+    trackAndSetInput(value);
+  }, [resetStashHintTracking, trackAndSetInput]);
   const store = useAppStateStore();
   const setAppState = useSetAppState();
   const tasks = useAppState(s => s.tasks);
@@ -265,7 +281,7 @@ function PromptInput({
   } = useHistorySearch(entry => {
     setPastedContents(entry.pastedContents);
     void onSubmit(entry.display);
-  }, input, trackAndSetInput, setCursorOffset, cursorOffset, onModeChange, mode, isSearchingHistory, setIsSearchingHistory, setPastedContents, pastedContents);
+  }, input, trackAndSetHistoryInput, setCursorOffset, cursorOffset, onModeChange, mode, isSearchingHistory, setIsSearchingHistory, setPastedContents, pastedContents);
   // Counter for paste IDs (shared between images and text).
   // Compute initial value once from existing messages (for --continue/--resume).
   // useRef(fn()) evaluates fn() on every render and discards the result after
@@ -568,10 +584,6 @@ function PromptInput({
     removeNotification
   } = useNotifications();
 
-  // Track input length for stash hint
-  const prevInputLengthRef = useRef(input.length);
-  const peakInputLengthRef = useRef(input.length);
-
   // Dismiss stash hint when user makes any input change
   const dismissStashHint = useCallback(() => {
     removeNotification('stash-hint');
@@ -689,6 +701,8 @@ function PromptInput({
     historyIndex,
     rememberClearedDraft
   } = useArrowKeyHistory((value: string, historyMode: HistoryMode, pastedContents: Record<number, PastedContent>) => {
+    // Replacing the draft with a history entry is not a gradual clear.
+    resetStashHintTracking(value.length);
     onChange(value);
     onModeChange(historyMode);
     setPastedContents(pastedContents);
@@ -1622,6 +1636,7 @@ function PromptInput({
       const entryMode = getModeFromInput(entry.display);
       const value = getValueFromInput(entry.display);
       onModeChange(entryMode);
+      resetStashHintTracking(value.length);
       trackAndSetInput(value);
       setPastedContents(entry.pastedContents);
       setCursorOffset(value.length);
