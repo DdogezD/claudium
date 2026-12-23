@@ -3,3 +3,4 @@ dist/
 claudium-cli
 claudium-cli-dev
 .claude/
+CLAUDE.md
