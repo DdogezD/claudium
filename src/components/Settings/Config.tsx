@@ -76,7 +76,6 @@ import {
   getMemoryFiles,
   hasExternalClaudeMdIncludes,
 } from 'src/utils/claudemd.js'
-import { isAutoMemoryEnabled } from '../../memdir/paths.js'
 import { KeyboardShortcutHint } from '../design-system/KeyboardShortcutHint.js'
 import { ConfigurableShortcutHint } from '../ConfigurableShortcutHint.js'
 import { Byline } from '../design-system/Byline.js'
@@ -233,9 +232,9 @@ type Setting =
       type: 'enum'
     })
   | (SettingBase & {
-      // For enums that are set by a custom component, we don't need to pass options,
-      // but we still need a value to display in the top-level config menu
-      value: string
+      // For enums that are set by a custom component, we don't need to pass options.
+      // `value` is optional: entries that open a submenu without a status summary can omit it.
+      value?: string
       onChange(value: string): void
       type: 'managedEnum'
     })
@@ -525,7 +524,6 @@ export function Config({
     {
       id: 'memory',
       label: 'Memory',
-      value: isAutoMemoryEnabled() ? 'on' : 'off',
       type: 'managedEnum' as const,
       onChange: () => {}, // handled by MemoryMenu submenu
     },
@@ -2190,7 +2188,7 @@ export function Config({
                                     </Text>
                                   )}
                               </>
-                            ) : setting.id === 'theme' ? (
+                            ) : setting.value === undefined ? null : setting.id === 'theme' ? (
                               <Text
                                 color={isSelected ? 'suggestion' : undefined}
                               >
