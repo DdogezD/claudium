@@ -909,45 +909,109 @@ export function blitRegion(
     }
   }
 
-  // Compute damage once for the whole region
+  // Wide-character boundary repair at the region edges. The raw row copy
+  // above can cut through a wide char: if the left boundary lands on a
+  // SpacerTail, or the dst already had a Wide head whose SpacerTail was just
+  // overwritten, the partner cell is orphaned and Ink's buffer diverges from
+  // what a terminal renders (the terminal clears the whole glyph when either
+  // half is overwritten). Clear the orphan like setCellAt/clearRegion do.
+  let damageMinX = regionX
+  let damageMaxX = maxX
+  if (regionX > 0 || maxX < dst.width) {
+    const dstW = dst.width
+    const srcW = src.width
+    for (let y = regionY; y < maxY; y++) {
+      const dstRow = y * dstW
+      const srcRow = y * srcW
+      if (regionX > 0) {
+        // dst cell at regionX-1 is a Wide head whose SpacerTail (at regionX)
+        // was replaced by the blit — clear the orphaned head.
+        const leftHeadCI = (dstRow + regionX - 1) << 1
+        if ((dstCells[leftHeadCI + 1]! & WIDTH_MASK) === CellWidth.Wide) {
+          dstCells[leftHeadCI] = EMPTY_CHAR_INDEX
+          dstCells[leftHeadCI + 1] = packWord1(
+            dst.emptyStyleId,
+            0,
+            CellWidth.Narrow,
+          )
+          if (regionX - 1 < damageMinX) damageMinX = regionX - 1
+        }
+        // src cell at regionX is a SpacerTail whose Wide head (at regionX-1)
+        // is outside the region and wasn't copied — blank the half.
+        const srcLeftCI = (srcRow + regionX) << 1
+        if ((srcCells[srcLeftCI + 1]! & WIDTH_MASK) === CellWidth.SpacerTail) {
+          const ci = (dstRow + regionX) << 1
+          dstCells[ci] = EMPTY_CHAR_INDEX
+          dstCells[ci + 1] = packWord1(
+            dst.emptyStyleId,
+            0,
+            CellWidth.Narrow,
+          )
+        }
+      }
+      if (maxX < dstW) {
+        // src cell at maxX-1 is Wide: complete the pair by writing its
+        // SpacerTail at dst maxX (outside the region). First clear the tail
+        // of any old Wide head sitting at dst maxX so it isn't orphaned.
+        const srcLastCI = (srcRow + maxX - 1) << 1
+        const dstEdgeCI = (dstRow + maxX) << 1
+        if (
+          (srcCells[srcLastCI + 1]! & WIDTH_MASK) === CellWidth.Wide
+        ) {
+          if (
+            (dstCells[dstEdgeCI + 1]! & WIDTH_MASK) === CellWidth.Wide &&
+            maxX + 1 < dstW
+          ) {
+            const orphanCI = (dstRow + maxX + 1) << 1
+            if (
+              (dstCells[orphanCI + 1]! & WIDTH_MASK) ===
+              CellWidth.SpacerTail
+            ) {
+              dstCells[orphanCI] = EMPTY_CHAR_INDEX
+              dstCells[orphanCI + 1] = packWord1(
+                dst.emptyStyleId,
+                0,
+                CellWidth.Narrow,
+              )
+              if (maxX + 2 > damageMaxX) damageMaxX = maxX + 2
+            }
+          }
+          dstCells[dstEdgeCI] = SPACER_CHAR_INDEX
+          dstCells[dstEdgeCI + 1] = packWord1(
+            dst.emptyStyleId,
+            0,
+            CellWidth.SpacerTail,
+          )
+          if (maxX + 1 > damageMaxX) damageMaxX = maxX + 1
+        } else if (
+          (dstCells[dstEdgeCI + 1]! & WIDTH_MASK) === CellWidth.SpacerTail
+        ) {
+          // The old dst head at maxX-1 was replaced by non-wide content —
+          // clear the orphaned SpacerTail at maxX.
+          dstCells[dstEdgeCI] = EMPTY_CHAR_INDEX
+          dstCells[dstEdgeCI + 1] = packWord1(
+            dst.emptyStyleId,
+            0,
+            CellWidth.Narrow,
+          )
+          if (maxX + 1 > damageMaxX) damageMaxX = maxX + 1
+        }
+      }
+    }
+  }
+
+  // Compute damage once for the whole region (plus any widened wide-char
+  // boundary cells).
   const regionRect = {
-    x: regionX,
+    x: damageMinX,
     y: regionY,
-    width: rowLen,
+    width: damageMaxX - damageMinX,
     height: maxY - regionY,
   }
   if (dst.damage) {
     dst.damage = unionRect(dst.damage, regionRect)
   } else {
     dst.damage = regionRect
-  }
-
-  // Handle wide char at right edge: spacer might be outside blit region
-  // but still within dst bounds. Per-row check only at the boundary column.
-  if (maxX < dst.width) {
-    let srcLastCI = (regionY * src.width + (maxX - 1)) << 1
-    let dstSpacerCI = (regionY * dst.width + maxX) << 1
-    let wroteSpacerOutsideRegion = false
-    for (let y = regionY; y < maxY; y++) {
-      if ((srcCells[srcLastCI + 1]! & WIDTH_MASK) === CellWidth.Wide) {
-        dstCells[dstSpacerCI] = SPACER_CHAR_INDEX
-        dstCells[dstSpacerCI + 1] = packWord1(
-          dst.emptyStyleId,
-          0,
-          CellWidth.SpacerTail,
-        )
-        wroteSpacerOutsideRegion = true
-      }
-      srcLastCI += srcStride
-      dstSpacerCI += dstStride
-    }
-    // Expand damage to include SpacerTail column if we wrote any
-    if (wroteSpacerOutsideRegion && dst.damage) {
-      const rightEdge = dst.damage.x + dst.damage.width
-      if (rightEdge === maxX) {
-        dst.damage = { ...dst.damage, width: dst.damage.width + 1 }
-      }
-    }
   }
 }
 
