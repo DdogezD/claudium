@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { buildMessageLookups } from './messages.js'
+import { appendMessagesUnique, buildMessageLookups } from './messages.js'
 import type { NormalizedMessage } from '../types/message.js'
 
 function makeToolResult(
@@ -181,5 +181,41 @@ describe('toolUseResult interrupted marking', () => {
     ]
     const lookups = buildMessageLookups(messages, [])
     expect(lookups.erroredToolUseIDs.has('advisor-1')).toBe(false)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// appendMessagesUnique: fullscreen compaction re-yields messagesToKeep
+// ---------------------------------------------------------------------------
+
+describe('appendMessagesUnique', () => {
+  it('appends non-duplicate messages at the end', () => {
+    const existing = [{ uuid: 'a' }, { uuid: 'b' }]
+    const incoming = [{ uuid: 'c' }]
+    expect(appendMessagesUnique(existing, incoming)).toEqual([
+      { uuid: 'a' },
+      { uuid: 'b' },
+      { uuid: 'c' },
+    ])
+  })
+
+  it('moves messages whose UUID already exists to the tail once', () => {
+    const existing = [{ uuid: 'a' }, { uuid: 'b' }, { uuid: 'c' }]
+    const incoming = [{ uuid: 'b' }, { uuid: 'd' }]
+    expect(appendMessagesUnique(existing, incoming)).toEqual([
+      { uuid: 'a' },
+      { uuid: 'c' },
+      { uuid: 'b' },
+      { uuid: 'd' },
+    ])
+  })
+
+  it('keeps the last duplicate within the incoming batch', () => {
+    const existing = [{ uuid: 'a', version: 0 }]
+    const incoming = [{ uuid: 'b', version: 1 }, { uuid: 'b', version: 2 }]
+    expect(appendMessagesUnique(existing, incoming)).toEqual([
+      { uuid: 'a', version: 0 },
+      { uuid: 'b', version: 2 },
+    ])
   })
 })

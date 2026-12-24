@@ -4471,6 +4471,37 @@ export function getMessagesAfterCompactBoundary<
   return sliced
 }
 
+/**
+ * Append messages while keeping UUIDs unique across the array.
+ *
+ * Fullscreen keeps pre-compact history for scrollback, then compaction can
+ * re-yield messagesToKeep whose UUIDs already exist in that history. Plain
+ * appending duplicates React keys and visible rows; skipping the re-yield
+ * would leave those messages before the new compact boundary, so the next
+ * turn's boundary slice would drop them from model context. Move the earlier
+ * copy to the tail so the kept messages live after the boundary exactly once.
+ * Duplicate UUIDs within the incoming batch keep the last occurrence.
+ */
+export function appendMessagesUnique<T extends { uuid: string }>(
+  existing: readonly T[],
+  incoming: readonly T[],
+): T[] {
+  if (incoming.length === 0) return existing as T[]
+  const uniqueIncoming: T[] = []
+  const seen = new Set<string>()
+  for (let i = incoming.length - 1; i >= 0; i--) {
+    const message = incoming[i]!
+    if (seen.has(message.uuid)) continue
+    seen.add(message.uuid)
+    uniqueIncoming.push(message)
+  }
+  uniqueIncoming.reverse()
+  return [
+    ...existing.filter(message => !seen.has(message.uuid)),
+    ...uniqueIncoming,
+  ]
+}
+
 export function shouldShowUserMessage(
   message: NormalizedMessage,
   isTranscriptMode: boolean,

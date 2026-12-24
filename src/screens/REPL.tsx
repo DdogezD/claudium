@@ -259,6 +259,7 @@ import {
   type StreamingThinking,
   isCompactBoundaryMessage,
   getMessagesAfterCompactBoundary,
+  appendMessagesUnique,
   getContentText,
   getAssistantMessageText,
   createUserMessage,
@@ -3091,12 +3092,24 @@ export function REPL({
     setAbortController,
     onBackgroundQuery: handleBackgroundQuery,
   })
+  // Set when a compact boundary streams in, cleared when the next API round
+  // starts. query.ts yields the post-compact batch (summary, re-yielded
+  // messagesToKeep, attachments, hooks) right after the boundary and before
+  // the next stream_request_start; fullscreen kept the pre-compact history, so
+  // those UUIDs already exist and must be moved to the tail instead of
+  // duplicated. Scoping the dedup to this window keeps normal streaming
+  // appends O(1).
+  const postCompactReplayRef = useRef(false)
   const onQueryEvent = useCallback(
     (event: Parameters<typeof handleMessageFromStream>[0]) => {
+      if (event.type === 'stream_request_start') {
+        postCompactReplayRef.current = false
+      }
       handleMessageFromStream(
         event,
         newMessage => {
           if (isCompactBoundaryMessage(newMessage)) {
+            postCompactReplayRef.current = true
             // Fullscreen: keep pre-compact messages for scrollback. query.ts
             // slices at the boundary for API calls, Messages.tsx skips the
             // boundary filter in fullscreen, and useLogMessages treats this
@@ -3139,6 +3152,10 @@ export function REPL({
               }
               return [...oldMessages, newMessage]
             })
+          } else if (postCompactReplayRef.current) {
+            setMessages(oldMessages =>
+              appendMessagesUnique(oldMessages, [newMessage]),
+            )
           } else {
             setMessages(oldMessages => [...oldMessages, newMessage])
           }
@@ -3507,7 +3524,9 @@ export function REPL({
         // isLoading is derived from queryGuard — tryStart() above already
         // transitioned dispatching→running, so no setter call needed here.
         resetTimingRefs()
-        setMessages(oldMessages => [...oldMessages, ...newMessages])
+        setMessages(oldMessages =>
+          appendMessagesUnique(oldMessages, newMessages),
+        )
         responseLengthRef.current = 0
         if (feature('TOKEN_BUDGET')) {
           const parsedBudget = input ? parseTokenBudget(input) : null
