@@ -55,6 +55,9 @@ type Props = {
   // No-op (returns false) outside fullscreen mode (Ink.dispatchClick
   // gates on altScreenActive).
   readonly onClickAt: (col: number, row: number) => boolean;
+  // Dispatch a right-click at (col, row) — hit-tests the DOM tree and bubbles
+  // onRightClick handlers. No-op (returns false) outside fullscreen mode.
+  readonly onRightClickAt?: (col: number, row: number) => boolean;
   // Dispatch hover (onMouseEnter/onMouseLeave) as the pointer moves over
   // DOM elements. Called for mode-1003 motion events with no button held.
   // No-op outside fullscreen (Ink.dispatchHover gates on altScreenActive).
@@ -580,10 +583,14 @@ export function handleMouseEvent(app: App, m: ParsedMouse): void {
     if (baseButton !== 0) {
       // Non-left press breaks the multi-click chain.
       app.clickCount = 0;
-      if (baseButton === 2 && hasSelection(sel)) {
-        // Fullscreen mouse tracking intercepts the terminal's native
-        // select + right-click copy — do it ourselves.
-        app.props.onRightClickCopy?.();
+      if (baseButton === 2) {
+        // A DOM right-click handler (e.g. paste in the prompt input) takes
+        // precedence over copying the current selection.
+        if (!app.props.onRightClickAt?.(col, row) && hasSelection(sel)) {
+          // Fullscreen mouse tracking intercepts the terminal's native
+          // select + right-click copy — do it ourselves.
+          app.props.onRightClickCopy?.();
+        }
       }
       return;
     }

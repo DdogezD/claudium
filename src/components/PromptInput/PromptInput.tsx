@@ -43,6 +43,7 @@ import type { PermissionMode } from '../../types/permissions.js';
 import type { BaseTextInputProps, PromptInputMode, VimMode } from '../../types/textInputTypes.js';
 import { isAgentSwarmsEnabled } from '../../utils/agentSwarmsEnabled.js';
 import { count } from '../../utils/array.js';
+import { readClipboardText } from '../../utils/clipboard.js';
 import { Cursor } from '../../utils/Cursor.js';
 import { getGlobalConfig, type PastedContent, saveGlobalConfig } from '../../utils/config.js';
 import { logForDebugging } from '../../utils/debug.js';
@@ -1549,6 +1550,17 @@ function PromptInput({
     });
     setCursorOffset(offset);
   }, [input, textInputColumns, isSearchingHistory, cursorOffset, maxVisibleLines]);
+  // Read through a ref: the clipboard subprocess resolves async, and the user
+  // may have typed or moved the cursor while it ran. Calling the closure from
+  // click time would insert against stale input/cursorOffset and drop edits.
+  const onTextPasteRef = useRef(onTextPaste);
+  onTextPasteRef.current = onTextPaste;
+  const handleInputRightClick = useCallback(() => {
+    if (isSearchingHistory) return;
+    void readClipboardText().then(text => {
+      if (text) onTextPasteRef.current(text);
+    });
+  }, [isSearchingHistory]);
   const handleOpenTasksDialog = useCallback((taskId?: string) => setShowTasksDialog(taskId ?? true), [setShowTasksDialog]);
   const placeholder = defaultPlaceholder;
 
@@ -1747,14 +1759,14 @@ function PromptInput({
           </Text>
           <Box flexDirection="row" width="100%">
             <PromptInputModeIndicator mode={mode} isLoading={isLoading} viewingAgentName={viewingAgentName} viewingAgentColor={viewingAgentColor} />
-            <Box flexGrow={1} flexShrink={1} onClick={handleInputClick}>
+            <Box flexGrow={1} flexShrink={1} onClick={handleInputClick} onRightClick={handleInputRightClick}>
               {textInputElement}
             </Box>
           </Box>
           <Text color={swarmBanner.bgColor}>{'─'.repeat(columns)}</Text>
         </> : <Box flexDirection="row" alignItems="flex-start" justifyContent="flex-start" borderColor={getBorderColor()} borderStyle="round" borderLeft={false} borderRight={false} borderBottom width="100%" >
           <PromptInputModeIndicator mode={mode} isLoading={isLoading} viewingAgentName={viewingAgentName} viewingAgentColor={viewingAgentColor} />
-          <Box flexGrow={1} flexShrink={1} onClick={handleInputClick}>
+          <Box flexGrow={1} flexShrink={1} onClick={handleInputClick} onRightClick={handleInputRightClick}>
             {textInputElement}
           </Box>
         </Box>}

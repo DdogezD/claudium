@@ -17,6 +17,7 @@ type InkBoxProps = {
   tabIndex?: BoxProps['tabIndex']
   autoFocus?: BoxProps['autoFocus']
   onClick?: (event: ClickEvent) => void
+  onRightClick?: (event: ClickEvent) => void
   onFocus?: (event: FocusEvent) => void
   onFocusCapture?: (event: FocusEvent) => void
   onBlur?: (event: FocusEvent) => void

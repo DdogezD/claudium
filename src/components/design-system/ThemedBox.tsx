@@ -36,6 +36,7 @@ export type Props = BaseStylesWithoutColors &
     tabIndex?: number
     autoFocus?: boolean
     onClick?: (event: ClickEvent) => void
+    onRightClick?: (event: ClickEvent) => void
     onFocus?: (event: FocusEvent) => void
     onFocusCapture?: (event: FocusEvent) => void
     onBlur?: (event: FocusEvent) => void

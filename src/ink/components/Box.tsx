@@ -28,6 +28,11 @@ export type Props = Except<Styles, 'textWrap'> & {
    * ancestors; call `event.stopImmediatePropagation()` to stop bubbling.
    */
   onClick?: (event: ClickEvent) => void
+  /**
+   * Fired on right-button press inside `<AlternateScreen>` where mouse
+   * tracking is enabled. Bubbles like onClick.
+   */
+  onRightClick?: (event: ClickEvent) => void
   onFocus?: (event: FocusEvent) => void
   onFocusCapture?: (event: FocusEvent) => void
   onBlur?: (event: FocusEvent) => void
@@ -58,6 +63,7 @@ function Box({
   tabIndex,
   autoFocus,
   onClick,
+  onRightClick,
   onFocus,
   onFocusCapture,
   onBlur,
@@ -93,6 +99,7 @@ function Box({
       tabIndex={tabIndex}
       autoFocus={autoFocus}
       onClick={onClick}
+      onRightClick={onRightClick}
       onFocus={onFocus}
       onFocusCapture={onFocusCapture}
       onBlur={onBlur}

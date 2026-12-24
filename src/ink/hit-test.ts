@@ -89,6 +89,42 @@ export function dispatchClick(
 }
 
 /**
+ * Hit-test the root at (col, row) and bubble a right-click event from the
+ * deepest containing node up through parentNode. Only nodes with an
+ * onRightClick handler fire. Stops when a handler calls
+ * stopImmediatePropagation(). Returns true if at least one handler fired.
+ */
+export function dispatchRightClick(
+  root: DOMElement,
+  col: number,
+  row: number,
+  cellIsBlank = false,
+): boolean {
+  let target: DOMElement | undefined = hitTest(root, col, row) ?? undefined
+  if (!target) return false
+
+  const event = new ClickEvent(col, row, cellIsBlank)
+  let handled = false
+  while (target) {
+    const handler = target._eventHandlers?.onRightClick as
+      | ((event: ClickEvent) => void)
+      | undefined
+    if (handler) {
+      handled = true
+      const rect = nodeCache.get(target)
+      if (rect) {
+        event.localCol = col - rect.x
+        event.localRow = row - rect.y
+      }
+      handler(event)
+      if (event.didStopImmediatePropagation()) return true
+    }
+    target = target.parentNode
+  }
+  return handled
+}
+
+/**
  * Fire onMouseEnter/onMouseLeave as the pointer moves. Like DOM
  * mouseenter/mouseleave: does NOT bubble — moving between children does
  * not re-fire on the parent. Walks up from the hit node collecting every
