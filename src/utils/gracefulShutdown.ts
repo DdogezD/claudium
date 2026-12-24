@@ -82,6 +82,7 @@ function cleanupTerminalModes(): void {
     // unsubscribes from signal-exit, and writes 1049l exactly once.
     const inst = instances.get(process.stdout)
     if (inst?.isAltScreenActive) {
+      exitedAltScreen = true
       try {
         inst.unmount()
       } catch {
@@ -138,6 +139,11 @@ function cleanupTerminalModes(): void {
 
 let resumeHintPrinted = false
 let exitFooterStarted = false
+// True when cleanupTerminalModes unmounted an alt-screen session (fullscreen).
+// The alternative buffer leaves the main screen intact and restores the cursor
+// to where the session started, so footer output already lands on a fresh
+// line there; the inline renderer's last line needs the leading gap instead.
+let exitedAltScreen = false
 
 /**
  * Write one exit-footer item, adding the shared leading gap exactly once.
@@ -145,7 +151,8 @@ let exitFooterStarted = false
  */
 function writeExitFooter(output: string): boolean {
   try {
-    writeSync(1, `${exitFooterStarted ? '' : '\n\n\n'}${output}`)
+    const gap = exitFooterStarted || exitedAltScreen ? '' : '\n\n\n'
+    writeSync(1, `${gap}${output}`)
     exitFooterStarted = true
     return true
   } catch {
@@ -387,6 +394,7 @@ export function resetShutdownState(): void {
   shutdownInProgress = false
   resumeHintPrinted = false
   exitFooterStarted = false
+  exitedAltScreen = false
   if (failsafeTimer !== undefined) {
     clearTimeout(failsafeTimer)
     failsafeTimer = undefined

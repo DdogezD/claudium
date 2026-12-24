@@ -4920,11 +4920,14 @@ export function REPL({
   const [remountKey, setRemountKey] = useState(0)
   useEffect(() => {
     const handleSuspend = () => {
-      // Print suspension instructions on the main buffer, with the same
-      // leading gap as the exit footer written by writeExitFooter().
-      process.stdout.write(
-        `\n\n\nClaudium has been suspended. Run \`fg\` to bring Claudium back.\nNote: ctrl + z will suspend Claudium.\n`,
-      )
+      const notice = `Claudium has been suspended. Run \`fg\` to bring Claudium back.\nNote: ctrl + z will suspend Claudium.\n`
+      // In alt-screen (fullscreen) mode suspendTerminal() already exited the
+      // alternate buffer, restoring the main screen's cursor — the notice
+      // starts on a fresh line without padding. The inline renderer leaves
+      // cursor at the end of its last line, so keep the separator there.
+      const altScreenActive =
+        instances.get(process.stdout)?.isAltScreenActive ?? false
+      process.stdout.write(altScreenActive ? notice : `\n\n\n${notice}`)
     }
     const handleResume = () => {
       // Force complete component tree replacement instead of terminal clear
