@@ -2,9 +2,11 @@ import type { RefObject } from 'react'
 import {
   useCallback,
   useDeferredValue,
+  useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
+  useState,
   useSyncExternalStore,
 } from 'react'
 import type { ScrollBoxHandle } from '../ink/components/ScrollBox.js'
@@ -251,6 +253,21 @@ export function useVirtualScroll(
   // the target, those frames find no children (blank rows).
   const pendingDelta = scrollRef.current?.getPendingDelta() ?? 0
   const viewportH = scrollRef.current?.getViewportHeight() ?? 0
+  // Cold-start range selection only knows how many rows fit once the ScrollBox
+  // has laid out, which happens after this render. Without a follow-up render
+  // the range stays stuck at the 30-item tail until the user scrolls — on a
+  // large resumed session 30 short collapsed rows can cover less than the
+  // viewport, leaving the top as empty topSpacer ("大片空白"). Re-render once
+  // the viewport reports a height (bounded retries in case the first tick
+  // fires before the ScrollBox attaches/lays out).
+  const [viewportTick, setViewportTick] = useState(0)
+  const viewportRetriesRef = useRef(0)
+  useEffect(() => {
+    if (viewportH > 0 || viewportRetriesRef.current >= 3) return
+    viewportRetriesRef.current++
+    const timer = setTimeout(() => setViewportTick(t => t + 1), 0)
+    return () => clearTimeout(timer)
+  }, [viewportH, viewportTick])
   // True means the ScrollBox is pinned to the bottom. This is the ONLY
   // stable "at bottom" signal: scrollTop/scrollHeight both reflect the
   // PREVIOUS render's layout, which depends on what WE rendered (topSpacer +
