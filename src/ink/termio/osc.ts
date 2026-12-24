@@ -182,6 +182,14 @@ export async function setClipboard(text: string): Promise<string> {
 // Cached after first attempt so repeated mouse-ups skip the probe chain.
 let linuxCopy: 'wl-copy' | 'xclip' | 'xsel' | null | undefined
 
+// Read stdin as UTF-8 explicitly: clip.exe converts through the system ANSI
+// code page and corrupts non-ASCII text. Used on both native Windows and WSL.
+const WINDOWS_SET_CLIPBOARD_SCRIPT =
+  '$in = [Console]::OpenStandardInput(); ' +
+  '$ms = New-Object IO.MemoryStream; $in.CopyTo($ms); ' +
+  '$t = [Text.Encoding]::UTF8.GetString($ms.ToArray()); ' +
+  'Set-Clipboard -Value $t'
+
 /**
  * Shell out to a native clipboard utility as a safety net for OSC 52.
  * Only called when not in an SSH session (over SSH, these would write to
@@ -190,25 +198,25 @@ let linuxCopy: 'wl-copy' | 'xclip' | 'xsel' | null | undefined
  */
 function copyNative(text: string): void {
   const opts = { input: text, useCwd: false, timeout: 2000 }
-  if (getPlatform() === 'wsl') {
+  const platform = getPlatform()
+  if (platform === 'wsl' || platform === 'windows') {
     const powershell = whichSync('powershell.exe')
     if (powershell) {
-      // Read stdin as UTF-8 explicitly: clip.exe converts through the
-      // system ANSI code page and corrupts non-ASCII text.
-      const script =
-        '$in = [Console]::OpenStandardInput(); ' +
-        '$ms = New-Object IO.MemoryStream; $in.CopyTo($ms); ' +
-        '$t = [Text.Encoding]::UTF8.GetString($ms.ToArray()); ' +
-        'Set-Clipboard -Value $t'
       void execFileNoThrow(
         powershell,
-        ['-NoProfile', '-NonInteractive', '-Command', script],
+        [
+          '-NoProfile',
+          '-NonInteractive',
+          '-Command',
+          WINDOWS_SET_CLIPBOARD_SCRIPT,
+        ],
         { ...opts, timeout: 5000 },
       )
       return
     }
-    if (whichSync('clip.exe')) {
-      void execFileNoThrow('clip.exe', [], opts)
+    const fallback = platform === 'wsl' ? 'clip.exe' : 'clip'
+    if (whichSync(fallback)) {
+      void execFileNoThrow(fallback, [], opts)
     }
     return
   }
@@ -252,11 +260,6 @@ function copyNative(text: string): void {
       })
       return
     }
-    case 'win32':
-      // clip.exe is always available on Windows. Unicode handling is
-      // imperfect (system locale encoding) but good enough for a fallback.
-      void execFileNoThrow('clip', [], opts)
-      return
   }
 }
 
