@@ -501,13 +501,7 @@ function NewMessagesPill({
 }): React.ReactNode {
   const [hover, setHover] = useState(false)
   return (
-    <Box
-      position="absolute"
-      bottom={0}
-      left={0}
-      right={0}
-      justifyContent="center"
-    >
+    <Box position="absolute" bottom={0} alignSelf="center">
       <Box
         onClick={onClick}
         onMouseEnter={() => setHover(true)}
