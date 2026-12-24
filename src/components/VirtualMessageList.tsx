@@ -877,9 +877,9 @@ export function VirtualMessageList({
           messages={messages}
           start={start}
           end={end}
-          offsets={offsets}
           getItemTop={getItemTop}
           getItemElement={getItemElement}
+          scrollToIndex={scrollToIndex}
           scrollRef={scrollRef}
         />
       )}
@@ -912,20 +912,26 @@ function StickyTracker({
   messages,
   start,
   end,
-  offsets,
   getItemTop,
   getItemElement,
+  scrollToIndex,
   scrollRef,
 }: {
   messages: RenderableMessage[]
   start: number
   end: number
-  offsets: ArrayLike<number>
   getItemTop: (index: number) => number
   getItemElement: (index: number) => DOMElement | null
+  scrollToIndex: (index: number) => void
   scrollRef: RefObject<ScrollBoxHandle | null>
 }): null {
   const { setStickyPrompt } = useContext(ScrollChromeContext)
+  // The header's source prompt is captured by UUID, not index: while a turn
+  // streams, grouping/collapse/compaction rewrites the middle of `messages`,
+  // so an index captured when the header appeared can point at a different
+  // row by the time it's clicked. Resolve against the latest array on click.
+  const messagesRef = useRef(messages)
+  messagesRef.current = messages
   // Fine-grained subscription — snapshot is unquantized scrollTop+delta so
   // every scroll action (wheel tick, PgUp, drag) triggers a re-render of
   // THIS component only. Sticky bit folded into the sign so sticky→broken
@@ -957,12 +963,10 @@ function StickyTracker({
   // are treated as at-or-below — they're somewhere in view, and assuming
   // otherwise would show a sticky for a prompt that's actually on screen.
   let firstVisible = start
-  let firstVisibleTop = -1
   for (let i = end - 1; i >= start; i--) {
     const top = getItemTop(i)
     if (top >= 0) {
       if (top < target) break
-      firstVisibleTop = top
     }
     firstVisible = i
   }
@@ -987,18 +991,19 @@ function StickyTracker({
     }
   }
 
-  const baseOffset =
-    firstVisibleTop >= 0 ? firstVisibleTop - offsets[firstVisible]! : 0
-  const estimate = idx >= 0 ? Math.max(0, baseOffset + offsets[idx]!) : -1
-
   // For click-jumps to items not yet mounted (user scrolled far past,
-  // prompt is in the topSpacer). Click handler scrolls to the estimate
-  // to mount it; this anchors by element once it appears. scrollToElement
-  // defers the Yoga-position read to render time (render-node-to-output
-  // reads el.yogaNode.getComputedTop() in the SAME calculateLayout pass
-  // that produces scrollHeight) — no throttle race. Cap retries: a /clear
-  // race could unmount the item mid-sequence.
-  const pending = useRef({ idx: -1, tries: 0 })
+  // prompt is in the topSpacer). Click handler scrolls to the item's
+  // estimated offset via scrollToIndex, which guarantees the mount range
+  // covers it (range math and offsets share the same values); this
+  // correction then anchors precisely by element once it appears.
+  // `scrollToElement` defers the Yoga-position read to render time
+  // (render-node-to-output reads el.yogaNode.getComputedTop() in the SAME
+  // calculateLayout pass that produces scrollHeight) — no throttle race.
+  // Cap retries: a /clear race could unmount the item mid-sequence.
+  const pending = useRef({
+    uuid: '' as RenderableMessage['uuid'] | '',
+    tries: 0,
+  })
   // Suppression state machine. The click handler arms; the onChange effect
   // consumes (armed→force) then fires-and-clears on the render AFTER that
   // (force→none). The force step poisons the dedup: after click, idx often
@@ -1008,30 +1013,28 @@ function StickyTracker({
   // -1/-2/-3 which overlapped with real indices — too clever.
   type Suppress = 'none' | 'armed' | 'force'
   const suppress = useRef<Suppress>('none')
-  // Dedup on idx only — estimate derives from firstVisibleTop which shifts
-  // every scroll tick, so including it in the key made the guard dead
-  // (setStickyPrompt fired a fresh {text,scrollTo} per-frame). The scrollTo
-  // closure still captures the current estimate; it just doesn't need to
-  // re-fire when only estimate moved.
-  const lastIdx = useRef(-1)
+  // Dedup on the prompt UUID — other scroll-derived values shift every
+  // tick, and index shifts when streaming inserts/collapses rows mid-list.
+  const lastUuid = useRef<string | null>(null)
 
-  // setStickyPrompt effect FIRST — must see pending.idx before the
-  // correction effect below clears it. On the estimate-fallback path, the
+  // setStickyPrompt effect FIRST — must see pending.uuid before the
+  // correction effect below clears it. On the unmounted-fallback path, the
   // render that mounts the item is ALSO the render where correction clears
   // pending; if this ran second, the pending gate would be dead and
   // setStickyPrompt(prevPrompt) would fire mid-jump, re-mounting the
   // header over 'clicked'.
   useEffect(() => {
     // Hold while two-phase correction is in flight.
-    if (pending.current.idx >= 0) return
+    if (pending.current.uuid !== '') return
     if (suppress.current === 'armed') {
       suppress.current = 'force'
       return
     }
     const force = suppress.current === 'force'
     suppress.current = 'none'
-    if (!force && lastIdx.current === idx) return
-    lastIdx.current = idx
+    const nextUuid = idx >= 0 ? messages[idx]!.uuid : null
+    if (!force && lastUuid.current === nextUuid) return
+    lastUuid.current = nextUuid
     if (text === null) {
       setStickyPrompt(null)
       return
@@ -1050,8 +1053,7 @@ function StickyTracker({
       setStickyPrompt(null)
       return
     }
-    const capturedIdx = idx
-    const capturedEstimate = estimate
+    const capturedUuid = nextUuid!
     setStickyPrompt({
       text: collapsed,
       scrollTo: () => {
@@ -1059,41 +1061,52 @@ function StickyTracker({
         // 'clicked' sentinel → scrollBox_y=0 + pad=0 → viewportTop=0.
         setStickyPrompt('clicked')
         suppress.current = 'armed'
+        const currentIdx = messagesRef.current.findIndex(
+          m => m.uuid === capturedUuid,
+        )
+        if (currentIdx < 0) return
         // scrollToElement anchors by DOMElement ref, not a number:
         // render-node-to-output reads el.yogaNode.getComputedTop() at
         // paint time (same Yoga pass as scrollHeight). No staleness from
         // the throttled render — the ref is stable, the position read is
         // deferred. offset=1 = UserPromptMessage marginTop.
-        const el = getItemElement(capturedIdx)
+        const el = getItemElement(currentIdx)
         if (el) {
           scrollRef.current?.scrollToElement(el, 1)
         } else {
-          // Not mounted (scrolled far past — in topSpacer). Jump to
-          // estimate to mount it; correction effect re-anchors once it
-          // appears. Estimate is DEFAULT_ESTIMATE-based — lands short.
-          scrollRef.current?.scrollTo(capturedEstimate)
-          pending.current = { idx: capturedIdx, tries: 0 }
+          // Not mounted (scrolled far past — in topSpacer). scrollToIndex
+          // sets scrollTop from the same offsets the mount-range math uses,
+          // so the item is guaranteed to mount; correction anchors it next.
+          scrollToIndex(currentIdx)
+          pending.current = { uuid: capturedUuid, tries: 0 }
         }
       },
     })
     // No deps — must run every render. Suppression state lives in a ref
-    // (not idx/estimate), so a deps-gated effect would never see it tick.
-    // Body's own guards short-circuit when nothing changed.
+    // (not idx), so a deps-gated effect would never see it tick. Body's
+    // own guards short-circuit when nothing changed.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   })
 
   // Correction: for click-jumps to unmounted items. Click handler scrolled
-  // to the estimate; this re-anchors by element once the item appears.
-  // scrollToElement defers the Yoga read to paint time — deterministic.
+  // the item into the mount range; this re-anchors by element once it
+  // appears. scrollToElement defers the Yoga read to paint time.
   // SECOND so it clears pending AFTER the onChange gate above has seen it.
   useEffect(() => {
-    if (pending.current.idx < 0) return
-    const el = getItemElement(pending.current.idx)
+    if (pending.current.uuid === '') return
+    const currentIdx = messagesRef.current.findIndex(
+      m => m.uuid === pending.current.uuid,
+    )
+    if (currentIdx < 0) {
+      pending.current = { uuid: '', tries: 0 }
+      return
+    }
+    const el = getItemElement(currentIdx)
     if (el) {
       scrollRef.current?.scrollToElement(el, 1)
-      pending.current = { idx: -1, tries: 0 }
+      pending.current = { uuid: '', tries: 0 }
     } else if (++pending.current.tries > 5) {
-      pending.current = { idx: -1, tries: 0 }
+      pending.current = { uuid: '', tries: 0 }
     }
   })
 
