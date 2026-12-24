@@ -3,6 +3,7 @@ import { useNotifications } from '../context/notifications.js';
 import { useCopyOnSelect, useSelectionBgColor } from '../hooks/useCopyOnSelect.js';
 import type { ScrollBoxHandle } from '../ink/components/ScrollBox.js';
 import { useSelection } from '../ink/hooks/use-selection.js';
+import instances from '../ink/instances.js';
 import type { FocusMove, SelectionState } from '../ink/selection.js';
 import { isXtermJs } from '../ink/terminal.js';
 import { getClipboardPath } from '../ink/termio/osc.js';
@@ -400,6 +401,19 @@ export function ScrollKeybindingHandler({
     const text_0 = selection.copySelection();
     if (text_0) showCopiedToast(text_0);
   }
+
+  // Right-click cannot reach the terminal's native select+copy while mouse
+  // tracking owns the pointer, so wire it to the same copy path as ctrl+c.
+  const copyAndToastRef = useRef(copyAndToast);
+  copyAndToastRef.current = copyAndToast;
+  useEffect(() => {
+    const ink = instances.get(process.stdout);
+    if (!ink) return;
+    ink.onRightClickCopy = () => copyAndToastRef.current();
+    return () => {
+      ink.onRightClickCopy = undefined;
+    };
+  }, []);
 
   // Translate selection to track a keyboard page jump. Selection coords are
   // screen-buffer-local; a scrollTo that moves content by N rows must also

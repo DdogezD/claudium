@@ -1360,12 +1360,23 @@ export default class Ink {
   onHyperlinkClick: ((url: string) => void) | undefined;
 
   /**
+   * Optional callback fired on right-click while a text selection exists
+   * (fullscreen only). Set by ScrollKeybindingHandler via useLayoutEffect.
+   */
+  onRightClickCopy: (() => void) | undefined;
+
+  /**
    * Stable prototype wrapper for onHyperlinkClick. Passed to <App> as
    * onOpenHyperlink so the prop is a bound method (autoBind'd) that reads
    * the mutable field at call time — not the undefined-at-render value.
    */
   openHyperlink(url: string): void {
     this.onHyperlinkClick?.(url);
+  }
+
+  /** Stable prototype wrapper for onRightClickCopy; reads the field at call time. */
+  requestRightClickCopy(): void {
+    this.onRightClickCopy?.();
   }
 
   /**
@@ -1491,7 +1502,7 @@ export default class Ink {
   };
   render(node: ReactNode): void {
     this.currentNode = node;
-    const tree = <App stdin={this.options.stdin} stdout={this.options.stdout} stderr={this.options.stderr} exitOnCtrlC={this.options.exitOnCtrlC} onExit={this.unmount} terminalColumns={this.terminalColumns} terminalRows={this.terminalRows} selection={this.selection} onSelectionChange={this.notifySelectionChange} onClickAt={this.dispatchClick} onHoverAt={this.dispatchHover} getHyperlinkAt={this.getHyperlinkAt} onOpenHyperlink={this.openHyperlink} onMultiClick={this.handleMultiClick} onSelectionDrag={this.handleSelectionDrag} onStdinResume={this.reassertTerminalModes} onCursorDeclaration={this.setCursorDeclaration} dispatchKeyboardEvent={this.dispatchKeyboardEvent}>
+    const tree = <App stdin={this.options.stdin} stdout={this.options.stdout} stderr={this.options.stderr} exitOnCtrlC={this.options.exitOnCtrlC} onExit={this.unmount} terminalColumns={this.terminalColumns} terminalRows={this.terminalRows} selection={this.selection} onSelectionChange={this.notifySelectionChange} onClickAt={this.dispatchClick} onHoverAt={this.dispatchHover} getHyperlinkAt={this.getHyperlinkAt} onOpenHyperlink={this.openHyperlink} onRightClickCopy={this.requestRightClickCopy} onMultiClick={this.handleMultiClick} onSelectionDrag={this.handleSelectionDrag} onStdinResume={this.reassertTerminalModes} onCursorDeclaration={this.setCursorDeclaration} dispatchKeyboardEvent={this.dispatchKeyboardEvent}>
         <TerminalWriteProvider value={this.writeRaw}>
           {node}
         </TerminalWriteProvider>

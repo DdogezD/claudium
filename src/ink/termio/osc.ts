@@ -5,6 +5,8 @@
 import { Buffer } from 'buffer'
 import { env } from '../../utils/env.js'
 import { execFileNoThrow } from '../../utils/execFileNoThrow.js'
+import { getPlatform } from '../../utils/platform.js'
+import { whichSync } from '../../utils/which.js'
 import { BEL, ESC, ESC_TYPE, SEP } from './ansi.js'
 import { parseProgramStatusData } from './programStatus.js'
 import type { Action, Color, TabStatusAction } from './types.js'
@@ -62,10 +64,27 @@ export function wrapForMultiplexer(sequence: string): string {
  */
 export type ClipboardPath = 'native' | 'tmux-buffer' | 'osc52'
 
+function hasNativeClipboard(): boolean {
+  if (process.env['SSH_CONNECTION']) return false
+  const platform = getPlatform()
+  if (platform === 'macos' || platform === 'windows') return true
+  if (platform === 'wsl') {
+    return (
+      whichSync('powershell.exe') !== null || whichSync('clip.exe') !== null
+    )
+  }
+  if (platform === 'linux') {
+    return (
+      whichSync('wl-copy') !== null ||
+      whichSync('xclip') !== null ||
+      whichSync('xsel') !== null
+    )
+  }
+  return false
+}
+
 export function getClipboardPath(): ClipboardPath {
-  const nativeAvailable =
-    process.platform === 'darwin' && !process.env['SSH_CONNECTION']
-  if (nativeAvailable) return 'native'
+  if (hasNativeClipboard()) return 'native'
   if (process.env['TMUX']) return 'tmux-buffer'
   return 'osc52'
 }
@@ -171,6 +190,28 @@ let linuxCopy: 'wl-copy' | 'xclip' | 'xsel' | null | undefined
  */
 function copyNative(text: string): void {
   const opts = { input: text, useCwd: false, timeout: 2000 }
+  if (getPlatform() === 'wsl') {
+    const powershell = whichSync('powershell.exe')
+    if (powershell) {
+      // Read stdin as UTF-8 explicitly: clip.exe converts through the
+      // system ANSI code page and corrupts non-ASCII text.
+      const script =
+        '$in = [Console]::OpenStandardInput(); ' +
+        '$ms = New-Object IO.MemoryStream; $in.CopyTo($ms); ' +
+        '$t = [Text.Encoding]::UTF8.GetString($ms.ToArray()); ' +
+        'Set-Clipboard -Value $t'
+      void execFileNoThrow(
+        powershell,
+        ['-NoProfile', '-NonInteractive', '-Command', script],
+        { ...opts, timeout: 5000 },
+      )
+      return
+    }
+    if (whichSync('clip.exe')) {
+      void execFileNoThrow('clip.exe', [], opts)
+    }
+    return
+  }
   switch (process.platform) {
     case 'darwin':
       void execFileNoThrow('pbcopy', [], opts)

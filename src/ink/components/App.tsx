@@ -74,6 +74,8 @@ type Props = {
   // exact cell; word/line mode snaps to word/line boundaries. Needs
   // screen-buffer access (word boundaries) so lives on Ink, not here.
   readonly onSelectionDrag: (col: number, row: number) => void;
+  // Right-click with an active selection copies it (and clears the highlight).
+  readonly onRightClickCopy?: () => void;
   // Called when stdin data arrives after a >STDIN_RESUME_GAP_MS gap.
   // Ink re-asserts terminal modes: extended key reporting, and (when in
   // fullscreen) re-enters alt-screen + mouse tracking. Idempotent on the
@@ -578,6 +580,11 @@ export function handleMouseEvent(app: App, m: ParsedMouse): void {
     if (baseButton !== 0) {
       // Non-left press breaks the multi-click chain.
       app.clickCount = 0;
+      if (baseButton === 2 && hasSelection(sel)) {
+        // Fullscreen mouse tracking intercepts the terminal's native
+        // select + right-click copy — do it ourselves.
+        app.props.onRightClickCopy?.();
+      }
       return;
     }
     if ((m.button & 0x20) !== 0) {
