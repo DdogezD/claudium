@@ -56,6 +56,30 @@ let scrollHint: ScrollHint | null = null
 // still have the rect.
 let absoluteRectsPrev: Rectangle[] = []
 let absoluteRectsCur: Rectangle[] = []
+// Rects of absolute overlays that turned dirty this frame (see
+// node-cache.markAbsoluteNodeDirty). Anything underneath must redraw from the
+// DOM instead of blitting prevScreen, which still holds the overlay's old
+// pixels (the stale grey pill blocks left over CJK text).
+let absoluteDirtyRects: Rectangle[] = []
+
+export function setAbsoluteDirtyRects(rects: Rectangle[]): void {
+  absoluteDirtyRects = rects
+}
+
+function overlapsAbsoluteDirty(rect: Rectangle): boolean {
+  if (absoluteDirtyRects.length === 0) return false
+  for (const d of absoluteDirtyRects) {
+    if (
+      rect.x < d.x + d.width &&
+      rect.x + rect.width > d.x &&
+      rect.y < d.y + d.height &&
+      rect.y + rect.height > d.y
+    ) {
+      return true
+    }
+  }
+  return false
+}
 
 export function resetScrollHint(): void {
   scrollHint = null
@@ -461,7 +485,8 @@ function renderNodeToOutput(
       cached.y === y &&
       cached.width === width &&
       cached.height === height &&
-      prevScreen
+      prevScreen &&
+      !overlapsAbsoluteDirty({ x, y, width, height })
     ) {
       const fx = Math.floor(x)
       const fy = Math.floor(y)
@@ -906,9 +931,12 @@ function renderNodeToOutput(
           const prevHeight = contentCached?.height ?? scrollHeight
           const heightDelta = scrollHeight - prevHeight
           const safeForFastPath =
-            !hint ||
-            heightDelta === 0 ||
-            (hint.delta > 0 && heightDelta === hint.delta)
+            (!hint ||
+              heightDelta === 0 ||
+              (hint.delta > 0 && heightDelta === hint.delta)) &&
+            // A dirty absolute overlay's old pixels are in prevScreen's
+            // scroll region; the DECSTBM blit+shift would copy them along.
+            absoluteDirtyRects.length === 0
           // scrollHint is set above when hint is captured. If safeForFastPath
           // is false the full path renders a next.screen that doesn't match
           // the DECSTBM shift — emitting DECSTBM leaves stale rows (seen as

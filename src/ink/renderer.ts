@@ -1,7 +1,10 @@
 import { logForDebugging } from 'src/utils/debug.js'
 import { type DOMElement, markDirty } from './dom.js'
 import type { Frame } from './frame.js'
-import { consumeAbsoluteRemovedFlag } from './node-cache.js'
+import {
+  consumeAbsoluteDirtyRects,
+  consumeAbsoluteRemovedFlag,
+} from './node-cache.js'
 import Output from './output.js'
 import renderNodeToOutput, {
   getScrollDrainNode,
@@ -9,6 +12,7 @@ import renderNodeToOutput, {
   resetLayoutShifted,
   resetScrollDrainNode,
   resetScrollHint,
+  setAbsoluteDirtyRects,
 } from './render-node-to-output.js'
 import { createScreen, type StylePool } from './screen.js'
 
@@ -127,6 +131,7 @@ export default function createRenderer(
     // node's pixels. hasRemovedChild only shields direct siblings.
     // Normal-flow removals don't paint cross-subtree and are fine.
     const absoluteRemoved = consumeAbsoluteRemovedFlag()
+    setAbsoluteDirtyRects(consumeAbsoluteDirtyRects())
     renderNodeToOutput(node, output, {
       prevScreen:
         absoluteRemoved || options.prevFrameContaminated

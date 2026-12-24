@@ -3,7 +3,11 @@ import { createLayoutNode } from './layout/engine.js'
 import type { LayoutNode } from './layout/node.js'
 import { LayoutDisplay, LayoutMeasureMode } from './layout/node.js'
 import measureText from './measure-text.js'
-import { addPendingClear, nodeCache } from './node-cache.js'
+import {
+  addPendingClear,
+  markAbsoluteNodeDirty,
+  nodeCache,
+} from './node-cache.js'
 import squashTextNodes from './squash-text-nodes.js'
 import type { Styles, TextStyles } from './styles.js'
 import { expandTabs } from './tabstops.js'
@@ -397,7 +401,14 @@ export const markDirty = (node?: DOMNode): void => {
 
   while (current) {
     if (current.nodeName !== '#text') {
-      ;(current as DOMElement).dirty = true
+      const elem = current as DOMElement
+      elem.dirty = true
+      // An absolute-positioned overlay repainting or resizing leaves old
+      // pixels in prevScreen that no normal-flow clear covers. Record its
+      // previous rect so the renderer re-renders whatever sits underneath.
+      if (elem.style.position === 'absolute') {
+        markAbsoluteNodeDirty(elem)
+      }
       // Only mark yoga dirty on leaf nodes that have measure functions
       if (
         !markedYoga &&

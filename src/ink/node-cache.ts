@@ -52,3 +52,32 @@ export function consumeAbsoluteRemovedFlag(): boolean {
   absoluteNodeRemoved = false
   return had
 }
+
+/**
+ * Previous-frame rects of position:absolute nodes that became dirty this
+ * frame (hover repaint, text or width change). Their old pixels live in
+ * prevScreen underneath normal-flow siblings; when those siblings re-blit
+ * from prevScreen, the old overlay cells come back as ghosts (stale grey
+ * blocks left behind when the pill narrows over CJK text). The renderer
+ * skips blits for any node whose cached rect overlaps one of these rects,
+ * forcing that region to redraw from the DOM.
+ */
+const absoluteDirtyRects: Rectangle[] = []
+
+export function markAbsoluteNodeDirty(node: DOMElement): void {
+  const cached = nodeCache.get(node)
+  if (!cached) return
+  absoluteDirtyRects.push({
+    x: cached.x,
+    y: cached.y,
+    width: cached.width,
+    height: cached.height,
+  })
+}
+
+export function consumeAbsoluteDirtyRects(): Rectangle[] {
+  if (absoluteDirtyRects.length === 0) return []
+  const rects = absoluteDirtyRects.slice()
+  absoluteDirtyRects.length = 0
+  return rects
+}
