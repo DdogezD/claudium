@@ -998,11 +998,11 @@ export const SettingsSchema = lazySchema(() =>
             'If not set, defaults to ~/.claude/plans/',
         ),
       tui: z
-        .enum(['default', 'fullscreen'])
+        .enum(['inline', 'fullscreen'])
         .optional()
         .describe(
-          'Terminal UI renderer: "default" for the classic inline renderer, ' +
-            '"fullscreen" for flicker-free fullscreen rendering. Takes effect on restart.',
+          'Terminal UI renderer: "inline" for the inline renderer, ' +
+            '"fullscreen" for flicker-free fullscreen rendering.',
         ),
       modelProposedGoals: z
         .enum(['auto', 'alwaysAsk', 'disabled'])

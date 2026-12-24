@@ -122,28 +122,28 @@ afterEach(() => {
 })
 
 describe('parseTuiRendererArg', () => {
-  test('parses fullscreen, default, and classic alias', () => {
+  test('parses fullscreen and inline', () => {
     expect(parseTuiRendererArg('fullscreen')).toBe('fullscreen')
     expect(parseTuiRendererArg(' FULLSCREEN ')).toBe('fullscreen')
-    expect(parseTuiRendererArg('default')).toBe('default')
-    expect(parseTuiRendererArg('classic')).toBe('default')
-    expect(parseTuiRendererArg('CLAssic')).toBe('default')
+    expect(parseTuiRendererArg('inline')).toBe('inline')
+    expect(parseTuiRendererArg(' INLINE ')).toBe('inline')
   })
 
   test('rejects unknown values', () => {
     expect(parseTuiRendererArg('')).toBeNull()
     expect(parseTuiRendererArg('flicker')).toBeNull()
-    expect(parseTuiRendererArg('fullscreen default')).toBeNull()
+    expect(parseTuiRendererArg('fullscreen inline')).toBeNull()
+    expect(parseTuiRendererArg('default')).toBeNull()
   })
 })
 
 describe('tui settings schema', () => {
-  test('accepts default and fullscreen, rejects other values', () => {
-    expect(SettingsSchema().safeParse({ tui: 'default' }).success).toBe(true)
+  test('accepts inline and fullscreen, rejects other values', () => {
+    expect(SettingsSchema().safeParse({ tui: 'inline' }).success).toBe(true)
     expect(SettingsSchema().safeParse({ tui: 'fullscreen' }).success).toBe(
       true,
     )
-    expect(SettingsSchema().safeParse({ tui: 'classic' }).success).toBe(false)
+    expect(SettingsSchema().safeParse({ tui: 'default' }).success).toBe(false)
     expect(SettingsSchema().safeParse({ tui: true }).success).toBe(false)
   })
 })
@@ -153,16 +153,15 @@ describe('/tui command', () => {
     expect(tuiCommand.type).toBe('local-jsx')
     expect(tuiCommand.name).toBe('tui')
     expect(tuiCommand.description).toBe(
-      'Set the terminal UI renderer (default | fullscreen)',
+      'Set the terminal UI renderer (inline | fullscreen)',
     )
-    expect(tuiCommand.argumentHint).toBe('[default|fullscreen]')
+    expect(tuiCommand.argumentHint).toBe('[inline|fullscreen]')
   })
 
   test('writes tui: fullscreen to user settings', async () => {
     writeUserSettings({ theme: 'dark' })
     const { result } = await callAndFlush('fullscreen')
     expect(result).toContain('set to fullscreen')
-    expect(result).toContain('Restart Claudium to apply')
     expect(getSettingsForSource('userSettings')?.tui).toBe('fullscreen')
     expect(getInitialSettings().tui).toBe('fullscreen')
     // Existing settings are preserved.
@@ -173,18 +172,11 @@ describe('/tui command', () => {
     expect(raw.tui).toBe('fullscreen')
   })
 
-  test('treats classic as an alias for default', async () => {
+  test('accepts inline and writes tui: inline', async () => {
     writeUserSettings({ tui: 'fullscreen' })
-    const { result } = await callAndFlush('classic')
-    expect(result).toContain('set to default')
-    expect(getSettingsForSource('userSettings')?.tui).toBe('default')
-  })
-
-  test('accepts default and writes tui: default', async () => {
-    writeUserSettings({ tui: 'fullscreen' })
-    const { result } = await callAndFlush('default')
-    expect(result).toContain('set to default')
-    expect(getSettingsForSource('userSettings')?.tui).toBe('default')
+    const { result } = await callAndFlush('inline')
+    expect(result).toContain('set to inline')
+    expect(getSettingsForSource('userSettings')?.tui).toBe('inline')
   })
 
   test('reports when the setting is already at the requested value', async () => {
@@ -198,12 +190,12 @@ describe('/tui command', () => {
     const { result } = await callAndFlush('')
     expect(result).toContain('Terminal UI renderer: fullscreen')
     expect(result).toContain('Usage: /tui')
-    expect(result).toContain('classic')
+    expect(result).toContain('inline')
   })
 
-  test('reports default renderer when unset', async () => {
+  test('reports inline renderer when unset', async () => {
     const { result } = await callAndFlush('')
-    expect(result).toContain('Terminal UI renderer: default')
+    expect(result).toContain('Terminal UI renderer: inline')
   })
 
   test('rejects invalid arguments without writing settings', async () => {
@@ -250,7 +242,12 @@ describe('isFullscreenEnvEnabled with tui setting', () => {
     expect(isFullscreenEnvEnabled()).toBe(true)
   })
 
-  test('is false when settings.tui is default', () => {
+  test('is false when settings.tui is inline', () => {
+    writeUserSettings({ tui: 'inline' })
+    expect(isFullscreenEnvEnabled()).toBe(false)
+  })
+
+  test('is false when settings.tui is an unsupported value', () => {
     writeUserSettings({ tui: 'default' })
     expect(isFullscreenEnvEnabled()).toBe(false)
   })
@@ -261,8 +258,8 @@ describe('isFullscreenEnvEnabled with tui setting', () => {
     expect(isFullscreenEnvEnabled()).toBe(false)
   })
 
-  test('env CLAUDE_CODE_NO_FLICKER=1 overrides settings.tui=default', () => {
-    writeUserSettings({ tui: 'default' })
+  test('env CLAUDE_CODE_NO_FLICKER=1 overrides settings.tui=inline', () => {
+    writeUserSettings({ tui: 'inline' })
     process.env.CLAUDE_CODE_NO_FLICKER = '1'
     expect(isFullscreenEnvEnabled()).toBe(true)
   })

@@ -5,13 +5,13 @@ import {
   updateSettingsForSource,
 } from '../../utils/settings/settings.js'
 
-type TuiRendererSetting = 'default' | 'fullscreen'
+type TuiRendererSetting = 'inline' | 'fullscreen'
 
 const USAGE =
-  'Usage: /tui <default|fullscreen> (alias: classic). Run /tui fullscreen to switch to flicker-free rendering in the same conversation.'
+  'Usage: /tui <inline|fullscreen>. Run /tui fullscreen to switch to flicker-free rendering in the same conversation.'
 
 /**
- * Parses a single /tui argument. `classic` is an alias for `default`.
+ * Parses a single /tui argument.
  */
 export function parseTuiRendererArg(
   arg: string,
@@ -19,9 +19,8 @@ export function parseTuiRendererArg(
   switch (arg.trim().toLowerCase()) {
     case 'fullscreen':
       return 'fullscreen'
-    case 'default':
-    case 'classic':
-      return 'default'
+    case 'inline':
+      return 'inline'
     default:
       return null
   }
@@ -31,12 +30,12 @@ export const call: LocalJSXCommandCall = async (onDone, context, args) => {
   const rawArg = (args ?? '').trim()
 
   if (!rawArg) {
-    const current = isFullscreenEnvEnabled() ? 'fullscreen' : 'default'
+    const current = isFullscreenEnvEnabled() ? 'fullscreen' : 'inline'
     onDone(
       `Terminal UI renderer: ${current}\n` +
         `${USAGE}\n` +
-        '  default (alias: classic)  Classic inline renderer\n' +
-        '  fullscreen                Flicker-free fullscreen renderer',
+        '  inline      Inline renderer\n' +
+        '  fullscreen  Flicker-free fullscreen renderer',
       { display: 'system' },
     )
     return null
@@ -76,7 +75,7 @@ export const call: LocalJSXCommandCall = async (onDone, context, args) => {
     process.env.CLAUDE_CODE_NO_FLICKER !== undefined &&
     process.env.CLAUDE_CODE_NO_FLICKER !== ''
   onDone(
-    `Terminal UI renderer set to ${target}. Restart Claudium to apply.` +
+    `Terminal UI renderer set to ${target}.` +
       (envOverride
         ? ' Note: CLAUDE_CODE_NO_FLICKER is set and overrides the tui setting.'
         : ''),
