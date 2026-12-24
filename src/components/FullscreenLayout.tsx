@@ -24,6 +24,7 @@ import instances from '../ink/instances.js'
 import { Box, Text } from '../ink.js'
 import type { Message } from '../types/message.js'
 import { openBrowser, openPath } from '../utils/browser.js'
+import { warmClipboardWorker } from '../utils/clipboard.js'
 import { isFullscreenEnvEnabled } from '../utils/fullscreen.js'
 import { plural } from '../utils/stringUtils.js'
 import { isNullRenderingAttachment } from './messages/nullRenderingAttachments.js'
@@ -335,6 +336,12 @@ export function FullscreenLayout({
       s.getScrollTop() + s.getPendingDelta() + s.getViewportHeight() < dividerY
     )
   })
+  // Warm the Windows/WSL clipboard reader at fullscreen startup so the first
+  // right-click paste doesn't pay the script-host spawn cost.
+  useEffect(() => {
+    if (!isFullscreenEnvEnabled()) return
+    warmClipboardWorker()
+  }, [])
   // Wire up hyperlink click handling — in fullscreen mode, mouse tracking
   // intercepts clicks before the terminal can open OSC 8 links natively.
   useLayoutEffect(() => {
