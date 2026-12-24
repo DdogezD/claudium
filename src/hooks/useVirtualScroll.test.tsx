@@ -31,6 +31,49 @@ function makeFakeScrollHandle(realViewportHeight: number): ScrollBoxHandle {
   }
 }
 
+// Scroll state helper for the jump-to-bottom regression: reports a real
+// viewport, lets the test move scrollTop and flip sticky between renders.
+function makeMutableScrollHandle() {
+  const noop = () => {}
+  let sticky = true
+  let scrollTop = 0
+  let pending = 0
+  const listeners = new Set<() => void>()
+  const handle: ScrollBoxHandle = {
+    scrollTo: noop,
+    scrollBy: noop,
+    scrollToElement: noop,
+    scrollToBottom: noop,
+    getScrollTop: () => scrollTop,
+    getPendingDelta: () => pending,
+    getScrollHeight: () => 12000,
+    getFreshScrollHeight: () => 12000,
+    getViewportHeight: () => 24,
+    getViewportTop: () => 0,
+    isSticky: () => sticky,
+    subscribe: l => {
+      listeners.add(l)
+      return () => listeners.delete(l)
+    },
+    setClampBounds: noop,
+  }
+  return {
+    handle,
+    setSticky(next: boolean) {
+      sticky = next
+    },
+    setScroll(next: number) {
+      scrollTop = next
+    },
+    setPending(next: number) {
+      pending = next
+    },
+    notify() {
+      for (const l of listeners) l()
+    },
+  }
+}
+
 function Probe({
   scrollRef,
   onRange,
@@ -116,6 +159,70 @@ test('does not keep re-rendering once the viewport height is known', async () =>
     const afterSettle = renders
     await new Promise(resolve => setTimeout(resolve, 150))
     expect(renders).toBe(afterSettle)
+  } finally {
+    app.unmount()
+  }
+})
+
+test('jump-to-bottom mounts the tail even when scroll jumped far in one commit', async () => {
+  // Regression: scrolled far up, user clicks Jump to bottom (sticky +
+  // scrollToBottom). The committed scrollTop delta is huge, and the slide cap
+  // used to truncate the mounted range to prevEnd + 25 — leaving the viewport
+  // inside bottomSpacer (a full-black frame). Sticky snaps must mount the tail
+  // immediately.
+  const scroll = makeMutableScrollHandle()
+  const scrollRef = { current: scroll.handle }
+  let lastRange: readonly [number, number] = [0, 0]
+  let renderedRanges: Array<readonly [number, number]> = []
+  const keys = Array.from({ length: 1000 }, (_, i) => `k${i}`)
+
+  function BigProbe() {
+    const { range } = useVirtualScroll(scrollRef, keys, 80)
+    lastRange = range
+    renderedRanges.push(range)
+    return null
+  }
+
+  const stdout = Object.assign(
+    new Writable({
+      write(_chunk, _encoding, done) {
+        done()
+      },
+    }),
+    { columns: 80, rows: 24, isTTY: true },
+  ) as unknown as NodeJS.WriteStream
+
+  const app = renderSync(<BigProbe />, {
+    stdout,
+    patchConsole: false,
+    exitOnCtrlC: false,
+  })
+  try {
+    await new Promise(resolve => setTimeout(resolve, 50))
+
+    // Scroll up into the middle: sticky off, scrollTop far from the tail.
+    // The mounted window is bounded (MAX_MOUNTED_ITEMS, actual coverage) so
+    // its end sits well below the 1000-item tail.
+    scroll.setSticky(false)
+    scroll.setScroll(1500)
+    scroll.notify()
+    await new Promise(resolve => setTimeout(resolve, 50))
+    expect(lastRange[1]).toBeLessThan(900)
+
+    // Jump to bottom: sticky on, scrollTop jumps to the tail in one commit.
+    // Every render after the jump must cover the tail — an intermediate render
+    // truncated by the slide cap leaves the viewport inside bottomSpacer, which
+    // is the full-black frame users saw after clicking Jump to bottom.
+    renderedRanges = []
+    scroll.setSticky(true)
+    scroll.setScroll(11000)
+    scroll.notify()
+    await new Promise(resolve => setTimeout(resolve, 50))
+
+    expect(renderedRanges.length).toBeGreaterThan(0)
+    for (const r of renderedRanges) {
+      expect(r[1]).toBe(1000)
+    }
   } finally {
     app.unmount()
   }
