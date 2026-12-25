@@ -679,13 +679,10 @@ const MessagesImpl = ({
     [streamingToolUses],
   )
 
-  // Divider insertion point: first renderableMessage whose uuid shares the
-  // 24-char prefix with firstUnseenUuid (deriveUUID keeps the first 24
-  // chars of the source message uuid, so this matches any block from it).
   const dividerBeforeIndex = useMemo(() => {
     if (!unseenDivider) return -1
     const prefix = unseenDivider.firstUnseenUuid.slice(0, 24)
-    return renderableMessages.findIndex(m => m.uuid.slice(0, 24) === prefix)
+    return renderableMessages.findIndex(m => matchesUuidPrefix(m, prefix))
   }, [unseenDivider, renderableMessages])
 
   const selectedIdx = useMemo(() => {
@@ -997,6 +994,28 @@ function expandKey(msg: RenderableMessage): string {
       ? getToolUseID(msg)
       : null) ?? msg.uuid
   )
+}
+
+/**
+ * True when `msg` or any message folded into it shares `prefix`. Collapsed
+ * read/search groups and grouped tool uses synthesize uuids prefixed with
+ * `collapsed-` / `grouped-` (see collapseReadSearch.ts / groupToolUses.ts),
+ * so a 24-char prefix match on the group's own uuid misses the original
+ * message uuids it hides. Walk nested messages so the unseen divider still
+ * anchors at the first unseen row.
+ */
+function matchesUuidPrefix(msg: RenderableMessage, prefix: string): boolean {
+  if (msg.uuid.slice(0, 24) === prefix) return true
+  if (msg.type === 'collapsed_read_search') {
+    return msg.messages.some(m => matchesUuidPrefix(m, prefix))
+  }
+  if (msg.type === 'grouped_tool_use') {
+    return (
+      msg.messages.some(m => matchesUuidPrefix(m, prefix)) ||
+      msg.results.some(m => matchesUuidPrefix(m, prefix))
+    )
+  }
+  return false
 }
 
 // Custom comparator to prevent unnecessary re-renders during streaming.
