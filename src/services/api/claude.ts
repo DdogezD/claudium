@@ -1957,10 +1957,16 @@ async function* queryModel(
             // captures the final values.
             stopReason = part.delta.stop_reason
 
-            const lastMsg = newMessages.at(-1)
-            if (lastMsg) {
-              lastMsg.message.usage = usage
-              lastMsg.message.stop_reason = stopReason
+            // Settle every record yielded for this response: each content
+            // block becomes its own AssistantMessage at content_block_stop
+            // carrying the message_start snapshot (stop_reason=null, and on
+            // some proxies an inflated input_tokens). Updating only the last
+            // record left earlier siblings unsettled, so context-size
+            // heuristics could still anchor on their bogus usage and fire
+            // auto-compaction early.
+            for (const msg of newMessages) {
+              msg.message.usage = usage
+              msg.message.stop_reason = stopReason
             }
 
             settleUsage('stream', usage)

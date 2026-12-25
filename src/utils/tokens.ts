@@ -306,6 +306,16 @@ export function tokenCountWithEstimation(messages: readonly Message[]): number {
     const message = messages[i]
     const usage = message ? getTokenUsage(message) : undefined
     if (message && usage) {
+      // Skip mid-stream partials. Each content block is yielded at
+      // content_block_stop with the message_start usage mirrored in and
+      // stop_reason=null; message_delta settles the response afterwards.
+      // Some proxies report an inflated input_tokens in message_start, so
+      // anchoring on a partial badly overstates the context and triggers
+      // autocompact early. Keep walking for the last settled response.
+      if (!isSettledAssistantRecord(message)) {
+        i--
+        continue
+      }
       // Walk back past any earlier sibling records split from the same API
       // response (same message.id) so interleaved tool_results between them
       // are included in the estimation slice.
