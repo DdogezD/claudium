@@ -1007,7 +1007,11 @@ function StickyTracker({
     // top. Items without a Yoga layout yet (rare in an effect) are treated
     // as at-or-below — they're somewhere in view, and assuming otherwise
     // would show a sticky for a prompt that's actually on screen.
-    let firstVisible = start
+    // Init to `end`, not `start`: if the last mounted item's top is already
+    // above the viewport top (a big-rail range whose bottom edge crosses the
+    // top line), the loop breaks on its first iteration — with `start` it
+    // stayed stale, and the prompt walk skipped several visible prompts.
+    let firstVisible = end
     for (let i = end - 1; i >= start; i--) {
       const top = getItemTop(i)
       if (top >= 0) {

@@ -197,3 +197,75 @@ test('sticky prompt click resolves after a long settled scroll', async () => {
     view.app.unmount()
   }
 })
+
+test('header matches the visible prompt when tall replies exceed the estimate', async () => {
+  // Cold start: unmeasured items use a 3-row estimate while real replies are
+  // ~150 rows. A burst scroll produces a mounted range whose bottom edge
+  // crosses the viewport top. The old firstVisible loop started at `start`
+  // and broke without advancing, so the header pointed several prompts too
+  // early and clicks landed on the wrong message.
+  const view = mountFullscreen(promptPairs(120, 150))
+  try {
+    await settle(400)
+    view.ink.setAltScreenActive(true, false)
+    await settle(100)
+    const s = view.scrollRef.current!
+    for (let k = 0; k < 150; k++) {
+      s.scrollTo(Math.max(0, s.getScrollTop() - 9))
+    }
+    await settle(600)
+
+    const lines = screenLines(view.ink)
+    const headerPrompt = lines[0].match(/PROMPT-(\d+)/)?.[0]
+    const contentReply = lines[1].match(/reply-(\d+)-line-/)?.[1]
+    expect(contentReply).toBeDefined()
+    expect(headerPrompt).toBe(`PROMPT-${contentReply}`)
+
+    expect(view.ink.dispatchClick(2, 0)).toBe(true)
+    await settle(1000)
+    const after = screenLines(view.ink)
+    expect(after[0].match(/PROMPT-(\d+)/)?.[0]).toBe(headerPrompt)
+    expect(after[2]).toContain(`● reply-${contentReply}-line-0`)
+  } finally {
+    view.app.unmount()
+  }
+})
+
+test('anchored jump lands on the prompt even when its clamp is stale', async () => {
+  // Cold-start multi-round repro: the header points at a prompt that has
+  // scrolled out of the mounted range (in topSpacer). Clicking it goes
+  // through scrollToIndex → correction → scrollToElement (scrollAnchor).
+  // The anchor writes the exact post-layout top, but the renderer's
+  // virtual-scroll clamp still carries the PREVIOUS mount range's bounds —
+  // it yanked scrollTop back to the old range's edge, so the jump landed
+  // mid-reply instead of on the prompt.
+  const view = mountFullscreen(promptPairs(400, 80))
+  try {
+    await settle(400)
+    view.ink.setAltScreenActive(true, false)
+    await settle(100)
+    const s = view.scrollRef.current!
+    const bad: string[] = []
+    for (let round = 0; round < 6; round++) {
+      for (let k = 0; k < 40; k++) {
+        s.scrollTo(Math.max(0, s.getScrollTop() - 20))
+      }
+      await settle(250)
+      const lines = screenLines(view.ink)
+      const headerPrompt = lines[0].match(/PROMPT-(\d+)/)?.[0]
+      if (!headerPrompt) continue
+      view.ink.dispatchClick(2, 0)
+      await settle(700)
+      const after = screenLines(view.ink)
+      const landed = after[0].match(/PROMPT-(\d+)/)?.[0]
+      if (landed !== headerPrompt) {
+        bad.push(
+          `round ${round}: header=${headerPrompt} landed=${landed ?? after[0].slice(0, 30)}`,
+        )
+      }
+    }
+    expect(bad).toEqual([])
+  } finally {
+    view.app.unmount()
+  }
+}, 20_000)

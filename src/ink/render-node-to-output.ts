@@ -759,11 +759,13 @@ function renderNodeToOutput(
         // → firstVisible wrong. Also: SCROLL_MIN_PER_FRAME=4 with snap-at-1
         // ping-ponged forever at delta=2. Smooth needs drain-end notify
         // plumbing; shipping instant first. stickyScroll overrides.
+        let anchoredThisFrame = false
         if (node.scrollAnchor) {
           const anchorTop = node.scrollAnchor.el.yogaNode?.getComputedTop()
           if (anchorTop != null) {
             node.scrollTop = anchorTop + node.scrollAnchor.offset
             node.pendingScrollDelta = undefined
+            anchoredThisFrame = true
           }
           node.scrollAnchor = undefined
         }
@@ -864,9 +866,17 @@ function renderNodeToOutput(
         // the right range. Not scheduling scrollDrainNode here keeps the
         // clamp passive — React's commit → resetAfterCommit → onRender will
         // paint again with fresh bounds.
-        const clamped = haveClamp
-          ? Math.max(cMin, Math.min(scrollTop, cMax))
-          : scrollTop
+        // Skip on an anchored frame: scrollAnchor just wrote the exact
+        // post-layout position of the target element, while the clamp still
+        // describes the PREVIOUS mount range (its bounds update only after
+        // React re-renders this commit). Clamping here yanks the anchor back
+        // to the old range's edge — the click-jump lands mid-reply instead of
+        // on the prompt (e.g. sticky-prompt jump from an unmounted prompt
+        // after a cold-start scroll).
+        const clamped =
+          haveClamp && !anchoredThisFrame
+            ? Math.max(cMin, Math.min(scrollTop, cMax))
+            : scrollTop
         node.scrollTop = scrollTop
         // Clamp hitting top/bottom consumes any remainder. Set drainPending
         // only after clamp so a wasted no-op frame isn't scheduled.
