@@ -28,6 +28,7 @@ function makeFakeScrollHandle(realViewportHeight: number): ScrollBoxHandle {
     isSticky: () => true,
     subscribe: () => () => {},
     setClampBounds: noop,
+    setScrollPosition: noop,
   }
 }
 
@@ -56,6 +57,7 @@ function makeMutableScrollHandle() {
       return () => listeners.delete(l)
     },
     setClampBounds: noop,
+    setScrollPosition: noop,
   }
   return {
     handle,

@@ -132,9 +132,8 @@ export type VirtualScrollResult = {
  * scroll height constant for the rest at O(1) fiber cost each.
  *
  * Height estimation: fixed DEFAULT_ESTIMATE for unmeasured items, replaced
- * by real Yoga heights after first layout. No scroll anchoring — overscan
- * absorbs estimate errors. If drift is noticeable in practice, anchoring
- * (scrollBy(delta) when topSpacer changes) is a straightforward followup.
+ * by real Yoga heights after first layout. Scroll anchoring keeps the
+ * viewport stable when layout above it shifts (see lastTopsRef).
  *
  * stickyScroll caveat: render-node-to-output.ts:450 sets scrollTop=maxScroll
  * during Ink's render phase, which does NOT fire ScrollBox.subscribe. The
@@ -192,6 +191,14 @@ export function useVirtualScroll(
   // into heightCache. Render #3 has accurate heights → normal recompute.
   const prevRangeRef = useRef<readonly [number, number] | null>(null)
   const freezeRendersRef = useRef(0)
+  // Yoga computedTop per mounted item key from the last layout. Scroll
+  // anchoring compares these to the fresh layout: upward scrolling mounts
+  // fresh items at DEFAULT_ESTIMATE placeholders in the top spacer, and once
+  // Yoga lays them out at their real heights everything below slides down
+  // while scrollTop stays put — the viewport visibly drops to earlier
+  // content. Shifting scrollTop by the anchor item's displacement keeps the
+  // content under the viewport fixed.
+  const lastTopsRef = useRef(new Map<string, number>())
   if (prevColumns.current !== columns) {
     const ratio = prevColumns.current / columns
     prevColumns.current = columns
@@ -201,6 +208,9 @@ export function useVirtualScroll(
     offsetVersionRef.current++
     skipMeasurementRef.current = true
     freezeRendersRef.current = 2
+    // Reflow changes every row's height — an old top would anchor to a
+    // stale layout. Wait for the post-resize measurements instead.
+    lastTopsRef.current.clear()
   }
   const frozenRange = freezeRendersRef.current > 0 ? prevRangeRef.current : null
   // List origin in content-wrapper coords. scrollTop is content-wrapper-
@@ -643,9 +653,12 @@ export function useVirtualScroll(
     }
     if (skipMeasurementRef.current) {
       skipMeasurementRef.current = false
+      // Reflow: layout positions aren't comparable to the pre-resize ones.
+      lastTopsRef.current.clear()
       return
     }
     let anyChanged = false
+    const nextTops = new Map<string, number>()
     for (const [key, el] of itemRefs.current) {
       const yoga = el.yogaNode
       if (!yoga) continue
@@ -660,7 +673,37 @@ export function useVirtualScroll(
         heightCache.current.set(key, 0)
         anyChanged = true
       }
+      if (yoga.getComputedWidth() > 0) nextTops.set(key, yoga.getComputedTop())
     }
+
+    // Scroll anchoring. Scroll-up mounts fresh items at DEFAULT_ESTIMATE
+    // heights in the top spacer; Yoga then lays them out at their real
+    // heights, pushing everything below down while scrollTop stays put. The
+    // viewport silently drops (< one page-up) to earlier content — seen as
+    // "my view gets pulled down while reading history". Compare the anchor
+    // item's Yoga top (the last mounted row at/above the viewport top in the
+    // previous layout) against its fresh top and shift scrollTop by the
+    // difference so the visible content stays fixed.
+    const ref = scrollRef.current
+    const prevTops = lastTopsRef.current
+    if (ref && !ref.isSticky() && prevTops.size > 0) {
+      const scrollTopNow = ref.getScrollTop()
+      let anchorKey: string | null = null
+      let anchorOldTop = -Infinity
+      for (const [key, oldTop] of prevTops) {
+        if (!nextTops.has(key)) continue
+        if (oldTop <= scrollTopNow + 0.5 && oldTop >= anchorOldTop) {
+          anchorKey = key
+          anchorOldTop = oldTop
+        }
+      }
+      if (anchorKey !== null) {
+        const delta = nextTops.get(anchorKey)! - anchorOldTop
+        if (delta !== 0) ref.setScrollPosition(scrollTopNow + delta)
+      }
+    }
+    lastTopsRef.current = nextTops
+
     if (anyChanged) offsetVersionRef.current++
   })
 

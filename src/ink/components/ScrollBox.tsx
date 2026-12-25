@@ -59,6 +59,14 @@ export type ScrollBoxHandle = {
    * cold start).
    */
   setClampBounds: (min: number | undefined, max: number | undefined) => void;
+  /**
+   * Move scrollTop WITHOUT clearing pendingScrollDelta or touching the sticky
+   * flag. Used by virtual-scroll anchoring when layout above the viewport
+   * shifts (newly-mounted items measured at their real heights) while the
+   * user may be mid-wheel — unlike scrollTo, the in-flight wheel delta is
+   * kept so the scroll continues from the compensated position.
+   */
+  setScrollPosition: (y: number) => void;
 };
 export type ScrollBoxProps = Except<Styles, 'textWrap' | 'overflow' | 'overflowX' | 'overflowY'> & {
   ref?: Ref<ScrollBoxHandle>;
@@ -205,6 +213,12 @@ function ScrollBox({
       if (!el) return;
       el.scrollClampMin = min;
       el.scrollClampMax = max;
+    },
+    setScrollPosition(y: number) {
+      const el = domRef.current;
+      if (!el) return;
+      el.scrollTop = Math.max(0, Math.floor(y));
+      scrollMutated(el);
     }
   }),
   // notify/scrollMutated are inline (no useCallback) but only close over
