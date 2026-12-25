@@ -1051,6 +1051,20 @@ function validatePath(
       },
     }
   }
+  if (
+    wslInterop &&
+    /^\/mnt\/[a-z](?:\/|$)/.test(cwd) &&
+    /^[\\/](?![\\/])/.test(rawPath)
+  ) {
+    return {
+      allowed: false,
+      resolvedPath: rawPath,
+      decisionReason: {
+        type: 'other',
+        reason: 'Rooted paths on a Windows drive require manual approval in WSL interop',
+      },
+    }
+  }
   const mappedPath = wslInterop ? mapWslPsDrivePathToLinux(rawPath) : rawPath
   const cleanPath = expandTilde(mappedPath)
 

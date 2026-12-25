@@ -74,10 +74,9 @@ function getEditionSection(edition: PowerShellEdition | null): string {
 
 export function getWslInteropSection(): string {
   return `WSL interop environment:
-   - This PowerShell executable runs on Windows and is invoked from inside WSL. The working directory is the Linux project directory, exposed in PowerShell through a drive mapping. Relative paths and Unix-style absolute paths (e.g. /home/user/project) resolve against that drive; Get-Location prints the mapped drive form, not a Linux path.
+   - PowerShell runs on Windows. A WSL cwd under /mnt/c uses C:\\ directly; a Linux cwd uses CLAUDIUM_WSL:\\. Relative paths use the current drive. A leading slash means the root of that drive, not necessarily the Linux root. Use native drive paths for Windows files and Linux tools for Linux files to avoid expensive 9P traversal. Avoid recursive drive or profile scans; target known directories with bounded depth.
    - \`~\` expands to the Windows user profile, not your Linux home. Use absolute paths instead of \`~\`.
    - Only Windows executables are on PATH. Linux-side tools from the WSL distro (bun, rg, etc.) are not available here — use the Bash tool for those. Windows git rejects WSL paths with a "dubious ownership" error — use the Bash tool for git operations.
-   - Windows drive paths (e.g. C:\\Windows) refer to the Windows filesystem, not the WSL project.
    - Environment variables are Windows', not the WSL shell's; only variables explicitly forwarded are visible via \`$env:NAME\`.
    - Output is UTF-8, and paths outside the project (including \`~\`) require manual approval.`
 }

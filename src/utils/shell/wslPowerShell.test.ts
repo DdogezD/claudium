@@ -56,7 +56,16 @@ describe('WSL interop PowerShell helpers', () => {
     expect(prologue).toContain(`New-PSDrive -Name ${WSL_POWERSHELL_DRIVE}`)
     expect(prologue).toContain(`\\\\wsl.localhost\\Ubuntu`)
     expect(prologue).toContain(
-      `Set-Location '${WSL_POWERSHELL_DRIVE}:\\home\\user\\proj'`,
+      `Set-Location -LiteralPath '${WSL_POWERSHELL_DRIVE}:\\home\\user\\proj' -ErrorAction Stop`,
+    )
+  })
+
+  test('uses literal native Windows paths for mounted drives', () => {
+    process.env.WSL_DISTRO_NAME = 'Ubuntu'
+    expect(linuxPathToPsDrivePath('/mnt/d')).toBe('D:\\')
+    expect(linuxPathToPsDrivePath('/mnt/cache')).toBe(`${WSL_POWERSHELL_DRIVE}:\\mnt\\cache`)
+    expect(buildWslInteropPrologue("/mnt/c/Users/O'Brien [1]")).toContain(
+      `Set-Location -LiteralPath 'C:\\Users\\O''Brien [1]' -ErrorAction Stop;`,
     )
   })
 
@@ -68,9 +77,34 @@ describe('WSL interop PowerShell helpers', () => {
     expect(snippet).toContain('(Get-Location).ProviderPath')
     expect(snippet).toContain('\\\\wsl.localhost\\Ubuntu')
     expect(snippet).toContain(
-      `Out-File -FilePath '${WSL_POWERSHELL_DRIVE}:\\tmp\\cwd-file'`,
+      `Out-File -LiteralPath '${WSL_POWERSHELL_DRIVE}:\\tmp\\cwd-file'`,
     )
   })
+
+  test.skipIf(!ORIGINAL_DISTRO || !Bun.which('powershell.exe'))(
+    'round-trips native cwd and stops before executing commands in a missing directory',
+    () => {
+      const run = (cwd: string) => {
+        const file = linuxPathToPsDrivePath(`/tmp/${crypto.randomUUID()}`)
+        const command =
+          buildWslInteropPrologue(cwd) +
+          'Write-Output EXECUTED; ' +
+          buildWslInteropCwdWrite(file, `\\\\wsl.localhost\\${ORIGINAL_DISTRO}`) +
+          `Get-Content -LiteralPath '${file}' -Encoding utf8; Remove-Item -LiteralPath '${file}'`
+        return Bun.spawnSync([
+          'powershell.exe', '-NoProfile', '-NonInteractive', '-EncodedCommand',
+          Buffer.from(command, 'utf16le').toString('base64'),
+        ])
+      }
+      const native = run('/mnt/c')
+      expect(native.exitCode).toBe(0)
+      expect(native.stdout.toString().trim()).toEndWith('/mnt/c/')
+      const missing = run(`/mnt/c/${crypto.randomUUID()}`)
+      expect(missing.exitCode).not.toBe(0)
+      expect(missing.stdout.toString()).not.toContain('EXECUTED')
+    },
+    15000,
+  )
 
   test('explicit path override wins, empty value forces unavailable', () => {
     delete process.env.CLAUDE_CODE_POWERSHELL_PATH

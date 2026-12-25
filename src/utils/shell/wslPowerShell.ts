@@ -51,6 +51,10 @@ export function getWslRootUnc(): string | undefined {
 export function linuxPathToPsDrivePath(linuxPath: string): string {
   const normalized = linuxPath.replace(/\\/g, '/')
   const withSlash = normalized.startsWith('/') ? normalized : `/${normalized}`
+  const drive = /^\/mnt\/([a-z])(?:\/|$)/.exec(withSlash)?.[1]
+  if (drive) {
+    return `${drive.toUpperCase()}:\\${withSlash.slice(7).replace(/\//g, '\\')}`
+  }
   return `${WSL_POWERSHELL_DRIVE}:${withSlash.replace(/\//g, '\\')}`
 }
 
@@ -78,8 +82,8 @@ export function buildWslInteropPrologue(linuxCwd: string): string {
   const drive = WSL_POWERSHELL_DRIVE
   const psCwd = linuxPathToPsDrivePath(linuxCwd).replace(/'/g, "''")
   return [
-    `if (-not (Get-PSDrive -Name ${drive} -ErrorAction SilentlyContinue)) { New-PSDrive -Name ${drive} -PSProvider FileSystem -Root '${root.replace(/'/g, "''")}' -Scope Global | Out-Null };`,
-    `Set-Location '${psCwd}';`,
+    `if (-not (Get-PSDrive -Name ${drive} -ErrorAction SilentlyContinue)) { New-PSDrive -Name ${drive} -PSProvider FileSystem -Root '${root.replace(/'/g, "''")}' -Scope Global -ErrorAction Stop | Out-Null };`,
+    `Set-Location -LiteralPath '${psCwd}' -ErrorAction Stop;`,
   ].join(' ')
 }
 
@@ -96,7 +100,8 @@ export function buildWslInteropCwdWrite(
   return [
     `$__p = (Get-Location).ProviderPath;`,
     `if ($__p.StartsWith('${unc}', [System.StringComparison]::OrdinalIgnoreCase)) { $__p = '/' + $__p.Substring(${wslRootUnc.length}).TrimStart('\\').Replace('\\','/') };`,
-    `$__p | Out-File -FilePath '${escapedCwdFilePath}' -Encoding utf8 -NoNewline;`,
+    `if ($__p -match '^([A-Za-z]):\\\\(.*)$') { $__p = '/mnt/' + $Matches[1].ToLowerInvariant() + '/' + $Matches[2].Replace('\\','/') };`,
+    `$__p | Out-File -LiteralPath '${escapedCwdFilePath}' -Encoding utf8 -NoNewline;`,
   ].join(' ')
 }
 
