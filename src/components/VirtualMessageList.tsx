@@ -948,49 +948,6 @@ function StickyTracker({
     return s.isSticky() ? -1 - t : t
   })
 
-  // Read live scroll state on every render.
-  const isSticky = scrollRef.current?.isSticky() ?? true
-  const target = Math.max(
-    0,
-    (scrollRef.current?.getScrollTop() ?? 0) +
-      (scrollRef.current?.getPendingDelta() ?? 0),
-  )
-
-  // Walk the mounted range to find the first item at-or-below the viewport
-  // top. `range` is from the parent's coarse-quantum render (may be slightly
-  // stale) but overscan guarantees it spans well past the viewport in both
-  // directions. Items without a Yoga layout yet (newly mounted this frame)
-  // are treated as at-or-below — they're somewhere in view, and assuming
-  // otherwise would show a sticky for a prompt that's actually on screen.
-  let firstVisible = start
-  for (let i = end - 1; i >= start; i--) {
-    const top = getItemTop(i)
-    if (top >= 0) {
-      if (top < target) break
-    }
-    firstVisible = i
-  }
-
-  let idx = -1
-  let text: string | null = null
-  if (firstVisible > 0 && !isSticky) {
-    for (let i = firstVisible - 1; i >= 0; i--) {
-      const t = stickyPromptText(messages[i]!)
-      if (t === null) continue
-      // The prompt's wrapping Box top is above target (that's why it's in
-      // the [0, firstVisible) range), but its ❯ is at top+1 (marginTop=1).
-      // If the ❯ is at-or-below target, it's VISIBLE at viewport top —
-      // showing the same text in the header would duplicate it. Happens
-      // in the 1-row gap between Box top scrolling past and ❯ scrolling
-      // past. Skip to the next-older prompt (its ❯ is definitely above).
-      const top = getItemTop(i)
-      if (top >= 0 && top + 1 >= target) continue
-      idx = i
-      text = t
-      break
-    }
-  }
-
   // For click-jumps to items not yet mounted (user scrolled far past,
   // prompt is in the topSpacer). Click handler scrolls to the item's
   // estimated offset via scrollToIndex, which guarantees the mount range
@@ -1032,6 +989,53 @@ function StickyTracker({
     }
     const force = suppress.current === 'force'
     suppress.current = 'none'
+
+    // Read live scroll state + measured item tops INSIDE the effect so they
+    // reflect the Yoga layout for THIS commit. During render, items newly
+    // mounted by a scrolling range shift have no computed top yet
+    // (getItemTop → -1); treating those as "at or below the viewport" made
+    // the walk collapse firstVisible to `start` and the header fall back to
+    // the oldest prompt in the window — a stale header (and wrong click
+    // target) after cold-start burst scrolls until an unrelated render.
+    const isSticky = scrollRef.current?.isSticky() ?? true
+    const target = Math.max(
+      0,
+      (scrollRef.current?.getScrollTop() ?? 0) +
+        (scrollRef.current?.getPendingDelta() ?? 0),
+    )
+    // Walk the mounted range to find the first item at-or-below the viewport
+    // top. Items without a Yoga layout yet (rare in an effect) are treated
+    // as at-or-below — they're somewhere in view, and assuming otherwise
+    // would show a sticky for a prompt that's actually on screen.
+    let firstVisible = start
+    for (let i = end - 1; i >= start; i--) {
+      const top = getItemTop(i)
+      if (top >= 0) {
+        if (top < target) break
+      }
+      firstVisible = i
+    }
+
+    let idx = -1
+    let text: string | null = null
+    if (firstVisible > 0 && !isSticky) {
+      for (let i = firstVisible - 1; i >= 0; i--) {
+        const t = stickyPromptText(messages[i]!)
+        if (t === null) continue
+        // The prompt's wrapping Box top is above target (that's why it's in
+        // the [0, firstVisible) range), but its ❯ is at top+1 (marginTop=1).
+        // If the ❯ is at-or-below target, it's VISIBLE at viewport top —
+        // showing the same text in the header would duplicate it. Happens
+        // in the 1-row gap between Box top scrolling past and ❯ scrolling
+        // past. Skip to the next-older prompt (its ❯ is definitely above).
+        const top = getItemTop(i)
+        if (top >= 0 && top + 1 >= target) continue
+        idx = i
+        text = t
+        break
+      }
+    }
+
     const nextUuid = idx >= 0 ? messages[idx]!.uuid : null
     if (!force && lastUuid.current === nextUuid) return
     lastUuid.current = nextUuid
