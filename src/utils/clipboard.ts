@@ -18,35 +18,52 @@ const CLIPBOARD_TIMEOUT_MS = 2000
 const SCRIPT_FILE_NAME = 'claudium-clipboard-reader.js'
 // `htmlfile` is created lazily inside the loop so a transient COM failure
 // can't crash the worker before it has even read the first request.
+//
+// getData throws "OpenClipboard failed" while another process holds the
+// clipboard open — the common case right after a copy, when the user
+// right-clicks promptly. Retry in-process (5×30ms) before reporting E so a
+// fresh copy still pastes instead of silently dropping.
 const SCRIPT_SOURCE = `var f = null;
 while (true) {
   var line = WScript.StdIn.ReadLine();
   if (line === null || line === "QUIT") break;
-  try {
-    if (f === null) f = new ActiveXObject("htmlfile");
-    var t = f.parentWindow.clipboardData.getData("Text");
-    if (t === null || t === undefined) {
-      WScript.StdOut.WriteLine("N");
-    } else {
-      var out = "";
-      for (var i = 0; i < t.length; i++) {
-        out += ("0000" + t.charCodeAt(i).toString(16)).slice(-4);
-      }
-      WScript.StdOut.WriteLine("H" + out);
+  var t = null;
+  var ok = false;
+  for (var attempt = 0; attempt < 5; attempt++) {
+    try {
+      if (f === null) f = new ActiveXObject("htmlfile");
+      t = f.parentWindow.clipboardData.getData("Text");
+      ok = true;
+      break;
+    } catch (e) {
+      f = null;
     }
-  } catch (e) {
-    f = null;
+    if (attempt < 4) WScript.Sleep(30);
+  }
+  if (!ok) {
+    WScript.StdOut.WriteLine("E");
+  } else if (t === null || t === undefined || t === "") {
     WScript.StdOut.WriteLine("N");
+  } else {
+    var out = "";
+    for (var i = 0; i < t.length; i++) {
+      out += ("0000" + t.charCodeAt(i).toString(16)).slice(-4);
+    }
+    WScript.StdOut.WriteLine("H" + out);
   }
 }
 `
 
 // Fallback one-shot reader when cscript isn't available. PowerShell 5.1
 // writes stdout in the console code page, so force UTF-8; Get-Clipboard -Raw
-// can return $null on an empty clipboard.
+// can return $null on an empty clipboard and throws if the clipboard is
+// momentarily locked — retry a few times before giving up.
 const POWERSHELL_READ_SCRIPT =
   '[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; ' +
-  '$t = Get-Clipboard -Raw; ' +
+  '$t = $null; ' +
+  'for ($i = 0; $i -lt 5; $i++) { ' +
+  '  try { $t = Get-Clipboard -Raw; break } catch { Start-Sleep -Milliseconds 30 } ' +
+  '}; ' +
   'if ($null -ne $t) { [Console]::Out.Write($t) }'
 
 type PendingRequest = {
@@ -55,6 +72,9 @@ type PendingRequest = {
   // fall back to the one-shot PowerShell reader.
   reject: (reason: Error) => void
 }
+
+/** Per-request timeout: a wedged clipboard worker must not hang the paste. */
+const CLIPBOARD_WORKER_TIMEOUT_MS = 1200
 
 let worker: ChildProcessWithoutNullStreams | null = null
 let workerStarting: Promise<ChildProcessWithoutNullStreams | null> | null =
@@ -71,8 +91,11 @@ function stopWorker(reason?: Error): void {
   stdoutBuffer = ''
   const inFlight = pending.splice(0)
   for (const request of inFlight) {
-    if (reason) request.reject(reason)
-    else request.resolve(null)
+    // An unexpected worker exit/error must reject (not resolve null) so
+    // readWindowsClipboard respawns or falls back to the one-shot reader —
+    // resolving null here would look like an empty clipboard and silently
+    // swallow the paste.
+    request.reject(reason ?? new Error('clipboard worker stopped'))
   }
   if (!child) return
   child.removeAllListeners()
@@ -97,6 +120,19 @@ function decodeClipboardLine(line: string): string | null {
     if (!Number.isNaN(code)) text += String.fromCharCode(code)
   }
   return text
+}
+
+/**
+ * What the worker's reply line means:
+ *  - "H…": success, returns decoded text
+ *  - "N": clipboard is empty (not an error)
+ *  - "E": the worker could not open the clipboard — retry/fall back
+ */
+export function interpretClipboardLine(
+  line: string,
+): { ok: true; text: string | null } | { ok: false } {
+  if (line === 'E') return { ok: false }
+  return { ok: true, text: decodeClipboardLine(line) }
 }
 
 function resolveWorkerScriptPath(): Promise<string | null> {
@@ -159,7 +195,9 @@ async function startWorker(): Promise<ChildProcessWithoutNullStreams | null> {
         stdoutBuffer = stdoutBuffer.slice(newline + 1)
         const request = pending.shift()
         if (request) {
-          request.resolve(decodeClipboardLine(line))
+          const result = interpretClipboardLine(line)
+          if (result.ok) request.resolve(result.text)
+          else request.reject(new Error('clipboard worker could not read'))
         }
         newline = stdoutBuffer.indexOf('\n')
       }
@@ -185,7 +223,25 @@ async function readWindowsClipboard(): Promise<string | null> {
     if (!child) break
     try {
       return await new Promise<string | null>((resolve, reject) => {
-        pending.push({ resolve, reject })
+        const request: PendingRequest = { resolve, reject }
+        const timer = setTimeout(() => {
+          // A wedged worker must not hang the paste — kill it so the retry
+          // gets a fresh process, and fall back to the one-shot reader if
+          // the respawn also fails.
+          const idx = pending.indexOf(request)
+          if (idx >= 0) pending.splice(idx, 1)
+          reject(new Error('clipboard worker timed out'))
+          if (worker === child) stopWorker()
+        }, CLIPBOARD_WORKER_TIMEOUT_MS)
+        request.resolve = value => {
+          clearTimeout(timer)
+          resolve(value)
+        }
+        request.reject = reason => {
+          clearTimeout(timer)
+          reject(reason)
+        }
+        pending.push(request)
         try {
           child.stdin.write('GET\n')
         } catch {

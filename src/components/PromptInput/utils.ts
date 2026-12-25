@@ -1,4 +1,5 @@
 import type { Key } from '../../ink.js'
+import stripAnsi from 'strip-ansi'
 import { getGlobalConfig } from '../../utils/config.js'
 import { env } from '../../utils/env.js'
 /**
@@ -40,4 +41,14 @@ export function isNonSpacePrintable(input: string, key: Key): boolean {
     return false
   }
   return input.length > 0 && !/^\s/.test(input) && !input.startsWith('\x1b')
+}
+
+/**
+ * Normalize text pasted from the clipboard (or a bracketed paste):
+ * strip ANSI escapes, collapse CRLF/CR to a single LF, expand tabs.
+ * CRLF must collapse first — Windows clipboards emit \r\n, and replacing
+ * only \r would turn every break into a blank line.
+ */
+export function normalizePastedText(rawText: string): string {
+  return stripAnsi(rawText).replace(/\r\n/g, '\n').replace(/\r/g, '\n').replaceAll('\t', '    ')
 }

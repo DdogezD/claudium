@@ -10,7 +10,6 @@ import { type AppState, useAppState, useAppStateStore, useSetAppState } from 'sr
 import type { FooterItem } from 'src/state/AppStateStore.js';
 import { getCwd } from 'src/utils/cwd.js';
 import { isQueuedCommandEditable, popAllEditable, promoteQueuedToNow } from 'src/utils/messageQueueManager.js';
-import stripAnsi from 'strip-ansi';
 import { type Command, hasCommand } from '../../commands.js';
 import { useIsModalOverlayActive } from '../../context/overlayContext.js';
 import { useSetPromptOverlayDialog } from '../../context/promptOverlayContext.js';
@@ -97,7 +96,7 @@ import { PromptInputStashNotice } from './PromptInputStashNotice.js';
 import { useMaybeTruncateInput } from './useMaybeTruncateInput.js';
 import { usePromptInputPlaceholder } from './usePromptInputPlaceholder.js';
 import { useSwarmBanner } from './useSwarmBanner.js';
-import { isNonSpacePrintable, isVimModeEnabled } from './utils.js';
+import { isNonSpacePrintable, isVimModeEnabled, normalizePastedText } from './utils.js';
 type Props = {
   debug: boolean;
   ideSelection: IDESelection | undefined;
@@ -953,8 +952,9 @@ function PromptInput({
   }, [input, setPastedContents]);
   function onTextPaste(rawText: string) {
     pendingSpaceAfterPillRef.current = false;
-    // Clean up pasted text - strip ANSI escape codes and normalize line endings and tabs
-    let text = stripAnsi(rawText).replace(/\r/g, '\n').replaceAll('\t', '    ');
+    // Clean up pasted text: strip ANSI escapes, normalize CRLF/CR line endings
+    // and expand tabs.
+    let text = normalizePastedText(rawText);
 
     // Match typed/auto-suggest: `!cmd` pasted into empty input enters bash mode.
     if (input.length === 0) {
@@ -1568,9 +1568,20 @@ function PromptInput({
   const handleInputRightClick = useCallback(() => {
     if (isSearchingHistory) return;
     void readClipboardText().then(text => {
-      if (text) onTextPasteRef.current(text);
+      if (text) {
+        onTextPasteRef.current(text);
+        return;
+      }
+      // Nothing to paste — say so instead of silently ignoring the click.
+      // Distinguish a genuinely empty clipboard from an unreachable one (SSH).
+      addNotification({
+        key: 'no-text-in-clipboard',
+        text: env.isSSH() ? "Clipboard is empty. You're SSH'd; try scp?" : 'Clipboard is empty.',
+        priority: 'immediate',
+        timeoutMs: 1000
+      });
     });
-  }, [isSearchingHistory]);
+  }, [isSearchingHistory, addNotification]);
   const handleOpenTasksDialog = useCallback((taskId?: string) => setShowTasksDialog(taskId ?? true), [setShowTasksDialog]);
   const placeholder = defaultPlaceholder;
 
@@ -1767,16 +1778,16 @@ function PromptInput({
                 {'──'}
               </> : '─'.repeat(columns)}
           </Text>
-          <Box flexDirection="row" width="100%">
+          <Box flexDirection="row" width="100%" onRightClick={handleInputRightClick}>
             <PromptInputModeIndicator mode={mode} isLoading={isLoading} viewingAgentName={viewingAgentName} viewingAgentColor={viewingAgentColor} />
-            <Box flexGrow={1} flexShrink={1} onClick={handleInputClick} onRightClick={handleInputRightClick}>
+            <Box flexGrow={1} flexShrink={1} onClick={handleInputClick}>
               {textInputElement}
             </Box>
           </Box>
           <Text color={swarmBanner.bgColor}>{'─'.repeat(columns)}</Text>
-        </> : <Box flexDirection="row" alignItems="flex-start" justifyContent="flex-start" borderColor={getBorderColor()} borderStyle="round" borderLeft={false} borderRight={false} borderBottom width="100%" >
+        </> : <Box flexDirection="row" alignItems="flex-start" justifyContent="flex-start" borderColor={getBorderColor()} borderStyle="round" borderLeft={false} borderRight={false} borderBottom width="100%" onRightClick={handleInputRightClick}>
           <PromptInputModeIndicator mode={mode} isLoading={isLoading} viewingAgentName={viewingAgentName} viewingAgentColor={viewingAgentColor} />
-          <Box flexGrow={1} flexShrink={1} onClick={handleInputClick} onRightClick={handleInputRightClick}>
+          <Box flexGrow={1} flexShrink={1} onClick={handleInputClick}>
             {textInputElement}
           </Box>
         </Box>}
