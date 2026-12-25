@@ -102,7 +102,15 @@ export function useTextInput({
 
   const offset = externalOffset
   const setOffset = onOffsetChange
-  const cursor = Cursor.fromText(originalValue, columns, offset)
+  // Mutable within one input batch: multiple keys can arrive in a single
+  // stdin chunk (holding an arrow key, fast repeats, tmux coalescing) and are
+  // dispatched inside one discreteUpdates batch before React commits. The
+  // render-time cursor would be the same stale object for every key, so each
+  // subsequent key would compute from the pre-batch offset and overwrite the
+  // previous move — a held ←/→ would advance only one cell per chunk. Rebinding
+  // this `let` after each handled key lets the next key in the same batch
+  // continue from the previous result.
+  let cursor = Cursor.fromText(originalValue, columns, offset)
   const { addNotification, removeNotification } = useNotifications()
 
   const handleCtrlC = useDoublePress(
@@ -459,6 +467,7 @@ export function useTextInput({
           onHistoryReset?.()
         }
         setOffset(currentCursor.offset)
+        cursor = currentCursor
       }
       resetKillAccumulation()
       resetYankState()
@@ -483,6 +492,7 @@ export function useTextInput({
           onHistoryReset?.()
         }
         setOffset(nextCursor.offset)
+        cursor = nextCursor
       }
       // SSH-coalesced Enter: on slow links, "o" + Enter can arrive as one
       // chunk "o\r". parseKeypress only matches s === '\r', so it hit the
