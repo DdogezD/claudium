@@ -5313,6 +5313,55 @@ export function REPL({
   })
   // Auto-exit viewing mode when teammate completes or errors
   useTeammateViewAutoExit()
+
+  // Get viewed agent task (inlined from selectors for explicit data flow).
+  // viewedAgentTask: teammate OR local_agent — drives the boolean checks
+  // below. viewedTeammateTask: teammate-only narrowed, for teammate-specific
+  // field access (inProgressToolUseIDs).
+  const viewedTask = viewingAgentTaskId ? tasks[viewingAgentTaskId] : undefined
+  const viewedTeammateTask =
+    viewedTask && isInProcessTeammateTask(viewedTask) ? viewedTask : undefined
+  const viewedAgentTask =
+    viewedTeammateTask ??
+    (viewedTask && isLocalAgentTask(viewedTask) ? viewedTask : undefined)
+
+  // In fullscreen, ALL local-jsx slash commands float in the modal slot —
+  // FullscreenLayout wraps them in an absolute-positioned bottom-anchored
+  // pane (▔ divider, ModalContext). Pane/Dialog inside detect the context
+  // and skip their own top-level frame. Non-fullscreen keeps the inline
+  // render paths below. Commands that used to route through bottom
+  // (immediate: /model, /mcp, /btw, ...) and scrollable (non-immediate:
+  // /config, /theme, /diff, ...) both go here now.
+  const toolJsxCentered =
+    isFullscreenEnvEnabled() && toolJSX?.isLocalJSXCommand === true
+  const centeredModal: React.ReactNode = toolJsxCentered ? toolJSX!.jsx : null
+  const hasPermissionOverlay = focusedInputDialog === 'tool-permission'
+
+  // ↓ while browsing history (the "Jump to bottom" pill is showing) jumps
+  // to the newest message, mirroring a click on the pill. Returns whether it
+  // consumed the key so PromptInput can fall back to its footer/history
+  // behavior otherwise. Must stay above the transcript early return — hooks
+  // can't be skipped when the screen switches to transcript (ctrl+o).
+  const handleJumpToBottom = useCallback((): boolean => {
+    if (
+      centeredModal ||
+      viewedAgentTask ||
+      hasPermissionOverlay ||
+      !isPillVisible(scrollRef, dividerYRef)
+    ) {
+      return false
+    }
+    setCursor(null)
+    jumpToNew(scrollRef.current)
+    return true
+  }, [
+    centeredModal,
+    viewedAgentTask,
+    hasPermissionOverlay,
+    jumpToNew,
+    setCursor,
+  ])
+
   if (screen === 'transcript') {
     // Virtual scroll replaces the 30-message cap: everything is scrollable
     // and memory is bounded by the viewport. Without it, wrapping transcript
@@ -5507,17 +5556,6 @@ export function REPL({
     return transcriptReturn
   }
 
-  // Get viewed agent task (inlined from selectors for explicit data flow).
-  // viewedAgentTask: teammate OR local_agent — drives the boolean checks
-  // below. viewedTeammateTask: teammate-only narrowed, for teammate-specific
-  // field access (inProgressToolUseIDs).
-  const viewedTask = viewingAgentTaskId ? tasks[viewingAgentTaskId] : undefined
-  const viewedTeammateTask =
-    viewedTask && isInProcessTeammateTask(viewedTask) ? viewedTask : undefined
-  const viewedAgentTask =
-    viewedTeammateTask ??
-    (viewedTask && isLocalAgentTask(viewedTask) ? viewedTask : undefined)
-
   // Bypass useDeferredValue when streaming text is showing so Messages renders
   // the final message in the same frame streaming text clears. Also bypass when
   // not loading — deferredMessages only matters during streaming (keeps input
@@ -5547,7 +5585,7 @@ export function REPL({
       ? userInputOnProcessing
       : undefined
   const toolPermissionOverlay =
-    focusedInputDialog === 'tool-permission' ? (
+    hasPermissionOverlay ? (
       <PermissionRequest
         key={toolUseConfirmQueue[0]?.toolUseID}
         onDone={() => setToolUseConfirmQueue(([_, ...tail]) => tail)}
@@ -5566,35 +5604,6 @@ export function REPL({
         }
       />
     ) : null
-
-  // In fullscreen, ALL local-jsx slash commands float in the modal slot —
-  // FullscreenLayout wraps them in an absolute-positioned bottom-anchored
-  // pane (▔ divider, ModalContext). Pane/Dialog inside detect the context
-  // and skip their own top-level frame. Non-fullscreen keeps the inline
-  // render paths below. Commands that used to route through bottom
-  // (immediate: /model, /mcp, /btw, ...) and scrollable (non-immediate:
-  // /config, /theme, /diff, ...) both go here now.
-  const toolJsxCentered =
-    isFullscreenEnvEnabled() && toolJSX?.isLocalJSXCommand === true
-  const centeredModal: React.ReactNode = toolJsxCentered ? toolJSX!.jsx : null
-
-  // ↓ while browsing history (the "Jump to bottom" pill is showing) jumps
-  // to the newest message, mirroring a click on the pill. Returns whether it
-  // consumed the key so PromptInput can fall back to its footer/history
-  // behavior otherwise.
-  const handleJumpToBottom = useCallback((): boolean => {
-    if (
-      centeredModal ||
-      viewedAgentTask ||
-      toolPermissionOverlay ||
-      !isPillVisible(scrollRef, dividerYRef)
-    ) {
-      return false
-    }
-    setCursor(null)
-    jumpToNew(scrollRef.current)
-    return true
-  }, [centeredModal, viewedAgentTask, toolPermissionOverlay, jumpToNew, setCursor])
 
   // <AlternateScreen> at the root: everything below is inside its
   // <Box height={rows}>. Handlers/contexts are zero-height so ScrollBox's
