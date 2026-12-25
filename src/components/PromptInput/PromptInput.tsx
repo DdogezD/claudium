@@ -1622,7 +1622,10 @@ function PromptInput({
   // Memoized so the portal useEffect doesn't churn on every PromptInput render.
   const autoModeOptInDialog = useMemo(() => null, []);
   useSetPromptOverlayDialog(isFullscreenEnvEnabled() ? autoModeOptInDialog : null);
-  if (showTasksDialog) {
+  // Fullscreen renders the tasks dialog from REPL's modal slot (so its body
+  // is height-capped and the key hints stay visible). Keep this inline path
+  // for non-fullscreen mode only.
+  if (showTasksDialog && !isFullscreenEnvEnabled()) {
     return (
       <TasksDialog
         onDone={(_result, options) => {

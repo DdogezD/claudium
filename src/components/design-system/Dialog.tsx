@@ -3,6 +3,11 @@ import {
   type ExitState,
   useExitOnCtrlCDWithKeybindings,
 } from '../../hooks/useExitOnCtrlCDWithKeybindings.js'
+import {
+  useIsInsideModal,
+  useModalOrTerminalSize,
+} from '../../context/modalContext.js'
+import { useTerminalSize } from '../../hooks/useTerminalSize.js'
 import { Box, Text } from '../../ink.js'
 import { useKeybinding } from '../../keybindings/useKeybinding.js'
 import type { Theme } from '../../utils/theme.js'
@@ -57,6 +62,19 @@ export function Dialog({
     isActive: isCancelActive,
   })
 
+  // Inside the fullscreen modal slot the pane's height is capped; without a
+  // body cap a tall detail view pushes the input guide (key hints) past the
+  // clip and the hints disappear. Reserve title, optional subtitle, the gap
+  // before the body, and the guide's marginTop + row. Outside the modal the
+  // terminal scrollback still reaches everything, so leave it alone.
+  const insideModal = useIsInsideModal()
+  const { rows } = useModalOrTerminalSize(useTerminalSize())
+  const headerRows = subtitle ? 2 : 1
+  const guideRows = hideInputGuide ? 0 : 2
+  const maxBodyRows = insideModal
+    ? Math.max(1, rows - headerRows - 1 - guideRows)
+    : undefined
+
   const defaultInputGuide = exitState.pending ? (
     <Text>Press {exitState.keyName} again to exit</Text>
   ) : (
@@ -80,7 +98,16 @@ export function Dialog({
           </Text>
           {subtitle && <Text dimColor>{subtitle}</Text>}
         </Box>
-        {children}
+        <Box
+          flexDirection="column"
+          // maxHeight={undefined} is NOT a no-op: style application treats a
+          // present key with undefined as 0 (styles.ts `maxHeight ?? 0`),
+          // collapsing the body to zero rows. Only pass the cap when set.
+          {...(maxBodyRows !== undefined ? { maxHeight: maxBodyRows } : {})}
+          {...(maxBodyRows !== undefined ? { overflow: 'hidden' as const } : {})}
+        >
+          {children}
+        </Box>
       </Box>
       {!hideInputGuide && (
         <Box marginTop={1}>

@@ -315,6 +315,7 @@ import { Messages } from '../components/Messages.js'
 import { TaskListV2 } from '../components/TaskListV2.js'
 import { GoalStatusRow } from '../components/GoalStatusRow.js'
 import { TeammateViewHeader } from '../components/TeammateViewHeader.js'
+import { TasksDialog } from '../components/tasks/TasksDialog.js'
 import { useTasksV2WithCollapseEffect } from '../hooks/useTasksV2.js'
 import { maybeMarkProjectOnboardingComplete } from '../projectOnboardingState.js'
 import type { MCPServerConnection } from '../services/mcp/types.js'
@@ -5334,7 +5335,39 @@ export function REPL({
   // /config, /theme, /diff, ...) both go here now.
   const toolJsxCentered =
     isFullscreenEnvEnabled() && toolJSX?.isLocalJSXCommand === true
-  const centeredModal: React.ReactNode = toolJsxCentered ? toolJSX!.jsx : null
+  // Fullscreen: the tasks dialog floats in the modal slot like other
+  // local-jsx screens. Rendering it inside PromptInput's bottom slot clipped
+  // the dialog's input guide (key hints) on short terminals whenever the
+  // detail output was tall. Non-fullscreen keeps PromptInput's inline path.
+  const tasksDialogModal: React.ReactNode =
+    isFullscreenEnvEnabled() && showTasksDialog ? (
+      <TasksDialog
+        onDone={(_result, options) => {
+          setShowTasksDialog(false)
+          if (options?.nextInput !== undefined) {
+            const next = options.nextInput
+            setInputMode('prompt')
+            if (options.submitNextInput) {
+              // Resume-style commands want to start a turn right away, same
+              // as submitting from the prompt.
+              void onSubmit(next, {
+                setCursorOffset: () => {},
+                clearBuffer: () => {},
+                resetHistory: () => {},
+              })
+              return
+            }
+            setInputValue(next)
+          }
+        }}
+        initialDetailTaskId={
+          typeof showTasksDialog === 'string' ? showTasksDialog : undefined
+        }
+      />
+    ) : null
+  const centeredModal: React.ReactNode = toolJsxCentered
+    ? toolJSX!.jsx
+    : tasksDialogModal
   const hasPermissionOverlay = focusedInputDialog === 'tool-permission'
 
   // ↓ while browsing history (the "Jump to bottom" pill is showing) jumps
