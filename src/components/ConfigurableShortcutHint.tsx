@@ -19,6 +19,8 @@ type Props = {
   parens?: boolean
   /** Whether to show in bold */
   bold?: boolean
+  /** When set, the hint is a clickable button that invokes this handler. */
+  onClick?: () => void
 }
 
 /**
@@ -40,6 +42,7 @@ export function ConfigurableShortcutHint({
   description,
   parens,
   bold,
+  onClick,
 }: Props): React.ReactNode {
   const shortcut = useShortcutDisplay(action, context, fallback)
   return (
@@ -48,6 +51,7 @@ export function ConfigurableShortcutHint({
       action={description}
       parens={parens}
       bold={bold}
+      onClick={onClick}
     />
   )
 }

@@ -133,13 +133,31 @@ export function InProcessTeammateDetailDialog({
             <Text>Press {exitState.keyName} again to exit</Text>
           ) : (
             <Byline>
-              {onBack && <KeyboardShortcutHint shortcut="←" action="go back" />}
-              <KeyboardShortcutHint shortcut="Esc/Enter/Space" action="close" />
+              {onBack && (
+                <KeyboardShortcutHint
+                  shortcut="←"
+                  action="go back"
+                  onClick={onBack}
+                />
+              )}
+              <KeyboardShortcutHint
+                shortcut="Esc/Enter/Space"
+                action="close"
+                onClick={onDone}
+              />
               {teammate.status === 'running' && onKill && (
-                <KeyboardShortcutHint shortcut="x" action="stop" />
+                <KeyboardShortcutHint
+                  shortcut="x"
+                  action="stop"
+                  onClick={onKill}
+                />
               )}
               {teammate.status === 'running' && onForeground && (
-                <KeyboardShortcutHint shortcut="f" action="foreground" />
+                <KeyboardShortcutHint
+                  shortcut="f"
+                  action="foreground"
+                  onClick={onForeground}
+                />
               )}
             </Byline>
           )

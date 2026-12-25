@@ -84,11 +84,39 @@ export function GoalDetailDialog({
             <Text>Press {exitState.keyName} again to exit</Text>
           ) : (
             <Byline>
-              {onBack && <KeyboardShortcutHint shortcut="←" action="go back" />}
-              {onResume && <KeyboardShortcutHint shortcut="r" action="resume" />}
-              {onEditGoal && <KeyboardShortcutHint shortcut="e" action={`edit ${noun}`} />}
-              <KeyboardShortcutHint shortcut="Esc/Enter/Space" action="close" />
-              {onStop && <KeyboardShortcutHint shortcut="x" action="stop" />}
+              {onBack && (
+                <KeyboardShortcutHint
+                  shortcut="←"
+                  action="go back"
+                  onClick={onBack}
+                />
+              )}
+              {onResume && (
+                <KeyboardShortcutHint
+                  shortcut="r"
+                  action="resume"
+                  onClick={onResume}
+                />
+              )}
+              {onEditGoal && (
+                <KeyboardShortcutHint
+                  shortcut="e"
+                  action={`edit ${noun}`}
+                  onClick={() => onEditGoal(goal.condition)}
+                />
+              )}
+              <KeyboardShortcutHint
+                shortcut="Esc/Enter/Space"
+                action="close"
+                onClick={handleClose}
+              />
+              {onStop && (
+                <KeyboardShortcutHint
+                  shortcut="x"
+                  action="stop"
+                  onClick={onStop}
+                />
+              )}
             </Byline>
           )
         }

@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import React from 'react'
+import type { ClickEvent } from '../events/click-event.js'
 import type { Color, Styles, TextStyles } from '../styles.js'
 
 type BaseProps = {
@@ -39,6 +40,11 @@ type BaseProps = {
    * If `truncate-*` is passed, Ink will truncate text instead, which will result in one line of text with the rest cut off.
    */
   readonly wrap?: Styles['textWrap']
+
+  /** Click handler (fullscreen mouse tracking). Bubbles like Box's onClick. */
+  readonly onClick?: (event: ClickEvent) => void
+  readonly onMouseEnter?: () => void
+  readonly onMouseLeave?: () => void
 
   readonly children?: ReactNode
 }
@@ -118,6 +124,9 @@ export default function Text({
   strikethrough = false,
   inverse = false,
   wrap = 'wrap',
+  onClick,
+  onMouseEnter,
+  onMouseLeave,
   children,
 }: Props): React.ReactNode {
   if (children === undefined || children === null) {
@@ -137,7 +146,13 @@ export default function Text({
   }
 
   return (
-    <ink-text style={memoizedStylesForWrap[wrap]} textStyles={textStyles}>
+    <ink-text
+      style={memoizedStylesForWrap[wrap]}
+      textStyles={textStyles}
+      onClick={onClick}
+      onMouseEnter={onMouseEnter}
+      onMouseLeave={onMouseLeave}
+    >
       {children}
     </ink-text>
   )

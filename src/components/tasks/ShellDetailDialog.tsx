@@ -132,10 +132,24 @@ export function ShellDetailDialog({
             <Text>Press {exitState.keyName} again to exit</Text>
           ) : (
             <Byline>
-              {onBack && <KeyboardShortcutHint shortcut="←" action="go back" />}
-              <KeyboardShortcutHint shortcut="Esc/Enter/Space" action="close" />
+              {onBack && (
+                <KeyboardShortcutHint
+                  shortcut="←"
+                  action="go back"
+                  onClick={onBack}
+                />
+              )}
+              <KeyboardShortcutHint
+                shortcut="Esc/Enter/Space"
+                action="close"
+                onClick={handleClose}
+              />
               {shell.status === 'running' && onKillShell && (
-                <KeyboardShortcutHint shortcut="x" action="stop" />
+                <KeyboardShortcutHint
+                  shortcut="x"
+                  action="stop"
+                  onClick={onKillShell}
+                />
               )}
             </Byline>
           )

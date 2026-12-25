@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import React, { useContext } from 'react'
 import Text from '../../ink/components/Text.js'
+import type { ClickEvent } from '../../ink/events/click-event.js'
 import type { Color, Styles } from '../../ink/styles.js'
 import { getTheme, type Theme } from '../../utils/theme.js'
 import { useTheme } from './ThemeProvider.js'
@@ -10,6 +11,15 @@ import { useTheme } from './ThemeProvider.js'
 export const TextHoverColorContext = React.createContext<
   keyof Theme | undefined
 >(undefined)
+
+/** Marks a subtree as a key-hint bar (dialog input guides, footer hints).
+ *  Text inside inherits the bar's dim/italic treatment without wrapping the
+ *  whole bar in one <Text>, so each hint stays a top-level text node that can
+ *  be hit-tested and clicked. */
+export type HintBarStyle = { dim?: boolean; italic?: boolean }
+export const HintBarStyleContext = React.createContext<HintBarStyle | null>(
+  null,
+)
 
 export type Props = {
   /**
@@ -60,6 +70,11 @@ export type Props = {
    */
   readonly wrap?: Styles['textWrap']
 
+  /** Click handler (fullscreen mouse tracking). Bubbles like Box's onClick. */
+  readonly onClick?: (event: ClickEvent) => void
+  readonly onMouseEnter?: () => void
+  readonly onMouseLeave?: () => void
+
   readonly children?: ReactNode
 }
 
@@ -91,24 +106,34 @@ function resolveColor(
 export default function ThemedText({
   color,
   backgroundColor,
-  dimColor = false,
+  dimColor,
   bold = false,
-  italic = false,
+  italic,
   underline = false,
   strikethrough = false,
   inverse = false,
   wrap = 'wrap',
+  onClick,
+  onMouseEnter,
+  onMouseLeave,
   children,
 }: Props): React.ReactNode {
   const [themeName] = useTheme()
   const theme = getTheme(themeName)
   const hoverColor = useContext(TextHoverColorContext)
+  const inHintBar = useContext(HintBarStyleContext)
+
+
+  // Explicit dimColor/italic win over the hint-bar default so a clickable
+  // hint can brighten on hover while the rest of the bar stays dim.
+  const dimmed = dimColor ?? inHintBar?.dim ?? false
+  const italicized = italic ?? inHintBar?.italic ?? false
 
   // Resolve theme keys to raw colors
   const resolvedColor =
     !color && hoverColor
       ? resolveColor(hoverColor, theme)
-      : dimColor
+      : dimmed
         ? (theme.inactive as Color)
         : resolveColor(color, theme)
   const resolvedBackgroundColor = backgroundColor
@@ -120,11 +145,14 @@ export default function ThemedText({
       color={resolvedColor}
       backgroundColor={resolvedBackgroundColor}
       bold={bold}
-      italic={italic}
+      italic={italicized}
       underline={underline}
       strikethrough={strikethrough}
       inverse={inverse}
       wrap={wrap}
+      onClick={onClick}
+      onMouseEnter={onMouseEnter}
+      onMouseLeave={onMouseLeave}
     >
       {children}
     </Text>

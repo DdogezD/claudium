@@ -59,8 +59,13 @@ type KeybindingContextValue = {
   /** Register a handler for an action (used by useKeybinding) */
   registerHandler: (registration: HandlerRegistration) => () => void
 
-  /** Invoke all handlers for an action (used by ChordInterceptor) */
-  invokeAction: (action: string) => boolean
+  /** Invoke a handler for an action. Prefers handlers whose context is
+   *  active; otherwise falls back to `options.context` when given (clickable
+   *  key hints invoke actions they don't own the keybinding entry for). */
+  invokeAction: (
+    action: string,
+    options?: { context?: KeybindingContextName },
+  ) => boolean
 }
 
 const KeybindingContext = createContext<KeybindingContextValue | null>(null)
@@ -117,8 +122,11 @@ export function KeybindingProvider({
       }
     }
 
-    // Invoke all handlers for an action
-    const invokeAction = (action: string): boolean => {
+    // Invoke a handler for an action
+    const invokeAction = (
+      action: string,
+      options?: { context?: KeybindingContextName },
+    ): boolean => {
       const registry = handlerRegistryRef.current
       if (!registry) return false
 
@@ -130,6 +138,17 @@ export function KeybindingProvider({
         if (activeContexts.has(registration.context)) {
           registration.handler()
           return true
+        }
+      }
+      // Fallback for callers that know which context owns the action (e.g.
+      // clicking a key hint in the footer) — contexts like Chat are resolved
+      // per-keybinding-hook, not tracked in activeContexts.
+      if (options?.context) {
+        for (const registration of handlers) {
+          if (registration.context === options.context) {
+            registration.handler()
+            return true
+          }
         }
       }
       return false

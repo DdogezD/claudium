@@ -1,6 +1,8 @@
 import * as React from 'react'
 import { Text } from '../../ink.js'
 import { useAppState } from '../../state/AppState.js'
+import { useHintAction } from '../../keybindings/useHintAction.js'
+import { KeyboardShortcutHint } from '../design-system/KeyboardShortcutHint.js'
 
 type Props = {
   teamsSelected: boolean
@@ -16,6 +18,7 @@ export function TeamStatus({
   showHint,
 }: Props): React.ReactNode {
   const teamContext = useAppState(s => s.teamContext)
+  const openTeams = useHintAction('footer:openSelected', 'Footer')
 
   // Derive teammate count from teamContext (no filesystem I/O needed)
   const totalTeammates = teamContext
@@ -26,14 +29,6 @@ export function TeamStatus({
   if (totalTeammates === 0) {
     return null
   }
-
-  const hint =
-    showHint && teamsSelected ? (
-      <>
-        <Text dimColor>· </Text>
-        <Text dimColor>Enter to view</Text>
-      </>
-    ) : null
 
   const statusText = `${totalTeammates} ${totalTeammates === 1 ? 'teammate' : 'teammates'}`
 
@@ -46,7 +41,16 @@ export function TeamStatus({
       >
         {statusText}
       </Text>
-      {hint ? <Text> {hint}</Text> : null}
+      {showHint && teamsSelected && (
+        <>
+          <Text dimColor> · </Text>
+          <KeyboardShortcutHint
+            shortcut="Enter"
+            action="view"
+            onClick={openTeams}
+          />
+        </>
+      )}
     </>
   )
 }

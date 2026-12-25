@@ -75,10 +75,24 @@ export function MemoryConsolidationDetailDialog({
             <Text>Press {exitState.keyName} again to exit</Text>
           ) : (
             <Byline>
-              {onBack && <KeyboardShortcutHint shortcut="←" action="go back" />}
-              <KeyboardShortcutHint shortcut="Esc/Enter/Space" action="close" />
+              {onBack && (
+                <KeyboardShortcutHint
+                  shortcut="←"
+                  action="go back"
+                  onClick={onBack}
+                />
+              )}
+              <KeyboardShortcutHint
+                shortcut="Esc/Enter/Space"
+                action="close"
+                onClick={onDone}
+              />
               {task.status === 'running' && onKill && (
-                <KeyboardShortcutHint shortcut="x" action="stop" />
+                <KeyboardShortcutHint
+                  shortcut="x"
+                  action="stop"
+                  onClick={onKill}
+                />
               )}
             </Byline>
           )

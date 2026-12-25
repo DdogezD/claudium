@@ -30,10 +30,12 @@ import {
 } from '../../services/goal/goalState.js'
 import { useSyncExternalStore } from 'react'
 import { isInProcessEnabled } from '../../utils/swarm/backends/registry.js'
-import { useAppState } from 'src/state/AppState.js'
+import { useAppState, useSetAppState } from 'src/state/AppState.js'
 import HistorySearchInput from './HistorySearchInput.js'
 import { KeyboardShortcutHint } from '../design-system/KeyboardShortcutHint.js'
-import { Byline } from '../design-system/Byline.js'
+import { HintRow, HintText } from '../design-system/HintBar.js'
+import { useHintAction } from '../../keybindings/useHintAction.js'
+import { exitTeammateView } from '../../state/teammateViewHelpers.js'
 import { useTasksV2 } from '../../hooks/useTasksV2.js'
 import { isFullscreenEnvEnabled } from '../../utils/fullscreen.js'
 import { isXtermJs } from '../../ink/terminal.js'
@@ -63,6 +65,7 @@ type Props = {
   setHistoryQuery: (query: string) => void
   historyFailedMatch: boolean
   onOpenTasksDialog?: (taskId?: string) => void
+  onToggleHelp?: () => void
 }
 
 export function PromptInputFooterLeftSide({
@@ -83,6 +86,7 @@ export function PromptInputFooterLeftSide({
   setHistoryQuery,
   historyFailedMatch,
   onOpenTasksDialog,
+  onToggleHelp,
 }: Props): React.ReactNode {
   if (exitMessage.show) {
     return (
@@ -126,6 +130,7 @@ export function PromptInputFooterLeftSide({
         teammateFooterIndex={teammateFooterIndex}
         tmuxSelected={tmuxSelected}
         onOpenTasksDialog={onOpenTasksDialog}
+        onToggleHelp={onToggleHelp}
       />
     </Box>
   )
@@ -142,6 +147,7 @@ type ModeIndicatorProps = {
   tmuxSelected: boolean
   teammateFooterIndex?: number
   onOpenTasksDialog?: (taskId?: string) => void
+  onToggleHelp?: () => void
 }
 
 function ModeIndicator({
@@ -155,6 +161,7 @@ function ModeIndicator({
   tmuxSelected,
   teammateFooterIndex,
   onOpenTasksDialog,
+  onToggleHelp,
 }: ModeIndicatorProps): React.ReactNode {
   const modeCycleShortcut = useShortcutDisplay(
     'chat:cycleMode',
@@ -199,6 +206,13 @@ function ModeIndicator({
   const isKillAgentsConfirmShowing = useAppState(
     s => s.notifications.current?.key === 'kill-agents-confirm',
   )
+  const setAppState = useSetAppState()
+  // Clickable footer hints reuse the keyboard handlers so both paths behave
+  // the same. Undefined outside a KeybindingProvider (isolated tests).
+  const hintInterrupt = useHintAction('chat:cancel', 'Chat')
+  const hintToggleTodos = useHintAction('app:toggleTodos', 'Global')
+  const hintKillAgents = useHintAction('chat:killAgents', 'Chat')
+  const hintCycleMode = useHintAction('chat:cycleMode', 'Chat')
 
   // Derive team info from teamContext (no filesystem I/O needed)
   // Match the same logic as TeamStatus to avoid trailing separator
@@ -242,23 +256,27 @@ function ModeIndicator({
     hasInProcessTeammates || (!showSpinnerTree && isViewingTeammate)
 
   // Rendered before the tasks pill so a long pill label (e.g. ultraplan URL)
-  // doesn't push the mode indicator off-screen.
+  // doesn't push the mode indicator off-screen. The cycle hint is its own
+  // node (not nested in the colored Text) so it can be clicked.
   const modePart =
     currentMode && hasActiveMode ? (
-      <Text color={getModeColor(currentMode)} key="mode">
-        {permissionModeSymbol(currentMode)}{' '}
-        {permissionModeTitle(currentMode).toLowerCase()} on
+      <Box flexDirection="row">
+        <Text color={getModeColor(currentMode)} key="mode">
+          {permissionModeSymbol(currentMode)}{' '}
+          {permissionModeTitle(currentMode).toLowerCase()} on
+        </Text>
         {shouldShowModeHint && (
-          <Text dimColor>
-            {' '}
+          <>
+            <Text dimColor> </Text>
             <KeyboardShortcutHint
               shortcut={modeCycleShortcut}
               action="cycle"
               parens
+              onClick={hintCycleMode}
             />
-          </Text>
+          </>
         )}
-      </Text>
+      </Box>
     ) : null
 
   // Build parts array - exclude BackgroundTaskStatus when we have teammate pills
@@ -299,17 +317,20 @@ function ModeIndicator({
         hasAnyInProcessTeammates,
         hasRunningAgentTasks,
         isKillAgentsConfirmShowing,
+        hintInterrupt,
+        hintToggleTodos,
+        hintKillAgents,
       )
     : []
 
   if (isViewingCompletedTeammate) {
     parts.push(
-      <Text dimColor key="esc-return">
-        <KeyboardShortcutHint
-          shortcut={escShortcut}
-          action="return to team lead"
-        />
-      </Text>,
+      <KeyboardShortcutHint
+        key="esc-return"
+        shortcut={escShortcut}
+        action="return to team lead"
+        onClick={() => exitTeammateView(setAppState)}
+      />,
     )
   } else if (!hasTeammatePills && showHint) {
     parts.push(...hintParts)
@@ -348,7 +369,7 @@ function ModeIndicator({
         {goalPart && <Box>{goalPart}</Box>}
         {otherParts.length > 0 && (
           <Box>
-            <Byline>{otherParts}</Byline>
+            <HintRow parts={otherParts} />
           </Box>
         )}
       </Box>
@@ -374,9 +395,13 @@ function ModeIndicator({
 
   if (parts.length === 0 && !goalPart && !tasksPart && !modePart && showHint) {
     parts.push(
-      <Text dimColor key="shortcuts-hint">
-        ? for shortcuts
-      </Text>,
+      <KeyboardShortcutHint
+        key="shortcuts-hint"
+        shortcut="?"
+        conjunction="for"
+        action="shortcuts"
+        onClick={onToggleHelp}
+      />,
     )
   }
 
@@ -399,37 +424,60 @@ function ModeIndicator({
     // while hasSelection is true (set pre-drag, cleared with selection).
     const isMac = getPlatform() === 'macos'
     const altClickFailed = isMac && (selGetState()?.lastPressHadAlt ?? false)
-    parts.push(
-      <Text dimColor key="selection-copy">
-        <Byline>
-          {!copyOnSelect && (
-            <KeyboardShortcutHint shortcut="ctrl+c" action="copy" />
-          )}
-          {isXtermJs() &&
-            (altClickFailed ? (
-              <Text>set macOptionClickForcesSelection in VS Code settings</Text>
-            ) : (
-              <KeyboardShortcutHint
-                shortcut={isMac ? 'option+click' : 'shift+click'}
-                action="native select"
-              />
-            ))}
-        </Byline>
-      </Text>,
-    )
+    if (!copyOnSelect) {
+      parts.push(
+        <KeyboardShortcutHint key="selection-copy" shortcut="ctrl+c" action="copy" />,
+      )
+    }
+    if (isXtermJs()) {
+      parts.push(
+        altClickFailed ? (
+          <HintText key="selection-native">
+            set macOptionClickForcesSelection in VS Code settings
+          </HintText>
+        ) : (
+          <KeyboardShortcutHint
+            key="selection-native"
+            shortcut={isMac ? 'option+click' : 'shift+click'}
+            action="native select"
+          />
+        ),
+      )
+    }
   }
 
   if ((goalPart || tasksPart) && showHint && !hasTeams) {
+    // Enter opens the selected pill's dialog; clicking the hint does the same.
     parts.push(
-      <Text dimColor key="manage-tasks">
-        {goalSelected ? (
-          <KeyboardShortcutHint shortcut="Enter" action="view goal" />
-        ) : tasksSelected ? (
-          <KeyboardShortcutHint shortcut="Enter" action="view tasks" />
-        ) : (
-          <KeyboardShortcutHint shortcut="↓" action="manage" />
-        )}
-      </Text>,
+      goalSelected ? (
+        <KeyboardShortcutHint
+          key="manage-tasks"
+          shortcut="Enter"
+          action="view goal"
+          onClick={onOpenTasksDialog}
+        />
+      ) : tasksSelected ? (
+        <KeyboardShortcutHint
+          key="manage-tasks"
+          shortcut="Enter"
+          action="view tasks"
+          onClick={onOpenTasksDialog}
+        />
+      ) : (
+        <KeyboardShortcutHint
+          key="manage-tasks"
+          shortcut="↓"
+          action="manage"
+          onClick={() => {
+            // Select the pill; a second click opens it (matches ↓ then Enter).
+            setAppState(prev =>
+              prev.footerSelection === (goalSelected ? 'goal' : 'tasks')
+                ? prev
+                : { ...prev, footerSelection: goalSelected ? 'goal' : 'tasks' },
+            )
+          }}
+        />
+      ),
     )
   }
 
@@ -445,8 +493,8 @@ function ModeIndicator({
     return isFullscreenEnvEnabled() ? <Text> </Text> : null
   }
 
-  // flexShrink=0 keeps mode + pill at natural width; the remaining parts
-  // truncate at the tail as one string inside the Text wrapper.
+  // flexShrink=0 keeps mode + pill at natural width; the remaining hints
+  // shrink and clip at the tail, one hint node at a time.
   return (
     <Box height={1} overflow="hidden">
       {modePart && (
@@ -467,11 +515,7 @@ function ModeIndicator({
           {parts.length > 0 && <Text dimColor> · </Text>}
         </Box>
       )}
-      {parts.length > 0 && (
-        <Text wrap="truncate">
-          <Byline>{parts}</Byline>
-        </Text>
-      )}
+      {parts.length > 0 && <HintRow parts={parts} />}
     </Box>
   )
 }
@@ -486,6 +530,9 @@ function getSpinnerHintParts(
   hasTeammates: boolean,
   hasRunningAgentTasks: boolean,
   isKillAgentsConfirmShowing: boolean,
+  onClickInterrupt?: () => void,
+  onClickToggleTodos?: () => void,
+  onClickKillAgents?: () => void,
 ): React.ReactElement[] {
   let toggleAction: string
   if (hasTeammates) {
@@ -512,29 +559,32 @@ function getSpinnerHintParts(
   return [
     ...(isLoading
       ? [
-          <Text dimColor key="esc">
-            <KeyboardShortcutHint shortcut={escShortcut} action="interrupt" />
-          </Text>,
+          <KeyboardShortcutHint
+            key="esc"
+            shortcut={escShortcut}
+            action="interrupt"
+            onClick={onClickInterrupt}
+          />,
         ]
       : []),
     ...(!isLoading && hasRunningAgentTasks && !isKillAgentsConfirmShowing
       ? [
-          <Text dimColor key="kill-agents">
-            <KeyboardShortcutHint
-              shortcut={killAgentsShortcut}
-              action="stop agents"
-            />
-          </Text>,
+          <KeyboardShortcutHint
+            key="kill-agents"
+            shortcut={killAgentsShortcut}
+            action="stop agents"
+            onClick={onClickKillAgents}
+          />,
         ]
       : []),
     ...(showToggleHint
       ? [
-          <Text dimColor key="toggle-tasks">
-            <KeyboardShortcutHint
-              shortcut={todosShortcut}
-              action={toggleAction}
-            />
-          </Text>,
+          <KeyboardShortcutHint
+            key="toggle-tasks"
+            shortcut={todosShortcut}
+            action={toggleAction}
+            onClick={onClickToggleTodos}
+          />,
         ]
       : []),
   ]

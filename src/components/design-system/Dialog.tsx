@@ -13,6 +13,7 @@ import { useKeybinding } from '../../keybindings/useKeybinding.js'
 import type { Theme } from '../../utils/theme.js'
 import { ConfigurableShortcutHint } from '../ConfigurableShortcutHint.js'
 import { Byline } from './Byline.js'
+import { HintBar } from './HintBar.js'
 import { KeyboardShortcutHint } from './KeyboardShortcutHint.js'
 import { Pane } from './Pane.js'
 
@@ -110,11 +111,9 @@ export function Dialog({
         </Box>
       </Box>
       {!hideInputGuide && (
-        <Box marginTop={1}>
-          <Text dimColor italic>
-            {inputGuide ? inputGuide(exitState) : defaultInputGuide}
-          </Text>
-        </Box>
+        <HintBar marginTop={1} dim italic>
+          {inputGuide ? inputGuide(exitState) : defaultInputGuide}
+        </HintBar>
       )}
     </>
   )

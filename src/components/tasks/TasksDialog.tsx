@@ -48,6 +48,7 @@ import { useSyncExternalStore } from 'react'
 import type { ExitState } from '../../hooks/useExitOnCtrlCDWithKeybindings.js'
 import type { KeyboardEvent } from '../../ink/events/keyboard-event.js'
 import { Box, Text } from '../../ink.js'
+import { useHintAction } from '../../keybindings/useHintAction.js'
 import { useKeybindings } from '../../keybindings/useKeybinding.js'
 import { useShortcutDisplay } from '../../keybindings/useShortcutDisplay.js'
 import { count } from '../../utils/array.js'
@@ -288,13 +289,100 @@ export function TasksDialog({
 
   // Component-specific shortcuts (x=stop, f=foreground, right=zoom) shown in UI.
   // These are task-type and status dependent, not standard dialog keybindings.
+  // Extracted so the clickable input-guide hints run the same handlers as keys.
+  const handleCancel = () =>
+    onDone('Tasks dialog dismissed', { display: 'system' })
+  const currentListSelection = allSelectableItems[selectedIndex]
+  const openSelected = () => {
+    const current = currentListSelection
+    if (!current) return
+    if (current.type === 'leader') {
+      exitTeammateView(setAppState)
+      onDone('Viewing leader', { display: 'system' })
+    } else {
+      setViewState({ mode: 'detail', itemId: current.id })
+    }
+  }
+  const foregroundSelected = () => {
+    const current = currentListSelection
+    if (!current) return
+    if (current.type === 'in_process_teammate' && current.status === 'running') {
+      enterTeammateView(current.id, setAppState)
+      onDone('Viewing teammate', { display: 'system' })
+    } else if (current.type === 'leader') {
+      exitTeammateView(setAppState)
+      onDone('Viewing leader', { display: 'system' })
+    }
+  }
+  const resumeSelectedGoal = () => {
+    const current = currentListSelection
+    if (current?.type === 'goal' && current.status === 'paused') {
+      onDone(undefined, {
+        display: 'skip',
+        nextInput: '/goal resume',
+        submitNextInput: true,
+      })
+    }
+  }
+  const editSelectedGoal = () => {
+    const current = currentListSelection
+    if (
+      current?.type === 'goal' &&
+      current.kind !== 'plan' &&
+      current.status !== 'paused'
+    ) {
+      onDone(undefined, {
+        display: 'skip',
+        nextInput: `/goal ${current.goal.condition}`,
+      })
+    }
+  }
+  const stopSelected = () => {
+    const current = currentListSelection
+    if (!current) return
+    if (current.type === 'local_bash' && current.status === 'running') {
+      void killShellTask(current.id)
+    } else if (current.type === 'local_agent' && current.status === 'running') {
+      void killAgentTask(current.id)
+    } else if (
+      current.type === 'in_process_teammate' &&
+      current.status === 'running'
+    ) {
+      void killTeammateTask(current.id)
+    } else if (
+      current.type === 'memory_consolidation' &&
+      current.status === 'running'
+    ) {
+      void killConsolidationTask(current.id)
+    } else if (current.type === 'goal') {
+      if (current.status === 'paused') return
+      const noun = goalKindLabel(current.goal)
+      if (!goalStopConfirm) {
+        setGoalStopConfirm(true)
+        return
+      }
+      setGoalStopConfirm(false)
+      pauseGoal(undefined, 'Stopped from /tasks')
+      onDone(
+        noun === 'plan'
+          ? 'Plan stopped. Press r to resume.'
+          : 'Goal stopped. Run /goal <condition> to set another.',
+        { display: 'system' },
+      )
+    }
+  }
+  const killAllAgentsShortcutAction = useHintAction(
+    'chat:killAgents',
+    'Chat',
+  )
+
   const handleKeyDown = (e: KeyboardEvent) => {
     // Only handle input when in list mode
     if (viewState.mode !== 'list') return
 
     if (e.key === 'left') {
       e.preventDefault()
-      onDone('Tasks dialog dismissed', { display: 'system' })
+      handleCancel()
       return
     }
 
@@ -304,57 +392,14 @@ export function TasksDialog({
 
     if (e.key === 'x') {
       e.preventDefault()
-      if (
-        currentSelection.type === 'local_bash' &&
-        currentSelection.status === 'running'
-      ) {
-        void killShellTask(currentSelection.id)
-      } else if (
-        currentSelection.type === 'local_agent' &&
-        currentSelection.status === 'running'
-      ) {
-        void killAgentTask(currentSelection.id)
-      } else if (
-        currentSelection.type === 'in_process_teammate' &&
-        currentSelection.status === 'running'
-      ) {
-        void killTeammateTask(currentSelection.id)
-      } else if (
-        currentSelection.type === 'memory_consolidation' &&
-        currentSelection.status === 'running'
-      ) {
-        void killConsolidationTask(currentSelection.id)
-      } else if (currentSelection.type === 'goal') {
-        if (currentSelection.status === 'paused') {
-          return
-        }
-        const noun = goalKindLabel(currentSelection.goal)
-        if (!goalStopConfirm) {
-          setGoalStopConfirm(true)
-          return
-        }
-        setGoalStopConfirm(false)
-        pauseGoal(undefined, 'Stopped from /tasks')
-        onDone(
-          noun === 'plan'
-            ? 'Plan stopped. Press r to resume.'
-            : 'Goal stopped. Run /goal <condition> to set another.',
-          { display: 'system' },
-        )
-      }
+      stopSelected()
     } else {
       setGoalStopConfirm(false)
     }
 
     if (e.key === 'r' && currentSelection.type === 'goal') {
       e.preventDefault()
-      if (currentSelection.status === 'paused') {
-        onDone(undefined, {
-          display: 'skip',
-          nextInput: '/goal resume',
-          submitNextInput: true,
-        })
-      }
+      resumeSelectedGoal()
       return
     }
 
@@ -364,26 +409,13 @@ export function TasksDialog({
       currentSelection.kind !== 'plan'
     ) {
       e.preventDefault()
-      onDone(undefined, {
-        display: 'skip',
-        nextInput: `/goal ${currentSelection.goal.condition}`,
-      })
+      editSelectedGoal()
       return
     }
 
     if (e.key === 'f') {
-      if (
-        currentSelection.type === 'in_process_teammate' &&
-        currentSelection.status === 'running'
-      ) {
-        e.preventDefault()
-        enterTeammateView(currentSelection.id, setAppState)
-        onDone('Viewing teammate', { display: 'system' })
-      } else if (currentSelection.type === 'leader') {
-        e.preventDefault()
-        exitTeammateView(setAppState)
-        onDone('Viewing leader', { display: 'system' })
-      }
+      e.preventDefault?.()
+      foregroundSelected()
     }
   }
 
@@ -603,7 +635,12 @@ export function TasksDialog({
 
   const actions = [
     <KeyboardShortcutHint key="upDown" shortcut="↑/↓" action="select" />,
-    <KeyboardShortcutHint key="enter" shortcut="Enter" action="view" />,
+    <KeyboardShortcutHint
+      key="enter"
+      shortcut="Enter"
+      action="view"
+      onClick={openSelected}
+    />,
     ...(currentSelection?.type === 'in_process_teammate' &&
     currentSelection.status === 'running'
       ? [
@@ -611,6 +648,7 @@ export function TasksDialog({
             key="foreground"
             shortcut="f"
             action="foreground"
+            onClick={foregroundSelected}
           />,
         ]
       : []),
@@ -621,6 +659,7 @@ export function TasksDialog({
             key="goal-resume"
             shortcut="r"
             action="resume"
+            onClick={resumeSelectedGoal}
           />,
         ]
       : []),
@@ -632,6 +671,7 @@ export function TasksDialog({
             key="goal-edit"
             shortcut="e"
             action="edit goal"
+            onClick={editSelectedGoal}
           />,
         ]
       : []),
@@ -643,6 +683,7 @@ export function TasksDialog({
             key="goal-confirm"
             shortcut="x"
             action="confirm stop"
+            onClick={stopSelected}
           />,
         ]
       : []),
@@ -656,7 +697,14 @@ export function TasksDialog({
     (currentSelection?.type === 'goal' &&
       currentSelection.status !== 'paused' &&
       !goalStopConfirm)
-      ? [<KeyboardShortcutHint key="kill" shortcut="x" action="stop" />]
+      ? [
+          <KeyboardShortcutHint
+            key="kill"
+            shortcut="x"
+            action="stop"
+            onClick={stopSelected}
+          />,
+        ]
       : []),
     ...(agentTasks.some(t => t.status === 'running')
       ? [
@@ -664,14 +712,17 @@ export function TasksDialog({
             key="kill-all"
             shortcut={killAgentsShortcut}
             action="stop all agents"
+            onClick={killAllAgentsShortcutAction}
           />,
         ]
       : []),
-    <KeyboardShortcutHint key="esc" shortcut="←/Esc" action="close" />,
+    <KeyboardShortcutHint
+      key="esc"
+      shortcut="←/Esc"
+      action="close"
+      onClick={handleCancel}
+    />,
   ]
-
-  const handleCancel = () =>
-    onDone('Tasks dialog dismissed', { display: 'system' })
 
   function renderInputGuide(exitState: ExitState): React.ReactNode {
     if (exitState.pending) {

@@ -175,10 +175,24 @@ export function BackgroundTaskStatus({
           )
         })}
         {showRightArrow && <Text dimColor> {figures.arrowRight}</Text>}
-        <Text dimColor>
-          {' · '}
-          <KeyboardShortcutHint shortcut="shift + ↓" action="expand" />
-        </Text>
+        <Text dimColor> · </Text>
+        <KeyboardShortcutHint
+          shortcut="shift + ↓"
+          action="expand"
+          onClick={() =>
+            setAppState(prev =>
+              prev.expandedView === 'teammates' &&
+              prev.viewSelectionMode === 'selecting-agent'
+                ? prev
+                : {
+                    ...prev,
+                    expandedView: 'teammates' as const,
+                    viewSelectionMode: 'selecting-agent',
+                    selectedIPAgentIndex: -1,
+                  },
+            )
+          }
+        />
       </>
     )
   }

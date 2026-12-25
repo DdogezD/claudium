@@ -1,5 +1,5 @@
-import React from 'react'
-import Text from '../../ink/components/Text.js'
+import React, { useState } from 'react'
+import ThemedText from './ThemedText.js'
 
 type Props = {
   /** The key or chord to display (e.g., "ctrl+o", "Enter", "↑/↓") */
@@ -10,12 +10,27 @@ type Props = {
   parens?: boolean
   /** Whether to render the shortcut in bold. Default: false */
   bold?: boolean
+  /** Word between shortcut and action. Default: "to". Use "for" for
+   *  "? for shortcuts". */
+  conjunction?: string
+  /** Force dim (true) or normal (false). Default: inherit from the parent
+   *  Text / HintBar. */
+  dim?: boolean
+  /**
+   * When set, the hint becomes a clickable button (fullscreen mouse): hover
+   * highlights it and a click fires the handler. Render it as a top-level
+   * node (inside a Box, not nested in another Text) so Ink's hit-test can
+   * find the hint's own rect.
+   */
+  onClick?: () => void
 }
 
 /**
  * Renders a keyboard shortcut hint like "ctrl+o to expand" or "(tab to toggle)"
  *
- * Wrap in <Text dimColor> for the common dim styling.
+ * Wrap in `<Text dimColor>` for the common dim styling, or render inside a
+ * `<HintBar>` (dialog input guides, footer hints) where dim/italic scope is
+ * inherited so each hint can stay a top-level clickable node.
  *
  * @example
  * // Simple hint wrapped in dim Text
@@ -26,6 +41,9 @@ type Props = {
  *
  * // With bold shortcut: "Enter to confirm" (Enter is bold)
  * <Text dimColor><KeyboardShortcutHint shortcut="Enter" action="confirm" bold /></Text>
+ *
+ * // Clickable hint: hover highlights, click invokes the action
+ * <KeyboardShortcutHint shortcut="esc" action="cancel" onClick={handleCancel} />
  *
  * // Multiple hints with middot separator - use Byline
  * <Text dimColor>
@@ -40,19 +58,39 @@ export function KeyboardShortcutHint({
   action,
   parens = false,
   bold = false,
+  conjunction = 'to',
+  dim,
+  onClick,
 }: Props): React.ReactNode {
-  const shortcutText = bold ? <Text bold>{shortcut}</Text> : shortcut
+  const [hover, setHover] = useState(false)
+  const shortcutText = bold ? <ThemedText bold>{shortcut}</ThemedText> : shortcut
+  const body = parens ? (
+    <>
+      ({shortcutText} {conjunction} {action})
+    </>
+  ) : (
+    <>
+      {shortcutText} {conjunction} {action}
+    </>
+  )
 
-  if (parens) {
-    return (
-      <Text>
-        ({shortcutText} to {action})
-      </Text>
-    )
+  if (!onClick) {
+    return <ThemedText dimColor={dim}>{body}</ThemedText>
   }
+
   return (
-    <Text>
-      {shortcutText} to {action}
-    </Text>
+    <ThemedText
+      // Explicit dimColor/color beat a dim HintBar parent, so the hovered
+      // hint can brighten while the rest of the bar stays dim.
+      dimColor={hover ? false : true}
+      color={hover ? 'text' : undefined}
+      underline={hover}
+      wrap="truncate-end"
+      onClick={() => onClick()}
+      onMouseEnter={() => setHover(true)}
+      onMouseLeave={() => setHover(false)}
+    >
+      {body}
+    </ThemedText>
   )
 }
