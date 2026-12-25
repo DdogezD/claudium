@@ -187,7 +187,8 @@ const externalTips: Tip[] = [
   },
   {
     id: 'memory-command',
-    content: async () => 'Use /memory to view and manage Claudium memory',
+    content: async () =>
+      'Use /memory to view, manage and consolidate Claudium memory',
     cooldownSessions: 15,
     async isRelevant() {
       const config = getGlobalConfig()
