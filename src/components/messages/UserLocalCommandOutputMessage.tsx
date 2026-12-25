@@ -1,6 +1,6 @@
 import * as React from 'react'
 import { NO_CONTENT_MESSAGE } from '../../constants/messages.js'
-import { Box, Text } from '../../ink.js'
+import { Box, NoSelect, Text } from '../../ink.js'
 import { extractTag } from '../../utils/messages.js'
 import { Markdown } from '../Markdown.js'
 import { MessageResponse } from '../MessageResponse.js'
@@ -35,7 +35,9 @@ export function UserLocalCommandOutputMessage({
 function IndentedContent({ children }: { children: string }): React.ReactNode {
   return (
     <Box flexDirection="row">
-      <Text dimColor>{'  ⎿  '}</Text>
+      <NoSelect fromLeftEdge flexShrink={0}>
+        <Text dimColor>{'  ⎿  '}</Text>
+      </NoSelect>
       <Box flexDirection="column" flexGrow={1}>
         <Markdown>{children}</Markdown>
       </Box>
