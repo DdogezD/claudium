@@ -34,6 +34,7 @@ import {
   toolLabel,
   formatToolInput,
   buildAdvisorLiveBox,
+  isAdvisorResultTruncated,
   renderAdvisorToolUseMessage,
   renderAdvisorToolErrorMessage,
   renderAdvisorToolResultMessage,
@@ -184,6 +185,8 @@ export const AdvisorTool = buildTool({
           : undefined,
     })
   },
+
+  isResultTruncated: isAdvisorResultTruncated,
 
   async call({ question }, context) {
     const model = getAdvisorModel()

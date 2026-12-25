@@ -44,6 +44,7 @@ import {
 import { DESCRIPTION, LSP_TOOL_NAME } from './prompt.js'
 import { lspToolInputSchema } from './schemas.js'
 import {
+  isResultTruncated,
   renderToolResultMessage,
   renderToolUseErrorMessage,
   renderToolUseMessage,
@@ -221,6 +222,7 @@ export const LSPTool = buildTool({
   renderToolUseMessage,
   renderToolUseErrorMessage,
   renderToolResultMessage,
+  isResultTruncated,
   async call(input: Input, _context) {
     const absolutePath = expandPath(input.filePath)
     const cwd = getCwd()

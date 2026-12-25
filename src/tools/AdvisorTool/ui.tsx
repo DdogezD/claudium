@@ -118,6 +118,20 @@ export function renderAdvisorToolErrorMessage(
   return <FallbackToolUseErrorMessage result={result} verbose={options?.verbose ?? false} />
 }
 
+/**
+ * Gates fullscreen click-to-expand (Tool.isResultTruncated). The non-verbose
+ * preview is clipped to 5 lines / 200 chars, and verbose mode also surfaces
+ * per-block text that the preview omits, so expansion reveals more whenever
+ * either limit bites or any tool block was recorded.
+ */
+export function isAdvisorResultTruncated(content: Output): boolean {
+  const advice = content.advice || ''
+  const preview = advice.split('\n').slice(0, 5).join('\n').slice(0, 200)
+  const adviceTruncated = advice.length > preview.length
+  const hasToolBlocks = (content.blocks ?? []).some(b => b.type === 'tool')
+  return adviceTruncated || hasToolBlocks
+}
+
 export function renderAdvisorToolResultMessage(
   content: Output,
   options?: { verbose?: boolean; input?: Record<string, unknown>; isTranscriptMode?: boolean },
@@ -185,8 +199,7 @@ export function renderAdvisorToolResultMessage(
     const previewLines = advice.split('\n').slice(0, 5)
     const preview = previewLines.join('\n').slice(0, 200)
     const adviceTruncated = advice.length > preview.length
-    const hasToolBlocks = (content.blocks ?? []).some(b => b.type === 'tool')
-    const needsExpand = adviceTruncated || hasToolBlocks
+    const needsExpand = isAdvisorResultTruncated(content)
     children.push(
       <Text key="preview" dimColor>{preview}{adviceTruncated ? '…' : ''}{needsExpand && <CtrlOToExpand />}</Text>,
     )

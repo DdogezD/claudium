@@ -1,0 +1,422 @@
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import React from 'react'
+import { Writable } from 'node:stream'
+import { renderSync } from '../ink/root.js'
+import instances from '../ink/instances.js'
+import type { ScrollBoxHandle } from '../ink/components/ScrollBox.js'
+import { AppStoreContext, getDefaultAppState } from '../state/AppState.js'
+import { createStore } from '../state/store.js'
+import { AdvisorTool } from '../tools/AdvisorTool/AdvisorTool.js'
+import type { Output as AdvisorOutput } from '../tools/AdvisorTool/schemas.js'
+import { isAdvisorResultTruncated } from '../tools/AdvisorTool/ui.js'
+import { GrepTool } from '../tools/GrepTool/GrepTool.js'
+import { createAssistantMessage, createUserMessage } from '../utils/messages.js'
+import { getMemoryFiles } from '../utils/claudemd.js'
+import { resetSettingsCache } from '../utils/settings/settingsCache.js'
+import { Box, Text } from '../ink.js'
+import { useSetPromptOverlay } from '../context/promptOverlayContext.js'
+import { FullscreenLayout } from './FullscreenLayout.js'
+import { Messages } from './Messages.js'
+import type { Tools } from '../Tool.js'
+import type { Message } from '../types/message.js'
+
+;(globalThis as { MACRO?: unknown }).MACRO ??= {
+  VERSION: '0.0.0-test',
+  BUILD_TIME: 'test',
+  PACKAGE_URL: 'test',
+}
+
+const savedEnv = new Map<string, string | undefined>()
+
+beforeEach(async () => {
+  for (const key of [
+    'CLAUDE_CODE_NO_FLICKER',
+    'USER_TYPE',
+    'NODE_ENV',
+    'CLAUDE_CODE_ADVISOR_MODEL',
+  ]) {
+    if (!savedEnv.has(key)) savedEnv.set(key, process.env[key])
+  }
+  process.env.CLAUDE_CODE_NO_FLICKER = '1'
+  process.env.USER_TYPE = 'external'
+  process.env.NODE_ENV = 'test'
+  process.env.CLAUDE_CODE_ADVISOR_MODEL = 'advisor-test-model'
+  resetSettingsCache()
+  await getMemoryFiles()
+})
+
+afterEach(() => {
+  for (const [key, value] of savedEnv) {
+    if (value === undefined) delete process.env[key]
+    else process.env[key] = value
+  }
+  savedEnv.clear()
+})
+
+function makeStdout(): NodeJS.WriteStream {
+  return Object.assign(
+    new Writable({
+      write(_chunk, _encoding, done) {
+        done()
+      },
+    }),
+    { columns: 80, rows: 24, isTTY: true },
+  ) as unknown as NodeJS.WriteStream
+}
+
+function screenLines(ink: {
+  frontFrame: { screen: { width: number; height: number; cells: Int32Array; charPool: { get(id: number): string } } }
+}): string[] {
+  const screen = ink.frontFrame.screen
+  const lines: string[] = []
+  for (let y = 0; y < screen.height; y++) {
+    let line = ''
+    for (let x = 0; x < screen.width; x++) {
+      line += screen.charPool.get(screen.cells[(y * screen.width + x) * 2]!)
+    }
+    lines.push(line.trimEnd())
+  }
+  return lines
+}
+
+async function settle(ms = 150): Promise<void> {
+  await new Promise(resolve => setTimeout(resolve, ms))
+}
+
+type Options = {
+  messages: Message[]
+  tools?: Tools
+  verbose?: boolean
+  unseenDivider?: { firstUnseenUuid: string; count: number }
+  overlay?: React.ReactNode
+  modal?: React.ReactNode
+  newMessageCount?: number
+  footer?: React.ReactNode
+  toolJSX?: React.ReactNode
+  loading?: boolean
+  showPill?: boolean
+}
+
+function mountFullscreen(opts: Options) {
+  const stdout = makeStdout()
+  const store = createStore(getDefaultAppState())
+  const scrollRef = React.createRef<ScrollBoxHandle>()
+  const dividerYRef = React.createRef<number | null>()
+  const tools: Tools = opts.tools ?? []
+  const element = (
+    <AppStoreContext.Provider value={store}>
+      <FullscreenLayout
+        scrollRef={scrollRef}
+        dividerYRef={dividerYRef}
+        scrollable={
+          <>
+            <Messages
+              messages={opts.messages}
+              tools={tools}
+              commands={[]}
+              verbose={opts.verbose ?? false}
+              toolJSX={null}
+              toolUseConfirmQueue={[]}
+              inProgressToolUseIDs={new Set()}
+              isMessageSelectorVisible={false}
+              conversationId="combo-test"
+              screen="prompt"
+              streamingToolUses={[]}
+              isLoading={opts.loading ?? false}
+              scrollRef={scrollRef}
+              trackStickyPrompt={true}
+              unseenDivider={opts.unseenDivider as never}
+            />
+            {opts.toolJSX}
+          </>
+        }
+        overlay={opts.overlay}
+        modal={opts.modal}
+        bottom={opts.footer ?? <Text>{'---FOOTER---'}</Text>}
+        newMessageCount={opts.newMessageCount ?? 0}
+        onPillClick={() => {}}
+      />
+    </AppStoreContext.Provider>
+  )
+  const app = renderSync(element, { stdout, patchConsole: false, exitOnCtrlC: false })
+  return {
+    app,
+    rerender: () => app.rerender(element),
+    stdout,
+    ink: instances.get(stdout) as unknown as {
+      frontFrame: { screen: { width: number; height: number; cells: Int32Array; charPool: { get(id: number): string } } }
+      setAltScreenActive(active: boolean, mouseTracking?: boolean): void
+      dispatchClick(col: number, row: number): boolean
+    },
+    scrollRef,
+  }
+}
+
+const advisorOutput: AdvisorOutput = {
+  advice: 'Line one of advice\nLine two\nLine three\nLine four\nLine five\nLine six is hidden',
+  contextMessagesAvailable: 5,
+  conversationsRead: 0,
+  filesRead: 2,
+  toolsCalled: 1,
+  tokens: 1234,
+  durationMs: 2000,
+  webSearched: false,
+  blocks: [
+    {
+      type: 'text',
+      text: 'Line one of advice\nLine two\nLine three\nLine four\nLine five\nLine six is hidden',
+    },
+  ],
+  interrupted: false,
+  terminationReason: 'completed',
+  model: 'advisor-test-model',
+}
+
+function advisorMessages(): Message[] {
+  return [
+    createUserMessage({ content: 'advise me' }),
+    createAssistantMessage({
+      content: [
+        {
+          type: 'tool_use',
+          id: 'advisor-tu-1',
+          name: 'Advisor',
+          input: { question: 'How?' },
+        } as never,
+      ],
+    }),
+    createUserMessage({
+      content: [{ type: 'tool_result', tool_use_id: 'advisor-tu-1', content: 'advice content' }],
+      toolUseResult: advisorOutput,
+    }),
+  ]
+}
+
+describe('fullscreen UI combinations', () => {
+  test('advisor progress box and truncated result render together', async () => {
+    const view = mountFullscreen({
+      messages: advisorMessages(),
+      tools: [AdvisorTool],
+    })
+    try {
+      await settle(200)
+      view.ink.setAltScreenActive(true, false)
+      // setAltScreenActive wipes frontFrame/backFrame and marks prevFrame
+      // contaminated; rerender the same tree so the screen repopulates.
+      view.rerender()
+      await settle(120)
+      const lines = screenLines(view.ink)
+      const text = lines.join('\n')
+      expect(text).toContain('advise me')
+      expect(text).toContain('Advisor(How?)')
+      expect(text).toContain('Line one of advice')
+      expect(text).toContain('Line five…')
+      // Fullscreen virtual list hides the ctrl+o hint; expansion is click-gated.
+      expect(text).not.toContain('ctrl+o to expand')
+    } finally {
+      view.app.unmount()
+    }
+  })
+
+  test('clicking a truncated advisor result expands it in fullscreen', async () => {
+    const view = mountFullscreen({
+      messages: advisorMessages(),
+      tools: [AdvisorTool],
+    })
+    try {
+      await settle(200)
+      view.ink.setAltScreenActive(true, false)
+      // setAltScreenActive wipes frontFrame/backFrame and marks prevFrame
+      // contaminated; rerender the same tree so the screen repopulates.
+      view.rerender()
+      await settle(120)
+      const before = screenLines(view.ink)
+      const row = before.findIndex(l => l.includes('Line one of advice'))
+      expect(row).toBeGreaterThanOrEqual(0)
+      expect(before.join('\n')).not.toContain('Line six is hidden')
+
+      expect(view.ink.dispatchClick(3, row)).toBe(true)
+      await settle(200)
+
+      const after = screenLines(view.ink).join('\n')
+      expect(after).toContain('Line six is hidden')
+    } finally {
+      view.app.unmount()
+    }
+  })
+
+  test('unseen divider lands on a collapsed read/search group', async () => {
+    const messages: Message[] = [
+      createUserMessage({ content: 'old prompt' }),
+      createAssistantMessage({ content: 'old answer' }),
+      createAssistantMessage({
+        content: [
+          { type: 'tool_use', id: 'read-1', name: 'Read', input: { file_path: '/tmp/a.ts' } } as never,
+        ],
+      }),
+      createUserMessage({
+        content: [{ type: 'tool_result', tool_use_id: 'read-1', content: 'file content' }],
+        toolUseResult: {
+          type: 'text',
+          file: { filePath: '/tmp/a.ts', content: 'x', numLines: 10, startLine: 1, totalLines: 10 },
+        },
+      }),
+    ]
+    const view = mountFullscreen({
+      messages,
+      unseenDivider: { firstUnseenUuid: messages[2]!.uuid, count: 2 },
+    })
+    try {
+      await settle(200)
+      const text = screenLines(view.ink).join('\n')
+      expect(text).toContain('old answer')
+      expect(text).toContain('Read 1 file')
+      expect(text).toContain('2 new messages')
+    } finally {
+      view.app.unmount()
+    }
+  })
+
+  test('grepping a truncated result is clickable in fullscreen', async () => {
+    const messages: Message[] = [
+      createUserMessage({ content: 'search' }),
+      createAssistantMessage({
+        content: [
+          {
+            type: 'tool_use',
+            id: 'grep-1',
+            name: 'Grep',
+            input: { pattern: 'foo', output_mode: 'content' },
+          } as never,
+        ],
+      }),
+      createUserMessage({
+        content: [{ type: 'tool_result', tool_use_id: 'grep-1', content: 'a.ts:1: foo' }],
+        toolUseResult: {
+          mode: 'content',
+          numFiles: 2,
+          filenames: ['a.ts', 'b.ts'],
+          content: 'a.ts:1: foo\nb.ts:2: foo',
+          numLines: 2,
+          numMatches: 2,
+        },
+      }),
+    ]
+    const view = mountFullscreen({ messages, tools: [GrepTool] })
+    try {
+      await settle(200)
+      view.ink.setAltScreenActive(true, false)
+      // setAltScreenActive wipes frontFrame/backFrame and marks prevFrame
+      // contaminated; rerender the same tree so the screen repopulates.
+      view.rerender()
+      await settle(120)
+      const before = screenLines(view.ink)
+      const row = before.findIndex(l => l.includes('Searched for 1 pattern'))
+      expect(row).toBeGreaterThanOrEqual(0)
+      expect(before.join('\n')).not.toContain('a.ts:1: foo')
+
+      expect(view.ink.dispatchClick(3, row)).toBe(true)
+      await settle(200)
+      expect(screenLines(view.ink).join('\n')).toContain('a.ts:1: foo')
+    } finally {
+      view.app.unmount()
+    }
+  })
+
+  test('suggestions overlay, modal and bottom footer coexist', async () => {
+    function FooterWithSuggestions() {
+      useSetPromptOverlay({
+        suggestions: [
+          { id: 'cmd-1', displayText: '/compact', tag: 'command', description: 'Compact the conversation' },
+          { id: 'cmd-2', displayText: '/config', tag: 'command', description: 'Open config' },
+        ],
+        selectedSuggestion: 0,
+      })
+      return (
+        <Box flexDirection="column" width="100%">
+          <Text>{'─'.repeat(78)}</Text>
+          <Text>{'❯ '}</Text>
+          <Text>{'─'.repeat(78)}</Text>
+        </Box>
+      )
+    }
+    const view = mountFullscreen({
+      messages: [createUserMessage({ content: 'hi' }), createAssistantMessage({ content: 'hello' })],
+      footer: <FooterWithSuggestions />,
+      modal: <Text>Settings dialog content</Text>,
+    })
+    try {
+      await settle(200)
+      const text = screenLines(view.ink).join('\n')
+      expect(text).toContain('/compact')
+      expect(text).toContain('/config')
+      expect(text).toContain('Settings dialog content')
+    } finally {
+      view.app.unmount()
+    }
+  })
+
+  test('advisor truncation predicate mirrors its preview limits', () => {
+    // Short advice with no tool blocks is fully visible in the preview.
+    expect(
+      isAdvisorResultTruncated({
+        ...advisorOutput,
+        advice: 'short advice',
+        blocks: [],
+      }),
+    ).toBe(false)
+    // More than 5 lines is truncated.
+    expect(isAdvisorResultTruncated(advisorOutput)).toBe(true)
+    // A single long line over 200 chars is truncated.
+    expect(
+      isAdvisorResultTruncated({
+        ...advisorOutput,
+        advice: 'x'.repeat(201),
+        blocks: [],
+      }),
+    ).toBe(true)
+    // Tool blocks are only shown in verbose mode.
+    expect(
+      isAdvisorResultTruncated({
+        ...advisorOutput,
+        advice: 'short',
+        blocks: [{ type: 'tool', text: 'Read x' }],
+      }),
+    ).toBe(true)
+  })
+
+  test('collapsed group expands via click', async () => {
+    const messages: Message[] = [
+      createUserMessage({ content: 'hi' }),
+      createAssistantMessage({
+        content: [
+          { type: 'tool_use', id: 'read-1', name: 'Read', input: { file_path: '/tmp/a.ts' } } as never,
+        ],
+      }),
+      createUserMessage({
+        content: [{ type: 'tool_result', tool_use_id: 'read-1', content: 'file content' }],
+        toolUseResult: {
+          type: 'text',
+          file: { filePath: '/tmp/a.ts', content: 'x', numLines: 10, startLine: 1, totalLines: 10 },
+        },
+      }),
+    ]
+    const view = mountFullscreen({ messages })
+    try {
+      await settle(200)
+      view.ink.setAltScreenActive(true, false)
+      // setAltScreenActive wipes frontFrame/backFrame and marks prevFrame
+      // contaminated; rerender the same tree so the screen repopulates.
+      view.rerender()
+      await settle(120)
+      const before = screenLines(view.ink)
+      const row = before.findIndex(l => l.includes('Read 1 file'))
+      expect(row).toBeGreaterThanOrEqual(0)
+      expect(view.ink.dispatchClick(2, row)).toBe(true)
+      await settle(200)
+      expect(screenLines(view.ink).join('\n')).toContain('Read 10 lines')
+    } finally {
+      view.app.unmount()
+    }
+  })
+})

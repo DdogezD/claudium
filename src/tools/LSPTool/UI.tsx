@@ -175,6 +175,12 @@ export function renderToolUseErrorMessage(
   return <FallbackToolUseErrorMessage result={result} verbose={verbose} />
 }
 
+/** Gates fullscreen click-to-expand: non-verbose shows only the summary count,
+ *  so any result has more to reveal in verbose mode. */
+export function isResultTruncated(output: Output): boolean {
+  return (output.resultCount ?? 0) > 0
+}
+
 export function renderToolResultMessage(
   output: Output,
   _progressMessages: unknown[],

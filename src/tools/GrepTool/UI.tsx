@@ -81,6 +81,19 @@ type Output = {
   numMatches?: number // For count mode
 }
 
+/** Gates fullscreen click-to-expand: non-verbose shows only the summary
+ *  count, so any non-empty result has more to reveal in verbose mode. */
+export function isResultTruncated(output: Output): boolean {
+  const mode = output.mode ?? 'files_with_matches'
+  const count =
+    mode === 'content'
+      ? (output.numLines ?? 0)
+      : mode === 'count'
+        ? (output.numMatches ?? 0)
+        : (output.numFiles ?? 0)
+  return count > 0
+}
+
 export function renderToolUseMessage(
   { pattern, path }: Partial<{ pattern: string; path?: string }>,
   { verbose }: { verbose: boolean },

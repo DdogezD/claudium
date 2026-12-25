@@ -25,6 +25,7 @@ import { plural } from '../../utils/stringUtils.js'
 import { GREP_TOOL_NAME, getDescription } from './prompt.js'
 import {
   getToolUseSummary,
+  isResultTruncated,
   renderToolResultMessage,
   renderToolUseErrorMessage,
   renderToolUseMessage,
@@ -244,6 +245,7 @@ export const GrepTool = buildTool({
   renderToolUseMessage,
   renderToolUseErrorMessage,
   renderToolResultMessage,
+  isResultTruncated,
   // SearchResultSummary shows content (mode=content) or filenames.join.
   // numFiles/numLines/numMatches are chrome ("Found 3 files") — fine to
   // skip (under-count, not phantom). Glob reuses this via UI.tsx:65.

@@ -51,6 +51,14 @@ export function renderToolUseErrorMessage(result: ToolResultBlockParam['content'
 
 // Note: GlobTool reuses GrepTool's renderToolResultMessage
 export const renderToolResultMessage = GrepTool.renderToolResultMessage;
+// Glob reuses Grep's summary-count display, so the same truncation predicate
+// applies (non-verbose shows only "Found N files").
+export function isResultTruncated(output: {
+  numFiles?: number;
+  filenames?: string[];
+}): boolean {
+  return (output.numFiles ?? output.filenames?.length ?? 0) > 0;
+}
 export function getToolUseSummary(input: Partial<{
   pattern: string;
   path: string;
