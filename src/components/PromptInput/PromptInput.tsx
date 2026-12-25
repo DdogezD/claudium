@@ -146,6 +146,9 @@ type Props = {
   setHelpOpen: React.Dispatch<React.SetStateAction<boolean>>;
   hasSuppressedDialogs?: boolean;
   isLocalJSXCommandActive?: boolean;
+  /** Fullscreen history browsing: ↓ returns to the latest message when the
+   *  "Jump to bottom" pill is showing. Returns true when consumed. */
+  onJumpToBottom?: () => boolean;
 };
 
 // Bottom slot has maxHeight="50%"; reserve lines for footer, border, status.
@@ -187,7 +190,8 @@ function PromptInput({
   helpOpen,
   setHelpOpen,
   hasSuppressedDialogs,
-  isLocalJSXCommandActive = false
+  isLocalJSXCommandActive = false,
+  onJumpToBottom
 }: Props): React.ReactNode {
   // A local-jsx command (e.g., /mcp while agent is running) renders a full-
   // screen dialog on top of PromptInput via the immediate-command path with
@@ -752,7 +756,13 @@ function PromptInput({
     }
 
     // At bottom of history → enter footer at first visible pill
-    if (onHistoryDown() && footerItems.length > 0) {
+    const atHistoryBottom = onHistoryDown();
+    // Browsing history with the "Jump to bottom" pill showing: ↓ jumps to the
+    // latest message instead of selecting a footer pill.
+    if (atHistoryBottom && onJumpToBottom?.()) {
+      return;
+    }
+    if (atHistoryBottom && footerItems.length > 0) {
       const first = footerItems[0]!;
       selectFooterItem(first);
       if (first === 'tasks' && !getGlobalConfig().hasSeenTasksHint) {

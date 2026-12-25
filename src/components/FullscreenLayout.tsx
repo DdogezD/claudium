@@ -249,6 +249,29 @@ function assistantHasVisibleText(m: Message): boolean {
 export type UnseenDivider = { firstUnseenUuid: Message['uuid']; count: number }
 
 /**
+ * Whether the "Jump to bottom" pill is showing: the user is scrolled up
+ * (sticky broken) with the viewport bottom above the unseen-divider row.
+ * Shared by FullscreenLayout's render check and REPL's ↓-key handler so
+ * the keyboard shortcut and the visible pill can't drift apart.
+ */
+export function isPillVisible(
+  scrollRef: RefObject<ScrollBoxHandle | null> | undefined,
+  dividerYRef: RefObject<number | null> | undefined,
+): boolean {
+  const s = scrollRef?.current
+  const dividerY = dividerYRef?.current
+  if (!s || dividerY == null) return false
+  // scrollToBottom flips sticky without moving scrollTop synchronously
+  // (the renderer pins it on the next paint) and does not notify after
+  // that pin. Reading sticky first lets the pill clear immediately on
+  // "Jump to bottom" instead of staying stuck until the next scroll event.
+  if (s.isSticky()) return false
+  return (
+    s.getScrollTop() + s.getPendingDelta() + s.getViewportHeight() < dividerY
+  )
+}
+
+/**
  * Builds the unseenDivider object REPL passes to Messages + the pill.
  * Returns undefined only when no content has arrived past the divider
  * yet (messages[dividerIndex] doesn't exist). Once ANY message arrives
@@ -323,19 +346,9 @@ export function FullscreenLayout({
       scrollRef?.current?.subscribe(listener) ?? (() => {}),
     [scrollRef],
   )
-  const pillVisible = useSyncExternalStore(subscribe, () => {
-    const s = scrollRef?.current
-    const dividerY = dividerYRef?.current
-    if (!s || dividerY == null) return false
-    // scrollToBottom flips sticky without moving scrollTop synchronously
-    // (the renderer pins it on the next paint) and does not notify after
-    // that pin. Reading sticky first lets the pill clear immediately on
-    // "Jump to bottom" instead of staying stuck until the next scroll event.
-    if (s.isSticky()) return false
-    return (
-      s.getScrollTop() + s.getPendingDelta() + s.getViewportHeight() < dividerY
-    )
-  })
+  const pillVisible = useSyncExternalStore(subscribe, () =>
+    isPillVisible(scrollRef, dividerYRef),
+  )
   // Warm the Windows/WSL clipboard reader at fullscreen startup so the first
   // right-click paste doesn't pay the script-host spawn cost.
   useEffect(() => {

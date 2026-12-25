@@ -508,6 +508,7 @@ import {
   FullscreenLayout,
   useUnseenDivider,
   computeUnseenDivider,
+  isPillVisible,
 } from '../components/FullscreenLayout.js'
 import {
   isFullscreenEnvEnabled,
@@ -5577,6 +5578,24 @@ export function REPL({
     isFullscreenEnvEnabled() && toolJSX?.isLocalJSXCommand === true
   const centeredModal: React.ReactNode = toolJsxCentered ? toolJSX!.jsx : null
 
+  // ↓ while browsing history (the "Jump to bottom" pill is showing) jumps
+  // to the newest message, mirroring a click on the pill. Returns whether it
+  // consumed the key so PromptInput can fall back to its footer/history
+  // behavior otherwise.
+  const handleJumpToBottom = useCallback((): boolean => {
+    if (
+      centeredModal ||
+      viewedAgentTask ||
+      toolPermissionOverlay ||
+      !isPillVisible(scrollRef, dividerYRef)
+    ) {
+      return false
+    }
+    setCursor(null)
+    jumpToNew(scrollRef.current)
+    return true
+  }, [centeredModal, viewedAgentTask, toolPermissionOverlay, jumpToNew, setCursor])
+
   // <AlternateScreen> at the root: everything below is inside its
   // <Box height={rows}>. Handlers/contexts are zero-height so ScrollBox's
   // flexGrow in FullscreenLayout resolves against this Box. The transcript
@@ -6131,6 +6150,7 @@ export function REPL({
                         stashedPrompt={stashedPrompt}
                         setStashedPrompt={setStashedPrompt}
                         onShowMessageSelector={handleShowMessageSelector}
+                        onJumpToBottom={handleJumpToBottom}
                         onMessageActionsEnter={
                           // Works during isLoading — edit cancels first; uuid selection survives appends.
                           feature('MESSAGE_ACTIONS') &&
