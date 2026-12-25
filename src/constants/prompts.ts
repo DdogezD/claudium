@@ -583,6 +583,9 @@ function getShellInfoLine(): string {
   if (env.platform === 'win32') {
     return `Shell: ${shellName} (use Unix shell syntax, not Windows — e.g., /dev/null not NUL, forward slashes in paths)`
   }
+  if (process.env.WSL_DISTRO_NAME) {
+    return `Shell: ${shellName} (WSL). Cross-filesystem access via 9P (/mnt/c from Linux or \\\\wsl.localhost from Windows) can saturate disk I/O even for metadata-only scans. Work on the filesystem's native side: Windows PowerShell for Windows files, Linux tools for Linux files. Start with known paths, registry entries or manifests. Limit directory depth, file count and concurrency at the source; truncating output does not bound a scan. Never launch parallel recursive scans, bulk hashing, copies or deletions across 9P. Ask before any broad disk-intensive operation, even read-only.`
+  }
   return `Shell: ${shellName}`
 }
 
