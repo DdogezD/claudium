@@ -1111,7 +1111,18 @@ function layoutNode(
     // Same-generation check covers fresh-mounted (dirty) nodes during
     // virtual scroll — the dirty chain invokes them ≥2^depth times, first
     // call writes cache, rest hit: 105k visits → ~10k for 1593-node tree.
-    if (node._cN > 0 && (sameGen || !node.isDirty_)) {
+    //
+    // Measure-only (performLayout=false). A measured entry stores w/h but
+    // never ran STEP 5 child positioning, and a cached layout-pass entry is
+    // equally incomplete as a hit — it restores w/h without restoring the
+    // descendants' positions (which may have been overwritten by a later
+    // layout at a different size). Returning early on a layout call leaves
+    // children at stale coordinates — after a terminal resize the footer's
+    // right-aligned items (and any row with justifyContent) stayed at the
+    // old width instead of moving to the new right edge. Layout passes must
+    // always recurse; the single-slot _hasL hit above still covers clean
+    // repeat layout calls with identical inputs.
+    if (node._cN > 0 && !performLayout && (sameGen || !node.isDirty_)) {
       const cIn = node._cIn!
       for (let i = 0; i < node._cN; i++) {
         const o = i * 8
