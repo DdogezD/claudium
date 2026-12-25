@@ -1,6 +1,9 @@
 import chalk from 'chalk'
 import * as React from 'react'
 import type { CommandResultDisplay } from '../../commands.js'
+import { KeyboardShortcutHint } from '../../components/design-system/KeyboardShortcutHint.js'
+import { Spinner } from '../../components/Spinner.js'
+import { Box, Text, useInput } from '../../ink.js'
 import { COMMON_HELP_ARGS, COMMON_INFO_ARGS } from '../../constants/xml.js'
 
 import { useAppState, useSetAppState } from '../../state/AppState.js'
@@ -100,8 +103,21 @@ function SetModelAndClose({
 }): React.ReactNode {
   const setAppState = useSetAppState()
   const parsed = parseModelArgs(args)
+  const pending = React.useRef<AbortController | null>(null)
+
+  function cancel(message = 'Model switch cancelled.') {
+    if (!pending.current) return
+    pending.current.abort()
+    pending.current = null
+    onDone(message, { display: 'system' })
+  }
+
+  useInput((input, key) => {
+    if (key.escape || (key.ctrl && input === 'c')) cancel()
+  })
 
   React.useEffect(() => {
+    const controller = new AbortController()
     async function apply(): Promise<void> {
       if (parsed.error) {
         onDone(parsed.error, { display: 'system' })
@@ -118,15 +134,25 @@ function SetModelAndClose({
       }
 
       if (model) {
+        pending.current = controller
+        const timeout = setTimeout(() => {
+          cancel(`Validation of '${model}' timed out after 15s. Model unchanged.`)
+        }, 15_000)
+        controller.signal.addEventListener('abort', () => clearTimeout(timeout))
         try {
-          const { valid, error } = await validateModel(model)
+          const { valid, error } = await validateModel(model, controller.signal)
+          if (controller.signal.aborted) return
           if (!valid) {
             onDone(error || `Model '${model}' not found`, { display: 'system' })
             return
           }
         } catch (error) {
+          if (controller.signal.aborted) return
           onDone(`Failed to validate model: ${(error as Error).message}`, { display: 'system' })
           return
+        } finally {
+          clearTimeout(timeout)
+          if (pending.current === controller) pending.current = null
         }
       }
 
@@ -159,9 +185,22 @@ function SetModelAndClose({
     }
 
     void apply()
+    return () => {
+      pending.current = null
+      controller.abort()
+    }
   }, [])
 
-  return null
+  if (!parsed.model || parsed.error) return null
+  return (
+    <Box gap={1}>
+      <Spinner />
+      <Box flexShrink={1}>
+        <Text wrap="truncate-end">Validating {parsed.model}…</Text>
+      </Box>
+      <KeyboardShortcutHint shortcut="esc" action="cancel" onClick={() => cancel()} />
+    </Box>
+  )
 }
 
 export const call: LocalJSXCommandCall = async (onDone, _context, args) => {

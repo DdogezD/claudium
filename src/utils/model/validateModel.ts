@@ -16,6 +16,7 @@ const validModelCache = new Map<string, boolean>()
  */
 export async function validateModel(
   model: string,
+  signal?: AbortSignal,
 ): Promise<{ valid: boolean; error?: string }> {
   const normalizedModel = model.trim()
 
@@ -47,6 +48,7 @@ export async function validateModel(
   try {
     await sideQuery({
       model: normalizedModel,
+      signal,
       max_tokens: 1,
       maxRetries: 0,
       querySource: 'model_validation',
