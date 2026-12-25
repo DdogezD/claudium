@@ -271,6 +271,9 @@ export function useVirtualScroll(
   // the viewport reports a height (bounded retries in case the first tick
   // fires before the ScrollBox attaches/lays out).
   const [viewportTick, setViewportTick] = useState(0)
+  // One-shot re-render gate for the coverage check in the measurement effect
+  // below (collapsing a tall item shrinks the layout under a stale range).
+  const [, setLayoutTick] = useState(0)
   const viewportRetriesRef = useRef(0)
   useEffect(() => {
     if (viewportH > 0 || viewportRetriesRef.current >= 3) return
@@ -626,12 +629,6 @@ export function useVirtualScroll(
     }
   })
 
-  // Measure heights from the PREVIOUS Ink render. Runs every commit (no
-  // deps) because Yoga recomputes layout without React knowing. yogaNode
-  // heights for items mounted ≥1 frame ago are valid; brand-new items
-  // haven't been laid out yet (that happens in resetAfterCommit → onRender,
-  // after this effect).
-  //
   // Distinguishing "h=0: Yoga hasn't run" (transient, skip) from "h=0:
   // MessageRow rendered null" (permanent, cache it): getComputedWidth() > 0
   // proves Yoga HAS laid out this node (width comes from the container,
@@ -640,12 +637,6 @@ export function useVirtualScroll(
   // doesn't block on it forever. Without this, a null-rendering message
   // at the start boundary freezes the range (seen as blank viewport when
   // scrolling down after scrolling up).
-  //
-  // NO setState. A setState here would schedule a second commit with
-  // shifted offsets, and since Ink writes stdout on every commit
-  // (reconciler.resetAfterCommit → onRender), that's two writes with
-  // different spacer heights → visible flicker. Heights propagate to
-  // offsets on the next natural render. One-frame lag, absorbed by overscan.
   useLayoutEffect(() => {
     const spacerYoga = spacerRef.current?.yogaNode
     if (spacerYoga && spacerYoga.getComputedWidth() > 0) {
@@ -658,7 +649,10 @@ export function useVirtualScroll(
       return
     }
     let anyChanged = false
+    let anyShrunk = false
     const nextTops = new Map<string, number>()
+    let mountedTop = Infinity
+    let mountedBottom = -Infinity
     for (const [key, el] of itemRefs.current) {
       const yoga = el.yogaNode
       if (!yoga) continue
@@ -668,12 +662,19 @@ export function useVirtualScroll(
         if (prev !== h) {
           heightCache.current.set(key, h)
           anyChanged = true
+          if (prev !== undefined && h < prev) anyShrunk = true
         }
       } else if (yoga.getComputedWidth() > 0 && prev !== 0) {
         heightCache.current.set(key, 0)
         anyChanged = true
+        if (prev !== undefined && prev > 0) anyShrunk = true
       }
-      if (yoga.getComputedWidth() > 0) nextTops.set(key, yoga.getComputedTop())
+      if (yoga.getComputedWidth() > 0) {
+        const top = yoga.getComputedTop()
+        nextTops.set(key, top)
+        if (top < mountedTop) mountedTop = top
+        if (top + h > mountedBottom) mountedBottom = top + h
+      }
     }
 
     // Scroll anchoring. Scroll-up mounts fresh items at DEFAULT_ESTIMATE
@@ -704,7 +705,28 @@ export function useVirtualScroll(
     }
     lastTopsRef.current = nextTops
 
-    if (anyChanged) offsetVersionRef.current++
+    if (anyChanged) {
+      offsetVersionRef.current++
+      // Collapsing a tall item (click-to-expand toggle) shrinks heights by
+      // far more than the overscan can absorb. The range computed during
+      // this render used the pre-collapse heights, so after Yoga relayout
+      // the viewport can end up on spacer rows with nothing mounted — blank
+      // blocks that persist until an unrelated scroll forces a re-render.
+      // Re-render once when a shrink left part of the viewport in a spacer.
+      // Gated on anyShrunk so steady-state frames and growth never add a
+      // second commit (which would double-write the screen).
+      const s = scrollRef.current
+      const vh = s?.getViewportHeight() ?? 0
+      if (anyShrunk && s && vh > 0 && nextTops.size > 0) {
+        const st = s.getScrollTop()
+        // Item Yoga tops are content-wrapper coords, same space as scrollTop.
+        // effStart>0 means there's a topSpacer above the first mounted item;
+        // effEnd<n means there's a bottomSpacer below the last one.
+        const topBlank = effStart > 0 && st < mountedTop - 0.5
+        const bottomBlank = effEnd < n && st + vh > mountedBottom + 0.5
+        if (topBlank || bottomBlank) setLayoutTick(t => t + 1)
+      }
+    }
   })
 
   // Stable per-key callback refs. React's ref-swap dance (old(null) then
