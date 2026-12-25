@@ -560,24 +560,37 @@ export function handleMouseEvent(app: App, m: ParsedMouse): void {
   const row = m.row - 1;
   const baseButton = m.button & 0x03;
   if (m.action === 'press') {
-    if ((m.button & 0x20) !== 0 && baseButton === 3) {
-      // Mode-1003 motion with no button held. Dispatch hover; skip the
-      // rest of this handler (no selection, no click-count side effects).
-      // Lost-release recovery: no-button motion while isDragging=true means
-      // the release happened outside the terminal window (iTerm2 doesn't
-      // capture the pointer past window bounds, so the SGR 'm' never
-      // arrives). Finish the selection here so copy-on-select fires. The
-      // FOCUS_OUT handler covers the "switched apps" case but not "released
-      // past the edge, came back" — and tmux drops focus events unless
-      // `focus-events on` is set, so this is the more reliable signal.
-      if (sel.isDragging) {
-        finishSelection(sel);
-        app.props.onSelectionChange();
+    if ((m.button & 0x20) !== 0) {
+      // Motion event (bit 0x20 = drag/motion). Handle before the button
+      // branches: held right-button motion carries button 0x22 and would
+      // otherwise fall into the right-click branch on every cell moved,
+      // firing a fresh paste per motion event until the queue backs up.
+      if (baseButton === 3) {
+        // Mode-1003 motion with no button held. Dispatch hover; skip the
+        // rest of this handler (no selection, no click-count side effects).
+        // Lost-release recovery: no-button motion while isDragging=true means
+        // the release happened outside the terminal window (iTerm2 doesn't
+        // capture the pointer past window bounds, so the SGR 'm' never
+        // arrives). Finish the selection here so copy-on-select fires. The
+        // FOCUS_OUT handler covers the "switched apps" case but not "released
+        // past the edge, came back" — and tmux drops focus events unless
+        // `focus-events on` is set, so this is the more reliable signal.
+        if (sel.isDragging) {
+          finishSelection(sel);
+          app.props.onSelectionChange();
+        }
+        if (col === app.lastHoverCol && row === app.lastHoverRow) return;
+        app.lastHoverCol = col;
+        app.lastHoverRow = row;
+        app.props.onHoverAt(col, row);
+        return;
       }
-      if (col === app.lastHoverCol && row === app.lastHoverRow) return;
-      app.lastHoverCol = col;
-      app.lastHoverRow = row;
-      app.props.onHoverAt(col, row);
+      if (baseButton === 0) {
+        // Left drag motion: mode-aware extension (char/word/line).
+        // onSelectionDrag calls notifySelectionChange internally — no extra
+        // onSelectionChange.
+        app.props.onSelectionDrag(col, row);
+      }
       return;
     }
     if (baseButton !== 0) {
@@ -592,12 +605,6 @@ export function handleMouseEvent(app: App, m: ParsedMouse): void {
           app.props.onRightClickCopy?.();
         }
       }
-      return;
-    }
-    if ((m.button & 0x20) !== 0) {
-      // Drag motion: mode-aware extension (char/word/line). onSelectionDrag
-      // calls notifySelectionChange internally — no extra onSelectionChange.
-      app.props.onSelectionDrag(col, row);
       return;
     }
     // Lost-release fallback for mode-1002-only terminals: a fresh press
