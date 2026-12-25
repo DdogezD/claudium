@@ -4,14 +4,15 @@ import ThemedText, { HintBarStyleContext } from './ThemedText.js'
 
 type HintTextProps = {
   children: React.ReactNode
-  /** When set, renders as a clickable hint (hover brightens + underlines). */
+  /** When set, renders as a clickable hint (hover brightens). */
   onClick?: () => void
   wrap?: 'wrap' | 'truncate-end'
 }
 
 /**
  * A single dim key-hint text node. With `onClick` it becomes a button in
- * fullscreen mouse mode: hover brightens/underlines, click fires the action.
+ * fullscreen mouse mode: hover brightens, click fires the action. Underline
+ * is reserved for links, so hover does not underline.
  * Must be rendered as a top-level node (inside a Box, not nested in a Text)
  * so Ink's hit-test can find its rect.
  */
@@ -24,7 +25,6 @@ export function HintText({
   return (
     <ThemedText
       dimColor={onClick ? !hover : true}
-      underline={hover}
       wrap={wrap}
       onClick={onClick ? () => onClick() : undefined}
       onMouseEnter={onClick ? () => setHover(true) : undefined}

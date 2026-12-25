@@ -81,10 +81,10 @@ export function KeyboardShortcutHint({
   return (
     <ThemedText
       // Explicit dimColor/color beat a dim HintBar parent, so the hovered
-      // hint can brighten while the rest of the bar stays dim.
+      // hint can brighten while the rest of the bar stays dim. Underline is
+      // reserved for links, so hover only brightens.
       dimColor={hover ? false : true}
       color={hover ? 'text' : undefined}
-      underline={hover}
       wrap="truncate-end"
       onClick={() => onClick()}
       onMouseEnter={() => setHover(true)}
