@@ -243,7 +243,7 @@ type VirtualItemProps = {
   expanded: boolean | undefined
   hovered: boolean
   clickable: boolean
-  onClickK: (msg: RenderableMessage, cellIsBlank: boolean) => void
+  onClickK: (msg: RenderableMessage) => void
   onEnterK: (k: string) => void
   onLeaveK: (k: string) => void
   renderItem: (msg: RenderableMessage, idx: number) => React.ReactNode
@@ -284,7 +284,10 @@ function VirtualItem({
       // don't move to the margined Box inside. paddingBottom mirrors the
       // tinted marginTop.
       paddingBottom={expanded ? 1 : undefined}
-      onClick={clickable ? e => onClickK(msg, e.cellIsBlank) : undefined}
+      // Only cells with real content respond to clicks and hover, so the
+      // blank padding row above/below an item cannot toggle or highlight it.
+      {...(clickable ? { contentOnlyHit: true } : {})}
+      onClick={clickable ? () => onClickK(msg) : undefined}
       onMouseEnter={clickable ? () => onEnterK(k) : undefined}
       onMouseLeave={clickable ? () => onLeaveK(k) : undefined}
     >
@@ -831,13 +834,10 @@ export function VirtualMessageList({
   // unchanged items, only ~25 fresh items pay createElement cost.
   const handlersRef = useRef({ onItemClick, setHoveredKey })
   handlersRef.current = { onItemClick, setHoveredKey }
-  const onClickK = useCallback(
-    (msg: RenderableMessage, cellIsBlank: boolean) => {
-      const h = handlersRef.current
-      if (!cellIsBlank && h.onItemClick) h.onItemClick(msg)
-    },
-    [],
-  )
+  const onClickK = useCallback((msg: RenderableMessage) => {
+    const h = handlersRef.current
+    if (h.onItemClick) h.onItemClick(msg)
+  }, [])
   const onEnterK = useCallback((k: string) => {
     handlersRef.current.setHoveredKey(k)
   }, [])

@@ -21,18 +21,10 @@ export class ClickEvent extends Event {
   localCol = 0
   /** Click row relative to the current handler's Box (row - box.y). */
   localRow = 0
-  /**
-   * True if the clicked cell has no visible content (unwritten in the
-   * screen buffer — both packed words are 0). Handlers can check this to
-   * ignore clicks on blank space to the right of text, so accidental
-   * clicks on empty terminal space don't toggle state.
-   */
-  readonly cellIsBlank: boolean
 
-  constructor(col: number, row: number, cellIsBlank: boolean) {
+  constructor(col: number, row: number) {
     super()
     this.col = col
     this.row = row
-    this.cellIsBlank = cellIsBlank
   }
 }

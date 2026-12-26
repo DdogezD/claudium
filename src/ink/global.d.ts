@@ -24,6 +24,7 @@ type InkBoxProps = {
   onBlurCapture?: (event: FocusEvent) => void
   onMouseEnter?: () => void
   onMouseLeave?: () => void
+  contentOnlyHit?: boolean
   onKeyDown?: (event: KeyboardEvent) => void
   onKeyDownCapture?: (event: KeyboardEvent) => void
   children?: ReactNode

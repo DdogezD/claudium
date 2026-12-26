@@ -19,6 +19,7 @@ export function hitTest(
   node: DOMElement,
   col: number,
   row: number,
+  cellHasContent = true,
 ): DOMElement | null {
   const rect = nodeCache.get(node)
   if (!rect) return null
@@ -30,11 +31,17 @@ export function hitTest(
   ) {
     return null
   }
+  // Nodes marked contentOnlyHit only accept pointer interaction over cells
+  // with real content. This keeps blank padding rows and background fills
+  // from being hit by clicks or hover while keeping painted text rows live.
+  if (node.attributes['contentOnlyHit'] === true && !cellHasContent) {
+    return null
+  }
   // Later siblings paint on top; reversed traversal returns topmost hit.
   for (let i = node.childNodes.length - 1; i >= 0; i--) {
     const child = node.childNodes[i]!
     if (child.nodeName === '#text') continue
-    const hit = hitTest(child, col, row)
+    const hit = hitTest(child, col, row, cellHasContent)
     if (hit) return hit
   }
   return node
@@ -50,9 +57,10 @@ export function dispatchClick(
   root: DOMElement,
   col: number,
   row: number,
-  cellIsBlank = false,
+  cellHasContent = true,
 ): boolean {
-  let target: DOMElement | undefined = hitTest(root, col, row) ?? undefined
+  let target: DOMElement | undefined =
+    hitTest(root, col, row, cellHasContent) ?? undefined
   if (!target) return false
 
   // Click-to-focus: find the closest focusable ancestor and focus it.
@@ -67,7 +75,7 @@ export function dispatchClick(
       focusTarget = focusTarget.parentNode
     }
   }
-  const event = new ClickEvent(col, row, cellIsBlank)
+  const event = new ClickEvent(col, row)
   let handled = false
   while (target) {
     const handler = target._eventHandlers?.onClick as
@@ -98,12 +106,13 @@ export function dispatchRightClick(
   root: DOMElement,
   col: number,
   row: number,
-  cellIsBlank = false,
+  cellHasContent = true,
 ): boolean {
-  let target: DOMElement | undefined = hitTest(root, col, row) ?? undefined
+  let target: DOMElement | undefined =
+    hitTest(root, col, row, cellHasContent) ?? undefined
   if (!target) return false
 
-  const event = new ClickEvent(col, row, cellIsBlank)
+  const event = new ClickEvent(col, row)
   let handled = false
   while (target) {
     const handler = target._eventHandlers?.onRightClick as
@@ -140,9 +149,11 @@ export function dispatchHover(
   col: number,
   row: number,
   hovered: Set<DOMElement>,
+  cellHasContent = true,
 ): void {
   const next = new Set<DOMElement>()
-  let node: DOMElement | undefined = hitTest(root, col, row) ?? undefined
+  let node: DOMElement | undefined =
+    hitTest(root, col, row, cellHasContent) ?? undefined
   while (node) {
     const h = node._eventHandlers as EventHandlerProps | undefined
     if (h?.onMouseEnter || h?.onMouseLeave) next.add(node)

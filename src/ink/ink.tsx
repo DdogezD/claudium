@@ -1309,17 +1309,18 @@ export default class Ink {
    */
   dispatchClick(col: number, row: number): boolean {
     if (!this.altScreenActive) return false;
-    const blank = isBlankCellAt(this.frontFrame.screen, col, row);
-    return dispatchClick(this.rootNode, col, row, blank);
+    const hasContent = !isBlankCellAt(this.frontFrame.screen, col, row);
+    return dispatchClick(this.rootNode, col, row, hasContent);
   }
   dispatchRightClick(col: number, row: number): boolean {
     if (!this.altScreenActive) return false;
-    const blank = isBlankCellAt(this.frontFrame.screen, col, row);
-    return dispatchRightClick(this.rootNode, col, row, blank);
+    const hasContent = !isBlankCellAt(this.frontFrame.screen, col, row);
+    return dispatchRightClick(this.rootNode, col, row, hasContent);
   }
   dispatchHover(col: number, row: number): void {
     if (!this.altScreenActive) return;
-    dispatchHover(this.rootNode, col, row, this.hoveredNodes);
+    const hasContent = !isBlankCellAt(this.frontFrame.screen, col, row);
+    dispatchHover(this.rootNode, col, row, this.hoveredNodes, hasContent);
   }
   dispatchKeyboardEvent(parsedKey: ParsedKey): void {
     const target = this.focusManager.activeElement ?? this.rootNode;

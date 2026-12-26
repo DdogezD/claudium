@@ -48,6 +48,14 @@ export type Props = Except<Styles, 'textWrap'> & {
   onMouseEnter?: () => void
   /** Fired when the mouse moves out of this Box's rendered rect. */
   onMouseLeave?: () => void
+  /**
+   * When true, pointer hit-testing (click, right-click, hover) only matches
+   * this box and its ancestors on cells that actually rendered content.
+   * Blank rows/padding inside the box are ignored. Used by the message list
+   * so blank spacer rows don't toggle or highlight an item while the text
+   * rows stay clickable.
+   */
+  contentOnlyHit?: boolean
 }
 
 /**
@@ -70,6 +78,7 @@ function Box({
   onBlurCapture,
   onMouseEnter,
   onMouseLeave,
+  contentOnlyHit,
   onKeyDown,
   onKeyDownCapture,
   ...style
@@ -106,6 +115,7 @@ function Box({
       onBlurCapture={onBlurCapture}
       onMouseEnter={onMouseEnter}
       onMouseLeave={onMouseLeave}
+      {...(contentOnlyHit ? { contentOnlyHit: true } : {})}
       onKeyDown={onKeyDown}
       onKeyDownCapture={onKeyDownCapture}
       style={{
