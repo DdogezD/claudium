@@ -320,9 +320,12 @@ export async function exec(
         ...envOverrides,
       }),
       cwd,
+      // stdin goes to the null device: shell commands don't read interactive
+      // input, and a command that reads stdin (shell or PowerShell) should
+      // see EOF instead of blocking on an open pipe.
       stdio: usePipeMode
-        ? ['pipe', 'pipe', 'pipe']
-        : ['pipe', outputHandle?.fd, outputHandle?.fd],
+        ? ['ignore', 'pipe', 'pipe']
+        : ['ignore', outputHandle?.fd, outputHandle?.fd],
       // Don't pass the signal - we'll handle termination ourselves with tree-kill
       detached: provider.detached,
       // Prevent visible console window on Windows (no-op on other platforms)
