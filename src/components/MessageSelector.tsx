@@ -531,7 +531,9 @@ export function MessageSelector({
                   return (
                     <Box
                       key={msg.uuid}
-                      height={isFileHistoryEnabled ? 3 : 2}
+                      height={
+                        isCurrent ? 1 : isFileHistoryEnabled ? 3 : 2
+                      }
                       overflow="hidden"
                       width="100%"
                       flexDirection="row"
