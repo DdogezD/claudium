@@ -427,6 +427,26 @@ export function isEmptyCellAt(screen: Screen, x: number, y: number): boolean {
 }
 
 /**
+ * True when the cell at (x, y) displays no glyph — unwritten, a space, or a
+ * spacer cell — regardless of background/style. Hit-testing uses this instead
+ * of isEmptyCellAt: background fills (e.g. an expanded message row or a prompt
+ * box) write style onto blank cells, so the old "never written" check treated
+ * blank padding rows as clickable content.
+ */
+export function isBlankCellAt(screen: Screen, x: number, y: number): boolean {
+  if (x < 0 || y < 0 || x >= screen.width || y >= screen.height) return true
+  const ci = (y * screen.width + x) << 1
+  const charId = screen.cells[ci]!
+  if (charId === SPACER_CHAR_INDEX) {
+    // Second half of a wide glyph: still part of visible text.
+    const width = screen.cells[ci | 1]! & WIDTH_MASK
+    return width !== CellWidth.SpacerTail
+  }
+  if (charId === EMPTY_CHAR_INDEX) return true
+  return screen.charPool.get(charId) === ' '
+}
+
+/**
  * Check if a Cell (view object) represents an empty cell.
  */
 export function isCellEmpty(screen: Screen, cell: Cell): boolean {

@@ -30,7 +30,7 @@ import reconciler, { dispatcher, getLastCommitMs, getLastYogaMs, isDebugRepaints
 import renderNodeToOutput, { consumeFollowScroll, didLayoutShift } from './render-node-to-output.js';
 import { applyPositionedHighlight, type MatchPosition, scanPositions } from './render-to-screen.js';
 import createRenderer, { type Renderer } from './renderer.js';
-import { CellWidth, CharPool, cellAt, createScreen, HyperlinkPool, isEmptyCellAt, migrateScreenPools, StylePool } from './screen.js';
+import { CellWidth, CharPool, cellAt, createScreen, HyperlinkPool, isBlankCellAt, migrateScreenPools, StylePool } from './screen.js';
 import { applySearchHighlight } from './searchHighlight.js';
 import { applySelectionOverlay, captureScrolledRows, clearSelection, createSelectionState, extendSelection, type FocusMove, findPlainTextUrlAt, getSelectedText, hasSelection, moveFocus, type SelectionState, selectLineAt, selectWordAt, shiftAnchor, shiftSelection, shiftSelectionForFollow, startSelection, updateSelection } from './selection.js';
 import { isProgramStatusSupported, SYNC_OUTPUT_SUPPORTED, supportsExtendedKeys, type Terminal, writeDiffToTerminal } from './terminal.js';
@@ -1309,12 +1309,12 @@ export default class Ink {
    */
   dispatchClick(col: number, row: number): boolean {
     if (!this.altScreenActive) return false;
-    const blank = isEmptyCellAt(this.frontFrame.screen, col, row);
+    const blank = isBlankCellAt(this.frontFrame.screen, col, row);
     return dispatchClick(this.rootNode, col, row, blank);
   }
   dispatchRightClick(col: number, row: number): boolean {
     if (!this.altScreenActive) return false;
-    const blank = isEmptyCellAt(this.frontFrame.screen, col, row);
+    const blank = isBlankCellAt(this.frontFrame.screen, col, row);
     return dispatchRightClick(this.rootNode, col, row, blank);
   }
   dispatchHover(col: number, row: number): void {

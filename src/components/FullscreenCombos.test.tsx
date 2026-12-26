@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import chalk from 'chalk'
 import React from 'react'
 import { Writable } from 'node:stream'
 import { renderSync } from '../ink/root.js'
@@ -416,6 +417,58 @@ describe('fullscreen UI combinations', () => {
       await settle(200)
       expect(screenLines(view.ink).join('\n')).toContain('Read 10 lines')
     } finally {
+      view.app.unmount()
+    }
+  })
+
+  test('clicking blank padding inside an expanded group does not collapse it', async () => {
+    // Background fills write style onto blank padding rows. Those rows must
+    // stay non-interactive, while the summary text row still toggles.
+    const messages: Message[] = [
+      createUserMessage({ content: 'hi' }),
+      createAssistantMessage({
+        content: [
+          { type: 'tool_use', id: 'read-1', name: 'Read', input: { file_path: '/tmp/a.ts' } } as never,
+        ],
+      }),
+      createUserMessage({
+        content: [{ type: 'tool_result', tool_use_id: 'read-1', content: 'file content' }],
+        toolUseResult: {
+          type: 'text',
+          file: { filePath: '/tmp/a.ts', content: 'x', numLines: 10, startLine: 1, totalLines: 10 },
+        },
+      }),
+    ]
+    const savedChalkLevel = chalk.level
+    chalk.level = 3
+    const view = mountFullscreen({ messages })
+    try {
+      await settle(200)
+      view.ink.setAltScreenActive(true, false)
+      view.rerender()
+      await settle(120)
+      const before = screenLines(view.ink)
+      const summaryRow = before.findIndex(l => l.includes('Read 1 file'))
+      expect(summaryRow).toBeGreaterThanOrEqual(0)
+
+      // Expand via the summary text row.
+      expect(view.ink.dispatchClick(2, summaryRow)).toBe(true)
+      await settle(200)
+      expect(screenLines(view.ink).join('\n')).toContain('Read 10 lines')
+
+      // The blank padding row directly above the expanded item must not toggle.
+      const blankRow = summaryRow - 1
+      expect(before[blankRow]?.trim()).toBe('')
+      view.ink.dispatchClick(2, blankRow)
+      await settle(200)
+      expect(screenLines(view.ink).join('\n')).toContain('Read 10 lines')
+
+      // Clicking the summary text row again still collapses.
+      expect(view.ink.dispatchClick(2, summaryRow)).toBe(true)
+      await settle(200)
+      expect(screenLines(view.ink).join('\n')).not.toContain('Read 10 lines')
+    } finally {
+      chalk.level = savedChalkLevel
       view.app.unmount()
     }
   })
