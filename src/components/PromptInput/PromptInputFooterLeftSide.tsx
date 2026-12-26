@@ -43,6 +43,8 @@ import { useHasSelection, useSelection } from '../../ink/hooks/use-selection.js'
 import { getGlobalConfig } from '../../utils/config.js'
 import { getPlatform } from '../../utils/platform.js'
 
+const MODE_HINT_DURATION_MS = 5000
+
 type Props = {
   exitMessage: {
     show: boolean
@@ -207,12 +209,29 @@ function ModeIndicator({
     s => s.notifications.current?.key === 'kill-agents-confirm',
   )
   const setAppState = useSetAppState()
+  const currentMode = toolPermissionContext?.mode
   // Clickable footer hints reuse the keyboard handlers so both paths behave
   // the same. Undefined outside a KeybindingProvider (isolated tests).
   const hintInterrupt = useHintAction('chat:cancel', 'Chat')
   const hintToggleTodos = useHintAction('app:toggleTodos', 'Global')
   const hintKillAgents = useHintAction('chat:killAgents', 'Chat')
   const hintCycleMode = useHintAction('chat:cycleMode', 'Chat')
+  const [modeHover, setModeHover] = useState(false)
+  const [modeHint, setModeHint] = useState({
+    mode: currentMode,
+    visible: true,
+  })
+  const modeHintVisible = modeHint.visible || modeHint.mode !== currentMode
+
+  useEffect(() => {
+    setModeHint({ mode: currentMode, visible: true })
+    const timer = setTimeout(() => {
+      setModeHint(prev =>
+        prev.mode === currentMode ? { ...prev, visible: false } : prev,
+      )
+    }, MODE_HINT_DURATION_MS)
+    return () => clearTimeout(timer)
+  }, [currentMode])
 
   // Derive team info from teamContext (no filesystem I/O needed)
   // Match the same logic as TeamStatus to avoid trailing separator
@@ -227,8 +246,9 @@ function ModeIndicator({
     return <Text color="bashBorder">! for bash mode</Text>
   }
 
-  const currentMode = toolPermissionContext?.mode
-  const hasActiveMode = !isDefaultMode(currentMode)
+  // Every mode (including default) gets a clickable label so mouse-only users
+  // can cycle the permission mode without shift+tab.
+  const hasModeLabel = currentMode !== undefined
   const viewedTask = viewingAgentTaskId ? tasks[viewingAgentTaskId] : undefined
   const isViewingTeammate =
     viewSelectionMode === 'viewing-agent' &&
@@ -239,7 +259,7 @@ function ModeIndicator({
 
   // Count primary items (permission mode, background tasks, and teams)
   const primaryItemCount =
-    (hasActiveMode ? 1 : 0) +
+    (hasModeLabel ? 1 : 0) +
     (hasBackgroundTasks ? 1 : 0) +
     (hasTeams ? 1 : 0)
 
@@ -256,28 +276,40 @@ function ModeIndicator({
     hasInProcessTeammates || (!showSpinnerTree && isViewingTeammate)
 
   // Rendered before the tasks pill so a long pill label (e.g. ultraplan URL)
-  // doesn't push the mode indicator off-screen. The cycle hint is its own
-  // node (not nested in the colored Text) so it can be clicked.
-  const modePart =
-    currentMode && hasActiveMode ? (
-      <Box flexDirection="row">
-        <Text color={getModeColor(currentMode)} key="mode">
-          {permissionModeSymbol(currentMode)}{' '}
-          {permissionModeTitle(currentMode).toLowerCase()} on
-        </Text>
-        {shouldShowModeHint && (
-          <>
-            <Text dimColor> </Text>
-            <KeyboardShortcutHint
-              shortcut={modeCycleShortcut}
-              action="cycle"
-              parens
-              onClick={hintCycleMode}
-            />
-          </>
-        )}
-      </Box>
-    ) : null
+  // doesn't push the mode indicator off-screen. The label itself is the click
+  // target (hover inverts), while the shortcut hint only explains the key and
+  // fades a few seconds after a mode change or mount.
+  const modeLabel = !currentMode
+    ? ''
+    : isDefaultMode(currentMode)
+      ? 'manual approval on'
+      : `${permissionModeSymbol(currentMode)} ${permissionModeTitle(currentMode).toLowerCase()} on`
+  const modePart = currentMode ? (
+    <Box
+      flexDirection="row"
+      onClick={hintCycleMode}
+      onMouseEnter={hintCycleMode ? () => setModeHover(true) : undefined}
+      onMouseLeave={hintCycleMode ? () => setModeHover(false) : undefined}
+    >
+      <Text
+        color={modeHover && hintCycleMode ? 'text' : getModeColor(currentMode)}
+        bold={modeHover && !!hintCycleMode}
+        key="mode"
+      >
+        {modeLabel}
+      </Text>
+      {shouldShowModeHint && modeHintVisible && (
+        <>
+          <Text dimColor> </Text>
+          <KeyboardShortcutHint
+            shortcut={modeCycleShortcut}
+            action="cycle"
+            parens
+          />
+        </>
+      )}
+    </Box>
+  ) : null
 
   // Build parts array - exclude BackgroundTaskStatus when we have teammate pills
   // (teammate pills get their own row)
@@ -393,7 +425,13 @@ function ModeIndicator({
       />
     ) : null
 
-  if (parts.length === 0 && !goalPart && !tasksPart && !modePart && showHint) {
+  if (
+    parts.length === 0 &&
+    !goalPart &&
+    !tasksPart &&
+    (!modePart || isDefaultMode(currentMode)) &&
+    showHint
+  ) {
     parts.push(
       <KeyboardShortcutHint
         key="shortcuts-hint"

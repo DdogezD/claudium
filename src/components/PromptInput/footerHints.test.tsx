@@ -12,6 +12,13 @@ import { getMemoryFiles } from '../../utils/claudemd.js'
 import { resetSettingsCache } from '../../utils/settings/settingsCache.js'
 import { FullscreenLayout } from '../FullscreenLayout.js'
 import PromptInput from './PromptInput.js'
+import { KeybindingProvider } from '../../keybindings/KeybindingContext.js'
+import { DEFAULT_BINDINGS } from '../../keybindings/defaultBindings.js'
+import { parseBindings } from '../../keybindings/parser.js'
+import type {
+  KeybindingContextName,
+  ParsedKeystroke,
+} from '../../keybindings/types.js'
 
 ;(globalThis as { MACRO?: unknown }).MACRO ??= {
   VERSION: '0.0.0-test',
@@ -100,51 +107,81 @@ function mountPromptInput() {
   const stdout = makeStdout()
   const stdin = makeStdin()
   const scrollRef = { current: null as ScrollBoxHandle | null }
+  const handlerRegistryRef = {
+    current: new Map<
+      string,
+      Set<{
+        action: string
+        context: KeybindingContextName
+        handler: () => void
+      }>
+    >(),
+  }
+  const bindings = parseBindings(DEFAULT_BINDINGS)
+  const pendingChordRef: { current: ParsedKeystroke[] | null } = {
+    current: null,
+  }
   let helpOpenCalls = 0
   const element = (
     <AppStoreContext.Provider value={store}>
-      <AlternateScreen mouseTracking={true}>
-        <FullscreenLayout
-          scrollRef={scrollRef as never}
-          scrollable={<></>}
-          bottom={
-            <PromptInput
-              debug={false}
-              ideSelection={undefined}
-              toolPermissionContext={getEmptyToolPermissionContext()}
-              setToolPermissionContext={() => {}}
-              apiKeyStatus="valid"
-              commands={[]}
-              agents={[]}
-              isLoading={false}
-              verbose={false}
-              messages={[]}
-              input=""
-              onInputChange={() => {}}
-              mode="prompt"
-              onModeChange={() => {}}
-              stashedPrompt={undefined}
-              setStashedPrompt={() => {}}
-              onShowMessageSelector={() => {}}
-              mcpClients={[]}
-              pastedContents={{}}
-              setPastedContents={() => {}}
-              vimMode="INSERT"
-              setVimMode={() => {}}
-              showTasksDialog={false}
-              setShowTasksDialog={() => {}}
-              onExit={() => {}}
-              onSubmit={async () => {}}
-              isSearchingHistory={false}
-              setIsSearchingHistory={() => {}}
-              helpOpen={false}
-              setHelpOpen={() => {
-                helpOpenCalls++
-              }}
-            />
-          }
-        />
-      </AlternateScreen>
+      <KeybindingProvider
+        bindings={bindings}
+        pendingChordRef={pendingChordRef}
+        pendingChord={null}
+        setPendingChord={() => {}}
+        activeContexts={new Set<KeybindingContextName>()}
+        registerActiveContext={() => {}}
+        unregisterActiveContext={() => {}}
+        handlerRegistryRef={handlerRegistryRef}
+      >
+        <AlternateScreen mouseTracking={true}>
+          <FullscreenLayout
+            scrollRef={scrollRef as never}
+            scrollable={<></>}
+            bottom={
+              <PromptInput
+                debug={false}
+                ideSelection={undefined}
+                toolPermissionContext={getEmptyToolPermissionContext()}
+                setToolPermissionContext={toolPermissionContext => {
+                  store.setState(prev => ({
+                    ...prev,
+                    toolPermissionContext,
+                  }))
+                }}
+                apiKeyStatus="valid"
+                commands={[]}
+                agents={[]}
+                isLoading={false}
+                verbose={false}
+                messages={[]}
+                input=""
+                onInputChange={() => {}}
+                mode="prompt"
+                onModeChange={() => {}}
+                stashedPrompt={undefined}
+                setStashedPrompt={() => {}}
+                onShowMessageSelector={() => {}}
+                mcpClients={[]}
+                pastedContents={{}}
+                setPastedContents={() => {}}
+                vimMode="INSERT"
+                setVimMode={() => {}}
+                showTasksDialog={false}
+                setShowTasksDialog={() => {}}
+                onExit={() => {}}
+                onSubmit={async () => {}}
+                isSearchingHistory={false}
+                setIsSearchingHistory={() => {}}
+                helpOpen={false}
+                setHelpOpen={() => {
+                  helpOpenCalls++
+                }}
+              />
+            }
+          />
+        </AlternateScreen>
+      </KeybindingProvider>
     </AppStoreContext.Provider>
   )
   const app = renderSync(element, {
@@ -155,6 +192,7 @@ function mountPromptInput() {
   })
   return {
     app,
+    store,
     ink: instances.get(stdout) as unknown as InkLike,
     rerender: () => app.rerender(element),
     getHelpCalls: () => helpOpenCalls,
@@ -183,6 +221,46 @@ test('clicking the footer shortcuts hint opens the help menu', async () => {
 
     expect(view.ink.dispatchClick(col, row)).toBe(true)
     expect(view.getHelpCalls()).toBeGreaterThan(0)
+  } finally {
+    view.app.unmount()
+  }
+}, 15_000)
+
+test('manual mode shows a clickable mode label that cycles the mode', async () => {
+  const view = mountPromptInput()
+  try {
+    await settle(200)
+    view.ink.setAltScreenActive(true, true)
+    view.rerender()
+    await settle(150)
+
+    const lines = screenLines(view.ink)
+    const row = lines.findIndex(l => l.includes('manual approval on'))
+    expect(row).toBeGreaterThanOrEqual(0)
+    const col = lines[row]!.indexOf('manual approval on')
+    expect(col).toBeGreaterThanOrEqual(0)
+
+    expect(view.ink.dispatchClick(col, row)).toBe(true)
+    await settle(200)
+    expect(view.store.getState().toolPermissionContext.mode).not.toBe(
+      'default',
+    )
+  } finally {
+    view.app.unmount()
+  }
+}, 15_000)
+
+test('the cycle shortcut hint fades after a few seconds', async () => {
+  const view = mountPromptInput()
+  try {
+    await settle(200)
+    view.ink.setAltScreenActive(true, true)
+    view.rerender()
+    await settle(150)
+    expect(screenLines(view.ink).some(l => l.includes('to cycle'))).toBe(true)
+
+    await settle(5500)
+    expect(screenLines(view.ink).some(l => l.includes('to cycle'))).toBe(false)
   } finally {
     view.app.unmount()
   }
