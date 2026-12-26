@@ -1,6 +1,6 @@
 import { feature } from 'bun:bundle'
 import z from 'zod/v4'
-import { PAUSE_ICON } from '../../constants/figures.js'
+import { BLACK_CIRCLE, PAUSE_ICON } from '../../constants/figures.js'
 // Types extracted to src/types/permissions.ts to break import cycles
 import {
   EXTERNAL_PERMISSION_MODES,
@@ -45,8 +45,8 @@ const PERMISSION_MODE_CONFIG: Partial<
   default: {
     title: 'Default',
     shortTitle: 'Default',
-    symbol: '',
-    color: 'text',
+    symbol: BLACK_CIRCLE,
+    color: 'permission',
     external: 'default',
   },
   plan: {
