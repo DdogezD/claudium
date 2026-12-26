@@ -1,6 +1,6 @@
 import { feature } from 'bun:bundle'
 import z from 'zod/v4'
-import { BLACK_CIRCLE, PAUSE_ICON } from '../../constants/figures.js'
+import { BLACK_CIRCLE } from '../../constants/figures.js'
 // Types extracted to src/types/permissions.ts to break import cycles
 import {
   EXTERNAL_PERMISSION_MODES,
@@ -52,7 +52,7 @@ const PERMISSION_MODE_CONFIG: Partial<
   plan: {
     title: 'Plan Mode',
     shortTitle: 'Plan',
-    symbol: PAUSE_ICON,
+    symbol: BLACK_CIRCLE,
     color: 'planMode',
     external: 'plan',
   },
