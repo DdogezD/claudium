@@ -107,3 +107,24 @@ test('current prompt row does not reserve extra blank rows', async () => {
     app.unmount()
   }
 })
+
+test('message rows do not reserve an extra blank spacer row', async () => {
+  // File history is on by default, but the metadata row is only rendered
+  // once it has loaded. Previously every message item reserved 3 rows
+  // unconditionally, leaving a blank line between each pair.
+  const originalInteractive = true
+  setIsInteractive(originalInteractive)
+  delete process.env.CLAUDE_CODE_DISABLE_FILE_CHECKPOINTING
+  const { app, ink } = await renderSelector()
+  try {
+    const lines = screenLines(ink)
+    const first = lines.findIndex(line => line.includes('message 0'))
+    const second = lines.findIndex(line => line.includes('message 1'))
+    expect(first).toBeGreaterThanOrEqual(0)
+    expect(second).toBeGreaterThan(first)
+    // message row + code-change metadata row, no extra blank row in between.
+    expect(second - first).toBe(2)
+  } finally {
+    app.unmount()
+  }
+})
