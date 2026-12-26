@@ -281,19 +281,22 @@ function ModeIndicator({
   // fades a few seconds after a mode change or mount.
   const modeLabel = !currentMode
     ? ''
-    : isDefaultMode(currentMode)
-      ? 'manual approval on'
-      : `${permissionModeSymbol(currentMode)} ${permissionModeTitle(currentMode).toLowerCase()} on`
+    : `${permissionModeSymbol(currentMode)} ${
+        isDefaultMode(currentMode)
+          ? 'manual approval'
+          : permissionModeTitle(currentMode).toLowerCase()
+      } on`
+  const canCycleMode = !!hintCycleMode
   const modePart = currentMode ? (
     <Box
       flexDirection="row"
       onClick={hintCycleMode}
-      onMouseEnter={hintCycleMode ? () => setModeHover(true) : undefined}
-      onMouseLeave={hintCycleMode ? () => setModeHover(false) : undefined}
+      onMouseEnter={canCycleMode ? () => setModeHover(true) : undefined}
+      onMouseLeave={canCycleMode ? () => setModeHover(false) : undefined}
     >
       <Text
-        color={modeHover && hintCycleMode ? 'text' : getModeColor(currentMode)}
-        bold={modeHover && !!hintCycleMode}
+        color={getModeColor(currentMode)}
+        inverse={modeHover && canCycleMode}
         key="mode"
       >
         {modeLabel}
@@ -305,6 +308,7 @@ function ModeIndicator({
             shortcut={modeCycleShortcut}
             action="cycle"
             parens
+            dim
           />
         </>
       )}
