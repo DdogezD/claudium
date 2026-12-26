@@ -29,7 +29,6 @@ Session transcripts: \`${transcriptDir}\` (large JSONL files — grep narrowly, 
 - \`ls\` the memory directory to see what already exists
 - Read \`${ENTRYPOINT_NAME}\` to understand the current index
 - Skim existing topic files so you improve them rather than creating duplicates
-- If a \`sessions/\` subdirectory exists, review recent entries there
 
 ## Phase 2 — Gather recent signal
 
