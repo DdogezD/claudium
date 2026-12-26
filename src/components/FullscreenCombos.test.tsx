@@ -11,6 +11,7 @@ import { AdvisorTool } from '../tools/AdvisorTool/AdvisorTool.js'
 import type { Output as AdvisorOutput } from '../tools/AdvisorTool/schemas.js'
 import { isAdvisorResultTruncated } from '../tools/AdvisorTool/ui.js'
 import { GrepTool } from '../tools/GrepTool/GrepTool.js'
+import { PowerShellTool } from '../tools/PowerShellTool/PowerShellTool.js'
 import { createAssistantMessage, createUserMessage } from '../utils/messages.js'
 import { getMemoryFiles } from '../utils/claudemd.js'
 import { resetSettingsCache } from '../utils/settings/settingsCache.js'
@@ -469,6 +470,43 @@ describe('fullscreen UI combinations', () => {
       expect(screenLines(view.ink).join('\n')).not.toContain('Read 10 lines')
     } finally {
       chalk.level = savedChalkLevel
+      view.app.unmount()
+    }
+  })
+
+  test('powershell commands collapse like bash commands', async () => {
+    const messages: Message[] = [
+      createUserMessage({ content: 'run' }),
+      createAssistantMessage({
+        content: [
+          { type: 'tool_use', id: 'powershell-1', name: 'PowerShell', input: { command: 'npm test' } } as never,
+        ],
+      }),
+      createUserMessage({
+        content: [{ type: 'tool_result', tool_use_id: 'powershell-1', content: 'test output' }],
+        toolUseResult: {
+          stdout: 'test output',
+          stderr: '',
+          interrupted: false,
+          backgroundedByUser: false,
+          assistantAutoBackgrounded: false,
+          dangerouslyDisableSandbox: false,
+          noOutputExpected: false,
+          isImage: false,
+        },
+      }),
+    ]
+    const view = mountFullscreen({ messages, tools: [PowerShellTool] })
+    try {
+      await settle(200)
+      view.ink.setAltScreenActive(true, false)
+      view.rerender()
+      await settle(120)
+      const text = screenLines(view.ink).join('\n')
+      expect(text).toContain('Ran 1 command')
+      expect(text).not.toContain('PowerShell(npm test)')
+      expect(text).not.toContain('test output')
+    } finally {
       view.app.unmount()
     }
   })

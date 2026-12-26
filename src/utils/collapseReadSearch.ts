@@ -2,6 +2,7 @@ import type { UUID } from 'crypto'
 import { findToolByName, type Tools } from '../Tool.js'
 import { extractBashCommentLabel } from '../tools/BashTool/commentLabel.js'
 import { BASH_TOOL_NAME } from '../tools/BashTool/toolName.js'
+import { POWERSHELL_TOOL_NAME } from '../tools/PowerShellTool/toolName.js'
 import { FILE_EDIT_TOOL_NAME } from '../tools/FileEditTool/constants.js'
 import { FILE_WRITE_TOOL_NAME } from '../tools/FileWriteTool/prompt.js'
 import { REPL_TOOL_NAME } from '../tools/REPLTool/constants.js'
@@ -203,12 +204,14 @@ export function getToolSearchOrReadInfo(
   )
   const isList = result.isList ?? false
   const isCollapsible = result.isSearch || result.isRead || isList
-  // Under fullscreen mode, non-search/read Bash commands are also collapsible
-  // as their own category — "Ran N bash commands" instead of breaking the group.
+  // Under fullscreen mode, non-search/read shell commands are also collapsible
+  // as their own category — "Ran N commands" instead of breaking the group.
+  // Applies to both Bash and PowerShell so either shell folds identically.
+  const isShellTool =
+    toolName === BASH_TOOL_NAME || toolName === POWERSHELL_TOOL_NAME
   return {
     isCollapsible:
-      isCollapsible ||
-      (isFullscreenEnvEnabled() ? toolName === BASH_TOOL_NAME : false),
+      isCollapsible || (isFullscreenEnvEnabled() ? isShellTool : false),
     isSearch: result.isSearch,
     isRead: result.isRead,
     isList,
@@ -217,7 +220,7 @@ export function getToolSearchOrReadInfo(
     isAbsorbedSilently: false,
     ...(tool.isMcp && { mcpServerName: tool.mcpInfo?.serverName }),
     isBash: isFullscreenEnvEnabled()
-      ? !isCollapsible && toolName === BASH_TOOL_NAME
+      ? !isCollapsible && isShellTool
       : undefined,
   }
 }

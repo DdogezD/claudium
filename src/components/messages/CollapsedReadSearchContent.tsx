@@ -493,7 +493,7 @@ export function CollapsedReadSearchContent({
     }
     nonMemParts.push(
       <Text key="bash">
-        {verb} <Text bold>{bashCount}</Text> bash{' '}
+        {verb} <Text bold>{bashCount}</Text>{' '}
         {bashCount === 1 ? 'command' : 'commands'}
       </Text>,
     )
