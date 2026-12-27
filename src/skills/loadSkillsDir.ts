@@ -278,6 +278,7 @@ export function createSkillCommand({
   userInvocable,
   source,
   baseDir,
+  filePath,
   loadedFrom,
   hooks,
   executionContext,
@@ -301,6 +302,7 @@ export function createSkillCommand({
   userInvocable: boolean
   source: PromptCommand['source']
   baseDir: string | undefined
+  filePath?: string
   loadedFrom: LoadedFrom
   hooks: HooksSettings | undefined
   executionContext: 'inline' | 'fork' | undefined
@@ -336,6 +338,7 @@ export function createSkillCommand({
     loadedFrom,
     hooks,
     skillRoot: baseDir,
+    filePath,
     async getPromptForCommand(args, toolUseContext) {
       let finalContent = baseDir
         ? `Base directory for this skill: ${baseDir}\n\n${markdownContent}`
@@ -459,6 +462,7 @@ async function loadSkillsFromSkillsDir(
             markdownContent,
             source,
             baseDir: skillDirPath,
+            filePath: skillFilePath,
             loadedFrom: 'skills',
             paths,
           }),
@@ -600,6 +604,7 @@ async function loadSkillsFromCommandsDir(
             markdownContent: content,
             source,
             baseDir: skillDirectory,
+            filePath,
             loadedFrom: 'commands_DEPRECATED',
             paths: undefined,
           }),

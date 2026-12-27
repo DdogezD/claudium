@@ -34,6 +34,7 @@ import { isOfficialMarketplaceName, parsePluginIdentifier } from '../plugins/plu
 import { isRestrictedToPluginOnly, isSourceAdminTrusted } from '../settings/pluginOnlyPolicy.js';
 import { parseSlashCommand } from '../slashCommandParsing.js';
 import { recordSkillUsage } from '../suggestions/skillUsageTracking.js';
+import { isSkillDisabled } from '../../skills/disabledSkills.js';
 import { getAssistantMessageContentLength } from '../tokens.js';
 import { createAgentId } from '../uuid.js';
 import type { ProcessUserInputBaseResult, ProcessUserInputContext } from './processUserInput.js';
@@ -301,6 +302,21 @@ async function getMessagesForSlashCommand(commandName: string, args: string, set
   // Track skill usage for ranking (only for prompt commands that are user-invocable)
   if (command.type === 'prompt' && command.userInvocable !== false) {
     recordSkillUsage(commandName);
+  }
+
+  if (isSkillDisabled(command)) {
+    return {
+      messages: [createUserMessage({
+        content: prepareUserContent({
+          inputString: `/${commandName}`,
+          precedingInputBlocks
+        })
+      }), createUserMessage({
+        content: `Skill "${commandName}" is disabled. Run /skills to enable it.`
+      })],
+      shouldQuery: false,
+      command
+    };
   }
 
   // Check if the command is user-invocable

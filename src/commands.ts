@@ -81,6 +81,7 @@ import {
   getDynamicSkills,
 } from './skills/loadSkillsDir.js'
 import { getBundledSkills } from './skills/bundledSkills.js'
+import { isSkillCommand, isSkillDisabled } from './skills/disabledSkills.js'
 import { getBuiltinPluginSkillCommands } from './plugins/builtinPlugins.js'
 import {
   getPluginCommands,
@@ -340,9 +341,9 @@ export async function getCommands(cwd: string): Promise<Command[]> {
   const dynamicSkills = getDynamicSkills()
 
   // Build base commands without dynamic skills
-  const baseCommands = allCommands.filter(
-    _ => meetsAvailabilityRequirement(_) && isCommandEnabled(_),
-  )
+  const baseCommands = allCommands
+    .filter(_ => meetsAvailabilityRequirement(_) && isCommandEnabled(_))
+    .map(hideDisabledSkill)
 
   if (dynamicSkills.length === 0) {
     return baseCommands
@@ -350,12 +351,14 @@ export async function getCommands(cwd: string): Promise<Command[]> {
 
   // Dedupe dynamic skills - only add if not already present
   const baseCommandNames = new Set(baseCommands.map(c => c.name))
-  const uniqueDynamicSkills = dynamicSkills.filter(
-    s =>
-      !baseCommandNames.has(s.name) &&
-      meetsAvailabilityRequirement(s) &&
-      isCommandEnabled(s),
-  )
+  const uniqueDynamicSkills = dynamicSkills
+    .filter(
+      s =>
+        !baseCommandNames.has(s.name) &&
+        meetsAvailabilityRequirement(s) &&
+        isCommandEnabled(s),
+    )
+    .map(hideDisabledSkill)
 
   if (uniqueDynamicSkills.length === 0) {
     return baseCommands
@@ -405,6 +408,12 @@ export function getMcpSkillCommands(
   return []
 }
 
+function hideDisabledSkill(cmd: Command): Command {
+  return isSkillCommand(cmd) && isSkillDisabled(cmd) && !cmd.isHidden
+    ? { ...cmd, isHidden: true }
+    : cmd
+}
+
 // SkillTool shows ALL prompt-based commands that the model can invoke
 // This includes both skills (from /skills/) and commands (from /commands/)
 export const getSkillToolCommands = memoize(
@@ -414,6 +423,7 @@ export const getSkillToolCommands = memoize(
       cmd =>
         cmd.type === 'prompt' &&
         !cmd.disableModelInvocation &&
+        !isSkillDisabled(cmd) &&
         cmd.source !== 'builtin' &&
         // Always include skills from /skills/ dirs, bundled skills, and legacy /commands/ entries
         // (they all get an auto-derived description from the first line if frontmatter is missing).
@@ -437,6 +447,7 @@ export const getSlashCommandToolSkills = memoize(
       return allCommands.filter(
         cmd =>
           cmd.type === 'prompt' &&
+          !isSkillDisabled(cmd) &&
           cmd.source !== 'builtin' &&
           (cmd.hasUserSpecifiedDescription || cmd.whenToUse) &&
           (cmd.loadedFrom === 'skills' ||

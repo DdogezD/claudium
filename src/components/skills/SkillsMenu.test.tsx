@@ -1,4 +1,7 @@
-import { afterEach, expect, mock, test } from 'bun:test'
+import { afterEach, beforeEach, expect, mock, test } from 'bun:test'
+import fs from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { PassThrough, Writable } from 'node:stream'
 import stripAnsi from 'strip-ansi'
 import { type Command } from '../../commands.js'
@@ -7,7 +10,28 @@ import { DEFAULT_BINDINGS } from '../../keybindings/defaultBindings.js'
 import { KeybindingProvider } from '../../keybindings/KeybindingContext.js'
 import { parseBindings } from '../../keybindings/parser.js'
 import type { KeybindingContextName, ParsedKeystroke } from '../../keybindings/types.js'
+import { getDisabledSkillNames } from '../../skills/disabledSkills.js'
+import { resetSettingsCache } from '../../utils/settings/settingsCache.js'
 import { filterSkills, SkillsMenu } from './SkillsMenu.js'
+
+const originalConfigDir = process.env.CLAUDE_CONFIG_DIR
+let configRoot: string
+
+beforeEach(() => {
+  configRoot = fs.mkdtempSync(join(tmpdir(), 'claudium-skills-menu-'))
+  process.env.CLAUDE_CONFIG_DIR = configRoot
+  resetSettingsCache()
+})
+
+afterEach(() => {
+  resetSettingsCache()
+  if (originalConfigDir === undefined) {
+    delete process.env.CLAUDE_CONFIG_DIR
+  } else {
+    process.env.CLAUDE_CONFIG_DIR = originalConfigDir
+  }
+  fs.rmSync(configRoot, { recursive: true, force: true })
+})
 
 function makeSkill(overrides: Partial<Command> & { name: string }): Command {
   return {
@@ -190,4 +214,82 @@ test('SkillsMenu escape cancels and calls onExit', async () => {
   expect(menu.onExit).toHaveBeenCalledWith('Skills dialog dismissed', {
     display: 'system',
   })
+})
+
+test('SkillsMenu Enter opens actions and Load now emits the slash command', async () => {
+  const menu = mountSkills(sampleCommands, mock(() => {}))
+  await waitFor(() => menu.output.includes('deploy'))
+
+  // deploy is selected by default (alphabetical within group)
+  menu.send('\r')
+  await waitFor(() => menu.output.includes('Load now'))
+  expect(menu.output).toContain('Disable skill')
+  expect(menu.output).toContain('Delete skill')
+
+  menu.send('\r')
+  await waitFor(() => menu.onExit.mock.calls.length > 0)
+  expect(menu.onExit).toHaveBeenCalledWith(undefined, {
+    display: 'skip',
+    nextInput: '/deploy',
+    submitNextInput: true,
+  })
+})
+
+test('SkillsMenu toggles disabled state and marks the row', async () => {
+  const menu = mountSkills(sampleCommands)
+  await waitFor(() => menu.output.includes('deploy'))
+
+  menu.send('\r')
+  await waitFor(() => menu.output.includes('Disable skill'))
+  // Move down to Disable skill then confirm
+  menu.send('\x1b[B')
+  await waitFor(() => menu.output.includes('❯ Disable skill'))
+  menu.send('\r')
+  await waitFor(() => menu.output.includes('Disabled skill deploy'))
+
+  expect(getDisabledSkillNames()).toEqual(['deploy'])
+  const saved = JSON.parse(
+    fs.readFileSync(join(configRoot, 'settings.json'), 'utf8'),
+  )
+  expect(saved.disabledSkills).toEqual(['deploy'])
+
+  // Enable is now the available action
+  await waitFor(() => menu.output.includes('Enable skill'))
+
+  // Back to list: the skill row shows the disabled marker
+  menu.send('\x1b')
+  await waitFor(
+    () => menu.output.includes('Skills') && menu.output.includes('disabled'),
+  )
+})
+
+test('SkillsMenu delete confirmation removes a file-backed skill', async () => {
+  const skillDir = join(configRoot, 'skills', 'deploy')
+  fs.mkdirSync(skillDir, { recursive: true })
+  const skillFile = join(skillDir, 'SKILL.md')
+  fs.writeFileSync(
+    skillFile,
+    '---\nname: deploy\ndescription: Deploy app\n---\nBody\n',
+  )
+  const deletable = makeSkill({
+    name: 'deploy',
+    description: 'Deploy application',
+    filePath: skillFile,
+  })
+  const menu = mountSkills([deletable])
+  await waitFor(() => menu.output.includes('deploy'))
+
+  menu.send('\r')
+  await waitFor(() => menu.output.includes('Delete skill'))
+  // Load now -> Disable skill -> Delete skill
+  menu.send('\x1b[B')
+  await waitFor(() => menu.output.includes('❯ Disable skill'))
+  menu.send('\x1b[B')
+  await waitFor(() => menu.output.includes('❯ Delete skill'))
+  menu.send('\r')
+  await waitFor(() => menu.output.includes('Are you sure you want to delete'))
+
+  menu.send('\r')
+  await waitFor(() => !fs.existsSync(skillDir))
+  expect(menu.output).toContain('Deleted skill deploy')
 })

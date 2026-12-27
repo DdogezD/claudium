@@ -579,6 +579,13 @@ export const SettingsSchema = lazySchema(() =>
         .boolean()
         .optional()
         .describe('Disable bundled skills and their built-in slash commands'),
+      // Individual skills hidden from the model and slash commands
+      disabledSkills: z
+        .array(z.string())
+        .optional()
+        .describe(
+          'Names of skills disabled from /skills; they stay installed but are hidden from the model and slash commands',
+        ),
       // Which shell backs input-box `!` (see docs/design/ps-shell-selection.md §4.2)
       defaultShell: z
         .enum(['bash', 'powershell'])

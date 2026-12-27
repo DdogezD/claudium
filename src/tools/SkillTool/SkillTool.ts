@@ -46,6 +46,7 @@ import { lazySchema } from '../../utils/lazySchema.js'
 import { normalizeMessages } from '../../utils/messages.js'
 import { resolveFrontmatterModel } from '../../utils/model/frontmatterModel.js'
 import { recordSkillUsage } from '../../utils/suggestions/skillUsageTracking.js'
+import { isSkillDisabled } from '../../skills/disabledSkills.js'
 import { createAgentId } from '../../utils/uuid.js'
 import { runAgent } from '../AgentTool/runAgent.js'
 import {
@@ -289,6 +290,14 @@ export const SkillTool: Tool<InputSchema, Output, Progress> = buildTool({
         result: false,
         message: `Unknown skill: ${normalizedCommandName}`,
         errorCode: 2,
+      }
+    }
+
+    if (isSkillDisabled(foundCommand)) {
+      return {
+        result: false,
+        message: `Skill ${normalizedCommandName} is disabled. Run /skills to enable it.`,
+        errorCode: 6,
       }
     }
 
@@ -672,6 +681,7 @@ const SAFE_SKILL_PROPERTIES = new Set([
   'pluginInfo',
   'disableNonInteractive',
   'skillRoot',
+  'filePath',
   'context',
   'agent',
   'getPromptForCommand',
