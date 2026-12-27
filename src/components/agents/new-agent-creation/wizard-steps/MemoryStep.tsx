@@ -7,7 +7,7 @@ import {
   loadAgentMemoryPrompt,
 } from '../../../../tools/AgentTool/agentMemory.js'
 import { Select } from '../../../CustomSelect/select.js'
-import { ScreenHints } from '../../../design-system/DialogHints.js'
+import { ScreenHints, backHint } from '../../../design-system/DialogHints.js'
 import { useWizard } from '../../../wizard/index.js'
 import { WizardDialogLayout } from '../../../wizard/WizardDialogLayout.js'
 import type { AgentWizardData } from '../types.js'
@@ -79,16 +79,7 @@ export function MemoryStep(): ReactNode {
           hints={[
             { shortcut: '↑↓', action: 'navigate', kind: 'navigate' },
             { shortcut: 'Enter', action: 'select', kind: 'action' },
-            {
-              keybinding: {
-                action: 'confirm:no',
-                context: 'Confirmation',
-                fallback: 'Esc',
-              },
-              action: 'go back',
-              kind: 'back',
-              onClick: goBack,
-            },
+            backHint({ onClick: goBack }),
           ]}
         />
       }

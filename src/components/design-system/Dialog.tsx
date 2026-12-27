@@ -107,7 +107,7 @@ export function Dialog({
         action="confirm:no"
         context="Confirmation"
         fallback="Esc"
-        description="cancel"
+        description="close"
         onClick={onCancel}
       />
     </Byline>

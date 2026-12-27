@@ -2,7 +2,11 @@ import figures from 'figures'
 import * as React from 'react'
 import { useEffect, useRef, useState } from 'react'
 
-import { DialogHints } from '../../components/design-system/DialogHints.js'
+import {
+  backHint,
+  cancelHint,
+  DialogHints,
+} from '../../components/design-system/DialogHints.js'
 // eslint-disable-next-line custom-rules/prefer-use-keybindings -- useInput needed for marketplace-specific u/r shortcuts and y/n confirmation not in keybinding schema
 import { Box, Text, useInput } from '../../ink.js'
 import {
@@ -657,16 +661,7 @@ export function ManageMarketplaces({
                 kind: 'action',
                 onClick: handleListSelect,
               },
-              {
-                keybinding: {
-                  action: 'confirm:no',
-                  context: 'Confirmation',
-                  fallback: 'Esc',
-                },
-                action: 'go back',
-                kind: 'back',
-                onClick: handleListBack,
-              },
+              backHint({ onClick: handleListBack }),
             ]}
           />
         </Box>
@@ -841,16 +836,7 @@ export function ManageMarketplaces({
                   kind: 'action',
                   onClick: handleDetailsSelect,
                 },
-                {
-                  keybinding: {
-                    action: 'confirm:no',
-                    context: 'Confirmation',
-                    fallback: 'Esc',
-                  },
-                  action: 'go back',
-                  kind: 'back',
-                  onClick: handleDetailsBack,
-                },
+                backHint({ onClick: handleDetailsBack }),
               ]}
             />
           )}
@@ -1032,16 +1018,9 @@ function ManageMarketplacesKeyHints({
             kind: 'action',
             onClick: onRemoveShortcut,
           },
-          {
-            keybinding: {
-              action: 'confirm:no',
-              context: 'Confirmation',
-              fallback: 'Esc',
-            },
-            action: hasPendingActions ? 'cancel' : 'go back',
-            kind: hasPendingActions ? 'close' : 'back',
-            onClick: hasPendingActions ? onCancelPending : onGoBack,
-          },
+          hasPendingActions
+            ? cancelHint({ onClick: onCancelPending })
+            : backHint({ onClick: onGoBack }),
         ]}
       />
     </Box>

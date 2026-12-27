@@ -9,7 +9,7 @@ import { getFsImplementation, safeResolvePath } from '../../../utils/fsOperation
 import { expandPath } from '../../../utils/path.js';
 import type { CompletionType } from '../../../utils/unaryLogging.js';
 import { Select } from '../../CustomSelect/index.js';
-import { ScreenHints } from '../../design-system/DialogHints.js';
+import { ScreenHints, cancelHint } from '../../design-system/DialogHints.js';
 import { ShowInIDEPrompt } from '../../ShowInIDEPrompt.js';
 import { usePermissionRequestLogging } from '../hooks.js';
 import { PermissionDialog } from '../PermissionDialog.js';
@@ -197,12 +197,7 @@ export function FilePermissionDialog<T extends ToolInput = ToolInput>({
       <Box paddingX={1} marginTop={1}>
         <ScreenHints
           hints={[
-            {
-              shortcut: 'Esc',
-              action: 'cancel',
-              kind: 'close',
-              onClick: () => onChange({ type: 'reject' }),
-            },
+            cancelHint({ onClick: () => onChange({ type: 'reject' }) }),
             (focusedOption === 'yes' && !yesInputMode || focusedOption === 'no' && !noInputMode) && {
               shortcut: 'Tab',
               action: 'amend',

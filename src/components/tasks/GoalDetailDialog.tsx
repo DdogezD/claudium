@@ -10,6 +10,7 @@ import {
 } from '../../services/goal/goalState.js'
 import { formatDuration } from '../../utils/format.js'
 import { Dialog } from '../design-system/Dialog.js'
+import { closeHint, backHint } from '../design-system/DialogHints.js'
 
 type Props = {
   goal: GoalState
@@ -78,12 +79,7 @@ export function GoalDetailDialog({
         onCancel={handleClose}
         color="background"
         hints={[
-          onBack && {
-            shortcut: '←',
-            action: 'go back',
-            kind: 'back',
-            onClick: onBack,
-          },
+          onBack && backHint({ onClick: onBack, shortcut: '←' }),
           onResume && {
             shortcut: 'r',
             action: 'resume',
@@ -96,12 +92,7 @@ export function GoalDetailDialog({
             kind: 'action',
             onClick: () => onEditGoal(goal.condition),
           },
-          {
-            shortcut: 'Esc/Enter/Space',
-            action: 'close',
-            kind: 'close',
-            onClick: handleClose,
-          },
+          closeHint({ onClick: handleClose }),
           onStop && {
             shortcut: 'x',
             action: 'stop',

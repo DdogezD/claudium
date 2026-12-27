@@ -52,7 +52,7 @@ import { useKeybindings } from '../../keybindings/useKeybinding.js'
 import { useShortcutDisplay } from '../../keybindings/useShortcutDisplay.js'
 import { count } from '../../utils/array.js'
 import { Dialog } from '../design-system/Dialog.js'
-import type { HintEntry } from '../design-system/DialogHints.js'
+import { closeHint, type HintEntry } from '../design-system/DialogHints.js'
 import { AsyncAgentDetailDialog } from './AsyncAgentDetailDialog.js'
 import { BackgroundTask as BackgroundTaskComponent } from './BackgroundTask.js'
 import { MemoryConsolidationDetailDialog } from './MemoryConsolidationDetailDialog.js'
@@ -714,12 +714,7 @@ export function TasksDialog({
           },
         ]
       : []),
-    {
-      shortcut: '←/Esc',
-      action: 'close',
-      kind: 'close',
-      onClick: handleCancel,
-    },
+    closeHint({ onClick: handleCancel }),
   ]
 
   return (

@@ -2,7 +2,7 @@ import React, { type ReactNode } from 'react'
 import { Box } from '../../../../ink.js'
 import { useKeybinding } from '../../../../keybindings/useKeybinding.js'
 import type { AgentColorName } from '../../../../tools/AgentTool/agentColorManager.js'
-import { ScreenHints } from '../../../design-system/DialogHints.js'
+import { ScreenHints, backHint } from '../../../design-system/DialogHints.js'
 import { useWizard } from '../../../wizard/index.js'
 import { WizardDialogLayout } from '../../../wizard/WizardDialogLayout.js'
 import { ColorPicker } from '../../ColorPicker.js'
@@ -46,16 +46,7 @@ export function ColorStep(): ReactNode {
           hints={[
             { shortcut: '↑↓', action: 'navigate', kind: 'navigate' },
             { shortcut: 'Enter', action: 'select', kind: 'action' },
-            {
-              keybinding: {
-                action: 'confirm:no',
-                context: 'Confirmation',
-                fallback: 'Esc',
-              },
-              action: 'go back',
-              kind: 'back',
-              onClick: goBack,
-            },
+            backHint({ onClick: goBack }),
           ]}
         />
       }

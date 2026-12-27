@@ -6,11 +6,14 @@ import { type DiffData, useDiffData } from '../../hooks/useDiffData.js'
 import { type TurnDiff, useTurnDiffs } from '../../hooks/useTurnDiffs.js'
 import { Box, Text } from '../../ink.js'
 import { useKeybindings } from '../../keybindings/useKeybinding.js'
-import { useShortcutDisplay } from '../../keybindings/useShortcutDisplay.js'
 import type { Message } from '../../types/message.js'
 import { plural } from '../../utils/stringUtils.js'
 import { Dialog } from '../design-system/Dialog.js'
-import type { HintEntry } from '../design-system/DialogHints.js'
+import {
+  backHint,
+  closeHint,
+  type HintEntry,
+} from '../design-system/DialogHints.js'
 import { DiffDetailView } from './DiffDetailView.js'
 import { DiffFileList } from './DiffFileList.js'
 
@@ -198,11 +201,6 @@ export function DiffDialog({ messages, onDone }: Props): React.ReactNode {
       </Box>
     ) : null
 
-  const dismissShortcut = useShortcutDisplay(
-    'diff:dismiss',
-    'DiffDialog',
-    'esc',
-  )
   // Determine the appropriate message when no files are shown
   const emptyMessage = (() => {
     if (diffData.loading) {
@@ -261,26 +259,25 @@ export function DiffDialog({ messages, onDone }: Props): React.ReactNode {
               }
             },
           },
-          {
-            shortcut: dismissShortcut,
-            action: 'close',
-            kind: 'close',
+          closeHint({
+            keybinding: {
+              action: 'diff:dismiss',
+              context: 'DiffDialog',
+              fallback: 'Esc',
+            },
             onClick: handleDismiss,
-          },
+          }),
         ]
       : [
-          {
-            shortcut: '←',
-            action: 'back',
-            kind: 'back',
-            onClick: () => setViewMode('list'),
-          },
-          {
-            shortcut: dismissShortcut,
-            action: 'close',
-            kind: 'close',
+          backHint({ shortcut: '←', onClick: () => setViewMode('list') }),
+          closeHint({
+            keybinding: {
+              action: 'diff:dismiss',
+              context: 'DiffDialog',
+              fallback: 'Esc',
+            },
             onClick: handleCancel,
-          },
+          }),
         ]
 
   return (

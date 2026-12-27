@@ -7,6 +7,7 @@ import {
 import type { Tool } from '../../Tool.js'
 import { Dialog } from '../design-system/Dialog.js'
 import type { ServerInfo } from './types.js'
+import { backHint } from '../design-system/DialogHints.js'
 
 type Props = {
   tool: Tool
@@ -71,16 +72,7 @@ export function MCPToolDetailView({
       subtitle={server.name}
       onCancel={onBack}
       hints={[
-        {
-          keybinding: {
-            action: 'confirm:no',
-            context: 'Confirmation',
-            fallback: 'Esc',
-          },
-          action: 'go back',
-          kind: 'back',
-          onClick: onBack,
-        },
+        backHint({ onClick: onBack }),
       ]}
     >
       <Box flexDirection="column">

@@ -8,7 +8,7 @@ import { getCwd } from '../utils/cwd.js';
 import { writeFileSync_DEPRECATED } from '../utils/slowOperations.js';
 import { Select } from './CustomSelect/select.js';
 import { Dialog } from './design-system/Dialog.js';
-import type { HintEntry } from './design-system/DialogHints.js';
+import { backHint, cancelHint, type HintEntry } from './design-system/DialogHints.js';
 import TextInput from './TextInput.js';
 type ExportDialogProps = {
   content: string;
@@ -100,26 +100,8 @@ export function ExportDialog({
         action: 'save',
         kind: 'action',
         onClick: handleFilenameSubmit
-      }, {
-        keybinding: {
-          action: 'confirm:no',
-          context: 'Confirmation',
-          fallback: 'Esc'
-        },
-        action: 'go back',
-        kind: 'back',
-        onClick: handleGoBack
-      }]
-    : [{
-        keybinding: {
-          action: 'confirm:no',
-          context: 'Confirmation',
-          fallback: 'Esc'
-        },
-        action: 'cancel',
-        kind: 'close',
-        onClick: handleCancel
-      }];
+      }, backHint({ onClick: handleGoBack })]
+    : [cancelHint({ onClick: handleCancel })];
 
   // Use Settings context so 'n' key doesn't cancel (allows typing 'n' in filename input)
   useKeybinding('confirm:no', handleCancel, {

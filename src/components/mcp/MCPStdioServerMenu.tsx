@@ -10,7 +10,7 @@ import { useAppState } from '../../state/AppState.js';
 import { errorMessage } from '../../utils/errors.js';
 import { capitalize } from '../../utils/stringUtils.js';
 import { Select } from '../CustomSelect/index.js';
-import { DialogHints } from '../design-system/DialogHints.js';
+import { DialogHints, backHint } from '../design-system/DialogHints.js';
 import { Spinner } from '../Spinner.js';
 import { CapabilitiesSection } from './CapabilitiesSection.js';
 import type { StdioServerInfo } from './types.js';
@@ -168,12 +168,7 @@ export function MCPStdioServerMenu({
           hints={[
             { shortcut: '↑↓', action: 'navigate', kind: 'navigate' },
             { shortcut: 'Enter', action: 'select', kind: 'action' },
-            {
-              keybinding: { action: 'confirm:no', context: 'Confirmation', fallback: 'Esc' },
-              action: 'back',
-              kind: 'back',
-              onClick: onCancel
-            }
+            backHint({ onClick: onCancel })
           ]}
         />
       </Box>

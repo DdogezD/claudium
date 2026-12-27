@@ -1,7 +1,7 @@
 import figures from 'figures'
 import * as React from 'react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { DialogHints } from '../../components/design-system/DialogHints.js'
+import { DialogHints, backHint } from '../../components/design-system/DialogHints.js'
 import { SearchBox } from '../../components/SearchBox.js'
 import { useSearchInput } from '../../hooks/useSearchInput.js'
 import { useTerminalSize } from '../../hooks/useTerminalSize.js'
@@ -640,16 +640,7 @@ export function DiscoverPlugins({
                 kind: 'action',
                 onClick: handleDetailsSelect,
               },
-              {
-                keybinding: {
-                  action: 'confirm:no',
-                  context: 'Confirmation',
-                  fallback: 'Esc',
-                },
-                action: 'back',
-                kind: 'back',
-                onClick: handleDetailsBack,
-              },
+              backHint({ onClick: handleDetailsBack }),
             ]}
           />
         </Box>
@@ -669,16 +660,7 @@ export function DiscoverPlugins({
           <DialogHints
             italic
             hints={[
-              {
-                keybinding: {
-                  action: 'confirm:no',
-                  context: 'Confirmation',
-                  fallback: 'Esc',
-                },
-                action: 'go back',
-                kind: 'back',
-                onClick: handleListBack,
-              },
+              backHint({ onClick: handleListBack }),
             ]}
           />
         </Box>
@@ -866,16 +848,7 @@ function DiscoverPluginsKeyHint({
           kind: 'action',
           onClick: onDetails,
         },
-        {
-          keybinding: {
-            action: 'confirm:no',
-            context: 'Confirmation',
-            fallback: 'Esc',
-          },
-          action: 'back',
-          kind: 'back',
-          onClick: onBack,
-        },
+        backHint({ onClick: onBack }),
       ]}
     />
   )

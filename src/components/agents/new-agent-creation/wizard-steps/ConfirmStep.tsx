@@ -8,7 +8,7 @@ import { getMemoryScopeDisplay } from '../../../../tools/AgentTool/agentMemory.j
 import type { AgentDefinition } from '../../../../tools/AgentTool/loadAgentsDir.js'
 import { truncateToWidth } from '../../../../utils/format.js'
 import { getAgentModelDisplay } from '../../../../utils/model/agent.js'
-import { ScreenHints } from '../../../design-system/DialogHints.js'
+import { ScreenHints, cancelHint } from '../../../design-system/DialogHints.js'
 import { useWizard } from '../../../wizard/index.js'
 import { WizardDialogLayout } from '../../../wizard/WizardDialogLayout.js'
 import { getNewRelativeAgentFilePath } from '../../agentFileUtils.js'
@@ -84,16 +84,7 @@ export function ConfirmStep({
               kind: 'action',
               onClick: onSaveAndEdit,
             },
-            {
-              keybinding: {
-                action: 'confirm:no',
-                context: 'Confirmation',
-                fallback: 'Esc',
-              },
-              action: 'cancel',
-              kind: 'close',
-              onClick: goBack,
-            },
+            cancelHint({ onClick: goBack }),
           ]}
         />
       }

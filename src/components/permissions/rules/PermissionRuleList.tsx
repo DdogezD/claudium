@@ -34,7 +34,7 @@ import {
 } from '../../../utils/permissions/permissions.js'
 import type { UnreachableRule } from '../../../utils/permissions/shadowedRuleDetection.js'
 import { jsonStringify } from '../../../utils/slowOperations.js'
-import { ScreenHints } from '../../design-system/DialogHints.js'
+import { ScreenHints, cancelHint } from '../../design-system/DialogHints.js'
 import { Pane } from '../../design-system/Pane.js'
 import {
   Tab,
@@ -104,12 +104,7 @@ function RuleDetails({
       <ScreenHints
         exitState={exitState}
         hints={[
-          {
-            shortcut: 'Esc',
-            action: 'cancel',
-            kind: 'close',
-            onClick: onCancel,
-          },
+          cancelHint({ onClick: onCancel }),
         ]}
       />
     </Box>
@@ -796,12 +791,7 @@ export function PermissionRuleList({
                       action: 'return',
                       kind: 'navigate',
                     },
-                    {
-                      shortcut: 'Esc',
-                      action: 'cancel',
-                      kind: 'close',
-                      onClick: handleRulesCancel,
-                    },
+                    cancelHint({ onClick: handleRulesCancel }),
                   ]
                 : isSearchMode
                   ? [
@@ -855,12 +845,7 @@ export function PermissionRuleList({
                           action: 'switch',
                           kind: 'navigate',
                         },
-                        {
-                          shortcut: 'Esc',
-                          action: 'cancel',
-                          kind: 'close',
-                          onClick: handleRulesCancel,
-                        },
+                        cancelHint({ onClick: handleRulesCancel }),
                       ]
                     : [
                         {
@@ -883,12 +868,7 @@ export function PermissionRuleList({
                           action: 'switch',
                           kind: 'navigate',
                         },
-                        {
-                          shortcut: 'Esc',
-                          action: 'cancel',
-                          kind: 'close',
-                          onClick: handleRulesCancel,
-                        },
+                        cancelHint({ onClick: handleRulesCancel }),
                       ]
             }
           />

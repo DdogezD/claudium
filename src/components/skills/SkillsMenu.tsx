@@ -33,7 +33,7 @@ import {
 import { plural } from '../../utils/stringUtils.js'
 import { Select } from '../CustomSelect/select.js'
 import { Dialog } from '../design-system/Dialog.js'
-import type { HintEntry } from '../design-system/DialogHints.js'
+import { backHint, closeHint, type HintEntry } from '../design-system/DialogHints.js'
 
 // Skills are always PromptCommands with CommandBase properties
 type SkillCommand = CommandBase & PromptCommand
@@ -512,16 +512,7 @@ export function SkillsMenu({
     const actionHints: HintEntry[] = [
       { shortcut: '↑/↓', action: 'select', kind: 'navigate' },
       { shortcut: 'Enter', action: 'confirm', kind: 'action' },
-      {
-        keybinding: {
-          action: 'confirm:no',
-          context: 'Confirmation',
-          fallback: 'Esc',
-        },
-        action: 'back',
-        kind: 'back',
-        onClick: backToList,
-      },
+      backHint({ onClick: backToList }),
     ]
 
     return (
@@ -558,16 +549,7 @@ export function SkillsMenu({
     const confirmHints: HintEntry[] = [
       { shortcut: '↑/↓', action: 'select', kind: 'navigate' },
       { shortcut: 'Enter', action: 'confirm', kind: 'action' },
-      {
-        keybinding: {
-          action: 'confirm:no',
-          context: 'Confirmation',
-          fallback: 'Esc',
-        },
-        action: 'cancel',
-        kind: 'back',
-        onClick: backToActions,
-      },
+      backHint({ onClick: backToActions }),
     ]
 
     return (
@@ -620,16 +602,7 @@ export function SkillsMenu({
       kind: 'action',
       onClick: openActions,
     },
-    {
-      keybinding: {
-        action: 'confirm:no',
-        context: 'Settings',
-        fallback: 'Esc',
-      },
-      action: 'close',
-      kind: 'close',
-      onClick: handleCancel,
-    },
+    closeHint({ onClick: handleCancel, context: 'Settings' }),
   ]
 
   if (skills.length === 0) {

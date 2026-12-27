@@ -20,7 +20,7 @@ import { errorMessage } from '../../utils/errors.js';
 import { logMCPDebug } from '../../utils/log.js';
 import { capitalize } from '../../utils/stringUtils.js';
 import { Select } from '../CustomSelect/index.js';
-import { DialogHints } from '../design-system/DialogHints.js';
+import { DialogHints, backHint } from '../design-system/DialogHints.js';
 import { KeyboardShortcutHint } from '../design-system/KeyboardShortcutHint.js';
 import { Spinner } from '../Spinner.js';
 import TextInput from '../TextInput.js';
@@ -390,12 +390,7 @@ export function MCPRemoteServerMenu({
           </Text>
           <DialogHints
             italic
-            hints={[{
-              keybinding: { action: 'confirm:no', context: 'Confirmation', fallback: 'Esc' },
-              action: 'back',
-              kind: 'back',
-              onClick: handleCancelClaudeAIAuth
-            }]}
+            hints={[backHint({ onClick: handleCancelClaudeAIAuth })]}
           />
         </Box>
       </Box>;
@@ -426,12 +421,7 @@ export function MCPRemoteServerMenu({
               </Text>
               <DialogHints
                 italic
-                hints={[{
-                  keybinding: { action: 'confirm:no', context: 'Confirmation', fallback: 'Esc' },
-                  action: 'back',
-                  kind: 'back',
-                  onClick: handleCancelClaudeAIClearAuth
-                }]}
+                hints={[backHint({ onClick: handleCancelClaudeAIClearAuth })]}
               />
             </Box>
           </> : <>
@@ -445,12 +435,7 @@ export function MCPRemoteServerMenu({
               </Text>
               <DialogHints
                 italic
-                hints={[{
-                  keybinding: { action: 'confirm:no', context: 'Confirmation', fallback: 'Esc' },
-                  action: 'back',
-                  kind: 'back',
-                  onClick: handleCancelClaudeAIClearAuth
-                }]}
+                hints={[backHint({ onClick: handleCancelClaudeAIClearAuth })]}
               />
             </Box>
           </>}
@@ -633,12 +618,7 @@ export function MCPRemoteServerMenu({
           hints={[
             { shortcut: '↑↓', action: 'navigate', kind: 'navigate' },
             { shortcut: 'Enter', action: 'select', kind: 'action' },
-            {
-              keybinding: { action: 'confirm:no', context: 'Confirmation', fallback: 'Esc' },
-              action: 'back',
-              kind: 'back',
-              onClick: onCancel
-            }
+            backHint({ onClick: onCancel })
           ]}
         />
       </Box>

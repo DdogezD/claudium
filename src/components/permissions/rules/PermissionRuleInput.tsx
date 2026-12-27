@@ -16,7 +16,7 @@ import {
   permissionRuleValueFromString,
   permissionRuleValueToString,
 } from '../../../utils/permissions/permissionRuleParser.js'
-import { ScreenHints } from '../../design-system/DialogHints.js'
+import { ScreenHints, cancelHint } from '../../design-system/DialogHints.js'
 
 export type PermissionRuleInputProps = {
   onCancel: () => void
@@ -106,12 +106,7 @@ export function PermissionRuleInput({
               kind: 'action',
               onClick: () => handleSubmit(inputValue),
             },
-            {
-              shortcut: 'Esc',
-              action: 'cancel',
-              kind: 'close',
-              onClick: onCancel,
-            },
+            cancelHint({ onClick: onCancel }),
           ]}
         />
       </Box>

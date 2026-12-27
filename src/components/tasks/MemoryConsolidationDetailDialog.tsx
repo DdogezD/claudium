@@ -7,6 +7,7 @@ import { useKeybindings } from '../../keybindings/useKeybinding.js'
 import type { MemoryConsolidationTaskState } from '../../tasks/MemoryConsolidationTask/MemoryConsolidationTask.js'
 import { plural } from '../../utils/stringUtils.js'
 import { Dialog } from '../design-system/Dialog.js'
+import { closeHint, backHint } from '../design-system/DialogHints.js'
 
 type Props = {
   task: DeepImmutable<MemoryConsolidationTaskState>
@@ -69,18 +70,8 @@ export function MemoryConsolidationDetailDialog({
         onCancel={onDone}
         color="background"
         hints={[
-          onBack && {
-            shortcut: '←',
-            action: 'go back',
-            kind: 'back',
-            onClick: onBack,
-          },
-          {
-            shortcut: 'Esc/Enter/Space',
-            action: 'close',
-            kind: 'close',
-            onClick: onDone,
-          },
+          onBack && backHint({ onClick: onBack, shortcut: '←' }),
+          closeHint({ onClick: onDone }),
           task.status === 'running' &&
             onKill && {
               shortcut: 'x',

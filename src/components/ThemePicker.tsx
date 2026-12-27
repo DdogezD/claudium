@@ -16,7 +16,7 @@ import { gracefulShutdown } from '../utils/gracefulShutdown.js'
 import { updateSettingsForSource } from '../utils/settings/settings.js'
 import type { ThemeSetting } from '../utils/theme.js'
 import { Select } from './CustomSelect/index.js'
-import { DialogHints } from './design-system/DialogHints.js'
+import { DialogHints, cancelHint } from './design-system/DialogHints.js'
 import {
   getColorModuleUnavailableReason,
   getSyntaxTheme,
@@ -208,12 +208,7 @@ export function ThemePicker({
                 exitState={exitState}
                 hints={[
                   { shortcut: 'Enter', action: 'select', kind: 'action' },
-                  {
-                    shortcut: 'Esc',
-                    action: 'cancel',
-                    kind: 'close',
-                    onClick: () => void handleCancel(),
-                  },
+                  cancelHint({ onClick: () => void handleCancel() }),
                 ]}
               />
             </Box>

@@ -5,7 +5,7 @@ import { useExitOnCtrlCDWithKeybindings } from 'src/hooks/useExitOnCtrlCDWithKey
 import { Box, Text } from '../ink.js'
 import { useKeybinding } from '../keybindings/useKeybinding.js'
 import { Select } from './CustomSelect/index.js'
-import { DialogHints } from './design-system/DialogHints.js'
+import { DialogHints, cancelHint, exitHint } from './design-system/DialogHints.js'
 import { Pane } from './design-system/Pane.js'
 
 export type Props = {
@@ -114,16 +114,9 @@ export function ThinkingToggle({
             onClick:
               confirmationPending !== null ? handleConfirmPending : undefined,
           },
-          {
-            keybinding: {
-              action: 'confirm:no',
-              context: 'Confirmation',
-              fallback: 'Esc',
-            },
-            action: confirmationPending !== null ? 'cancel' : 'exit',
-            kind: confirmationPending !== null ? 'close' : 'exit',
-            onClick: handleCancel,
-          },
+          confirmationPending !== null
+            ? cancelHint({ onClick: handleCancel })
+            : exitHint({ onClick: handleCancel }),
         ]}
       />
     </Pane>

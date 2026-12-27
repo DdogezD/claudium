@@ -17,7 +17,7 @@ import {
   Select,
   SelectMulti,
 } from '../../CustomSelect/index.js'
-import { ScreenHints } from '../../design-system/DialogHints.js'
+import { ScreenHints, cancelHint } from '../../design-system/DialogHints.js'
 import { Divider } from '../../design-system/Divider.js'
 import { FilePathLink } from '../../FilePathLink.js'
 import { PermissionRequestTitle } from '../PermissionRequestTitle.js'
@@ -398,12 +398,7 @@ export function QuestionView({
                     action: `edit in ${editorName}`,
                     kind: 'action',
                   },
-                {
-                  shortcut: 'Esc',
-                  action: 'cancel',
-                  kind: 'close',
-                  onClick: onCancel,
-                },
+                cancelHint({ onClick: onCancel }),
               ]}
             />
           </Box>

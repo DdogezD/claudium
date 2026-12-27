@@ -27,7 +27,7 @@ import {
   updateSettingsForSource,
 } from '../utils/settings/settings.js'
 import { Select } from './CustomSelect/index.js'
-import { DialogHints } from './design-system/DialogHints.js'
+import { DialogHints, exitHint } from './design-system/DialogHints.js'
 import { Pane } from './design-system/Pane.js'
 import { effortLevelToSymbol } from './EffortIndicator.js'
 
@@ -271,16 +271,14 @@ export function ModelPicker({
                 }
               },
             },
-            {
+            exitHint({
               keybinding: {
                 action: 'select:cancel',
                 context: 'Select',
                 fallback: 'Esc',
               },
-              action: 'exit',
-              kind: 'exit',
               onClick: handleCancel,
-            },
+            }),
           ]}
         />
       )}

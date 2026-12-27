@@ -36,6 +36,7 @@ import { SelectEventMode } from './SelectEventMode.js'
 import { SelectHookMode } from './SelectHookMode.js'
 import { SelectMatcherMode } from './SelectMatcherMode.js'
 import { ViewHookMode } from './ViewHookMode.js'
+import { closeHint } from '../design-system/DialogHints.js'
 
 type Props = {
   toolNames: string[]
@@ -215,12 +216,7 @@ export function HooksConfigMenu({ toolNames, onExit }: Props): React.ReactNode {
         title="Hook Configuration - Disabled"
         onCancel={handleExit}
         hints={[
-          {
-            shortcut: 'Esc',
-            action: 'close',
-            kind: 'close',
-            onClick: handleExit,
-          },
+          closeHint({ onClick: handleExit }),
         ]}
       >
         <Box flexDirection="column" gap={1}>

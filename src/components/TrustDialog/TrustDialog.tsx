@@ -16,7 +16,7 @@ import { getCwd } from '../../utils/cwd.js'
 import { getFsImplementation } from '../../utils/fsOperations.js'
 import { gracefulShutdownSync } from '../../utils/gracefulShutdown.js'
 import { Select } from '../CustomSelect/index.js'
-import { ScreenHints } from '../design-system/DialogHints.js'
+import { ScreenHints, cancelHint } from '../design-system/DialogHints.js'
 import { PermissionDialog } from '../permissions/PermissionDialog.js'
 import {
   getApiKeyHelperSources,
@@ -194,12 +194,7 @@ export function TrustDialog({ onDone, commands }: Props): React.ReactNode {
               kind: 'action',
               onClick: () => onChange('enable_all'),
             },
-            {
-              shortcut: 'Esc',
-              action: 'cancel',
-              kind: 'close',
-              onClick: () => onChange('exit'),
-            },
+            cancelHint({ onClick: () => onChange('exit') }),
           ]}
         />
       </Box>

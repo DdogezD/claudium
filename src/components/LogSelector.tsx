@@ -25,7 +25,7 @@ import {
 import { getTheme } from '../utils/theme.js'
 import { Select } from './CustomSelect/select.js'
 import { Byline } from './design-system/Byline.js'
-import { DialogHints, type HintEntry } from './design-system/DialogHints.js'
+import { DialogHints, cancelHint, type HintEntry } from './design-system/DialogHints.js'
 import { Divider } from './design-system/Divider.js'
 import { SearchBox } from './SearchBox.js'
 import { SessionPreview } from './SessionPreview.js'
@@ -1036,13 +1036,6 @@ export function LogSelector({
     filterIndicators.length > 0 && viewMode !== 'search'
 
   const expandCollapse = getExpandCollapseHint()
-  const escHintBase = {
-    keybinding: {
-      action: 'confirm:no' as const,
-      context: 'Confirmation' as const,
-      fallback: 'Esc',
-    },
-  }
 
   let footerStatus: string | undefined
   let footerHints: HintEntry[]
@@ -1057,23 +1050,11 @@ export function LogSelector({
           void handleRenameSubmit()
         },
       },
-      {
-        ...escHintBase,
-        action: 'cancel',
-        kind: 'close',
-        onClick: handleCancelRename,
-      },
+      cancelHint({ onClick: handleCancelRename }),
     ]
   } else if (agenticSearchState.status === 'searching') {
     footerStatus = 'Searching with Claudium…'
-    footerHints = [
-      {
-        ...escHintBase,
-        action: 'cancel',
-        kind: 'close',
-        onClick: handleCancelAgenticSearch,
-      },
-    ]
+    footerHints = [cancelHint({ onClick: handleCancelAgenticSearch })]
   } else if (isAgenticSearchOptionFocused) {
     footerHints = [
       {
@@ -1088,12 +1069,7 @@ export function LogSelector({
         kind: 'navigate',
         onClick: handleSkipAgenticOption,
       },
-      {
-        ...escHintBase,
-        action: 'cancel',
-        kind: 'close',
-        onClick: handleCancelAgenticOption,
-      },
+      cancelHint({ onClick: handleCancelAgenticOption }),
     ]
   } else if (viewMode === 'search') {
     const searching = isSearching && isDeepSearchEnabled
@@ -1111,7 +1087,7 @@ export function LogSelector({
         onClick: exitSearchMode,
       },
       {
-        ...escHintBase,
+        shortcut: 'Esc',
         action: 'clear',
         kind: 'close',
         onClick: handleClearSearch,
@@ -1161,12 +1137,7 @@ export function LogSelector({
         kind: 'action' as const,
         onClick: toggleExpandCollapse,
       },
-      {
-        ...escHintBase,
-        action: 'cancel',
-        kind: 'close',
-        onClick: onCancel,
-      },
+      cancelHint({ onClick: onCancel }),
     ]
   }
 

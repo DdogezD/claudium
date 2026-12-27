@@ -5,7 +5,7 @@
  */
 
 import * as React from 'react'
-import { DialogHints } from '../../components/design-system/DialogHints.js'
+import { DialogHints, backHint } from '../../components/design-system/DialogHints.js'
 import type { PluginMarketplaceEntry } from '../../utils/plugins/schemas.js'
 
 /**
@@ -126,16 +126,7 @@ export function PluginSelectionKeyHint({
           kind: 'action',
           onClick: onDetails,
         },
-        {
-          keybinding: {
-            action: 'confirm:no',
-            context: 'Confirmation',
-            fallback: 'Esc',
-          },
-          action: 'back',
-          kind: 'back',
-          onClick: onBack,
-        },
+        backHint({ onClick: onBack }),
       ]}
     />
   )

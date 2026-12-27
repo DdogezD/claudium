@@ -4,7 +4,7 @@ import { Box, Text, useInput, useTerminalFocus } from '../../ink.js'
 import { useTerminalSize } from '../../hooks/useTerminalSize.js'
 import { useKeybinding } from '../../keybindings/useKeybinding.js'
 import { parseRuleEntry } from '../../tools/WebSearchTool/matchPattern.js'
-import { DialogHints } from '../design-system/DialogHints.js'
+import { DialogHints, cancelHint } from '../design-system/DialogHints.js'
 import TextInput from '../TextInput.js'
 
 // Raw settings-shaped lists, as read from settings.json.
@@ -526,12 +526,7 @@ export function DomainRulesDialog({
               kind: 'action',
               onClick: deleteCurrentRow,
             },
-            {
-              shortcut: 'Esc',
-              action: 'cancel',
-              kind: 'close',
-              onClick: onCancel,
-            },
+            cancelHint({ onClick: onCancel }),
           ]}
         />
       )}

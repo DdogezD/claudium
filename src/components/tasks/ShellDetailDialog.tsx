@@ -20,6 +20,7 @@ import {
 import { tailFile } from '../../utils/fsOperations.js'
 import { getTaskOutputPath } from '../../utils/task/diskOutput.js'
 import { Dialog } from '../design-system/Dialog.js'
+import { closeHint, backHint } from '../design-system/DialogHints.js'
 
 type Props = {
   shell: DeepImmutable<LocalShellTaskState>
@@ -126,18 +127,8 @@ export function ShellDetailDialog({
         onCancel={handleClose}
         color="background"
         hints={[
-          onBack && {
-            shortcut: '←',
-            action: 'go back',
-            kind: 'back',
-            onClick: onBack,
-          },
-          {
-            shortcut: 'Esc/Enter/Space',
-            action: 'close',
-            kind: 'close',
-            onClick: handleClose,
-          },
+          onBack && backHint({ onClick: onBack, shortcut: '←' }),
+          closeHint({ onClick: handleClose }),
           shell.status === 'running' &&
             onKillShell && {
               shortcut: 'x',

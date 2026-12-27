@@ -8,7 +8,7 @@ import { describeMcpConfigFilePath } from '../../services/mcp/utils.js'
 import { isDebugMode } from '../../utils/debug.js'
 import { plural } from '../../utils/stringUtils.js'
 import { Dialog } from '../design-system/Dialog.js'
-import { DialogHints } from '../design-system/DialogHints.js'
+import { DialogHints, cancelHint } from '../design-system/DialogHints.js'
 import { McpParsingWarnings } from './McpParsingWarnings.js'
 import type { AgentMcpServerInfo, ServerInfo } from './types.js'
 
@@ -351,16 +351,7 @@ export function MCPListPanel({
               kind: 'action',
               onClick: handleSelect,
             },
-            {
-              keybinding: {
-                action: 'confirm:no',
-                context: 'Confirmation',
-                fallback: 'Esc',
-              },
-              action: 'cancel',
-              kind: 'close',
-              onClick: handleCancel,
-            },
+            cancelHint({ onClick: handleCancel }),
           ]}
         />
       </Box>

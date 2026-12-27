@@ -12,6 +12,7 @@ import { toInkColor } from '../../utils/ink.js'
 import { Dialog } from '../design-system/Dialog.js'
 import { renderToolActivity } from './renderToolActivity.js'
 import { describeTeammateActivity } from './taskStatusUtils.js'
+import { closeHint, backHint } from '../design-system/DialogHints.js'
 
 type Props = {
   teammate: DeepImmutable<InProcessTeammateTaskState>
@@ -127,18 +128,8 @@ export function InProcessTeammateDetailDialog({
         onCancel={onDone}
         color="background"
         hints={[
-          onBack && {
-            shortcut: '←',
-            action: 'go back',
-            kind: 'back',
-            onClick: onBack,
-          },
-          {
-            shortcut: 'Esc/Enter/Space',
-            action: 'close',
-            kind: 'close',
-            onClick: onDone,
-          },
+          onBack && backHint({ onClick: onBack, shortcut: '←' }),
+          closeHint({ onClick: onDone }),
           teammate.status === 'running' &&
             onKill && {
               shortcut: 'x',

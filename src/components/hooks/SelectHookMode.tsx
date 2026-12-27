@@ -16,6 +16,7 @@ import {
 } from '../../utils/hooks/hooksSettings.js'
 import { Select } from '../CustomSelect/select.js'
 import { Dialog } from '../design-system/Dialog.js'
+import { backHint } from '../design-system/DialogHints.js'
 
 type Props = {
   selectedEvent: HookEvent
@@ -46,12 +47,7 @@ export function SelectHookMode({
         subtitle={hookEventMetadata.description}
         onCancel={onCancel}
         hints={[
-          {
-            shortcut: 'Esc',
-            action: 'go back',
-            kind: 'back',
-            onClick: onCancel,
-          },
+          backHint({ onClick: onCancel }),
         ]}
       >
         <Box flexDirection="column" gap={1}>

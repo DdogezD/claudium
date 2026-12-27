@@ -27,6 +27,7 @@ import { AgentsList } from './AgentsList.js'
 import { deleteAgentFromFile } from './agentFileUtils.js'
 import { CreateAgentWizard } from './new-agent-creation/CreateAgentWizard.js'
 import type { ModeState } from './types.js'
+import { backHint, cancelHint } from '../design-system/DialogHints.js'
 
 type Props = {
   tools: Tools
@@ -281,17 +282,14 @@ export function AgentsMenu({ tools, onExit }: Props): React.ReactNode {
           </Dialog>
           <AgentNavigationFooter
             hints={[
-              {
-                shortcut: 'Enter/Esc',
-                action: 'go back',
-                kind: 'back',
+              backHint({
                 onClick: () =>
                   setModeState({
                     mode: 'agent-menu',
                     agent: agentToDisplay,
                     previousMode: modeState.previousMode,
                   }),
-              },
+              }),
             ]}
           />
         </>
@@ -345,16 +343,13 @@ export function AgentsMenu({ tools, onExit }: Props): React.ReactNode {
             hints={[
               { shortcut: '↑/↓', action: 'navigate', kind: 'navigate' },
               { shortcut: 'Enter', action: 'select', kind: 'action' },
-              {
-                shortcut: 'Esc',
-                action: 'cancel',
-                kind: 'close',
+              cancelHint({
                 onClick: () => {
                   if ('previousMode' in modeState) {
                     setModeState(modeState.previousMode)
                   }
                 },
-              },
+              }),
             ]}
           />
         </>

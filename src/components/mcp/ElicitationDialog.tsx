@@ -28,6 +28,7 @@ import {
 import { plural } from '../../utils/stringUtils.js'
 import { Dialog } from '../design-system/Dialog.js'
 import TextInput from '../TextInput.js'
+import { cancelHint } from '../design-system/DialogHints.js'
 
 type Props = {
   event: ElicitationRequestEvent
@@ -1223,16 +1224,7 @@ function ElicitationFormDialog({
       onCancel={() => onResponse('cancel')}
       isCancelActive={(!currentField || !!focusedButton) && !expandedAccordion}
       hints={[
-        {
-          keybinding: {
-            action: 'confirm:no',
-            context: 'Confirmation',
-            fallback: 'Esc',
-          },
-          action: 'cancel',
-          kind: 'close',
-          onClick: () => onResponse('cancel'),
-        },
+        cancelHint({ onClick: () => onResponse('cancel') }),
         { shortcut: '↑↓', action: 'navigate', kind: 'navigate' },
         currentField && {
           shortcut: 'Backspace',
@@ -1414,16 +1406,7 @@ function ElicitationURLDialog({
         onCancel={() => onWaitingDismiss?.('cancel')}
         isCancelActive
         hints={[
-          {
-            keybinding: {
-              action: 'confirm:no',
-              context: 'Confirmation',
-              fallback: 'Esc',
-            },
-            action: 'cancel',
-            kind: 'close',
-            onClick: () => onWaitingDismiss?.('cancel'),
-          },
+          cancelHint({ onClick: () => onWaitingDismiss?.('cancel') }),
           { shortcut: '\u2190\u2192', action: 'switch', kind: 'navigate' },
         ]}
       >
@@ -1490,16 +1473,7 @@ function ElicitationURLDialog({
       onCancel={() => onResponse('cancel')}
       isCancelActive
       hints={[
-        {
-          keybinding: {
-            action: 'confirm:no',
-            context: 'Confirmation',
-            fallback: 'Esc',
-          },
-          action: 'cancel',
-          kind: 'close',
-          onClick: () => onResponse('cancel'),
-        },
+        cancelHint({ onClick: () => onResponse('cancel') }),
         { shortcut: '\u2190\u2192', action: 'switch', kind: 'navigate' },
       ]}
     >

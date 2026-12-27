@@ -11,6 +11,7 @@ import {
   type IndividualHookConfig,
 } from '../../utils/hooks/hooksSettings.js'
 import { Dialog } from '../design-system/Dialog.js'
+import { backHint } from '../design-system/DialogHints.js'
 
 type Props = {
   selectedHook: IndividualHookConfig
@@ -28,12 +29,7 @@ export function ViewHookMode({
       title="Hook details"
       onCancel={onCancel}
       hints={[
-        {
-          shortcut: 'Esc',
-          action: 'go back',
-          kind: 'back',
-          onClick: onCancel,
-        },
+        backHint({ onClick: onCancel }),
       ]}
     >
       <Box flexDirection="column" gap={1}>

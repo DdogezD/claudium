@@ -13,6 +13,7 @@ import { Dialog } from '../design-system/Dialog.js'
 import { UserPlanMessage } from '../messages/UserPlanMessage.js'
 import { renderToolActivity } from './renderToolActivity.js'
 import { getTaskStatusColor, getTaskStatusIcon } from './taskStatusUtils.js'
+import { closeHint, backHint } from '../design-system/DialogHints.js'
 
 type Props = {
   agent: DeepImmutable<LocalAgentTaskState>
@@ -128,18 +129,8 @@ export function AsyncAgentDetailDialog({
         onCancel={onDone}
         color="background"
         hints={[
-          onBack && {
-            shortcut: '←',
-            action: 'go back',
-            kind: 'back',
-            onClick: onBack,
-          },
-          {
-            shortcut: 'Esc/Enter/Space',
-            action: 'close',
-            kind: 'close',
-            onClick: onDone,
-          },
+          onBack && backHint({ onClick: onBack, shortcut: '←' }),
+          closeHint({ onClick: onDone }),
           agent.status === 'running' &&
             onKillAgent && {
               shortcut: 'x',

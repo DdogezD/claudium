@@ -40,6 +40,66 @@ export type HintSpec = {
 
 export type HintEntry = HintSpec | false | null | undefined
 
+type DismissHintOptions = {
+  onClick?: () => void
+  /** Resolve the Esc shortcut from this binding spec. Defaults to confirm:no / Confirmation. */
+  keybinding?: HintSpec['keybinding']
+  /** Shorthand for a confirm:no binding in this context. */
+  context?: KeybindingContextName
+  /** Literal shortcut (e.g. "←") instead of a keybinding lookup. */
+  shortcut?: string
+}
+
+function dismissHint(
+  action: string,
+  kind: HintKind,
+  { onClick, keybinding, context, shortcut }: DismissHintOptions = {},
+): HintSpec {
+  if (shortcut !== undefined) {
+    return { shortcut, action, kind, onClick }
+  }
+  return {
+    keybinding: keybinding ?? {
+      action: 'confirm:no',
+      context: context ?? 'Confirmation',
+      fallback: 'Esc',
+    },
+    action,
+    kind,
+    onClick,
+  }
+}
+
+/**
+ * Canonical close hint shared by every dialog and screen: "Esc to close".
+ * Pass the keybinding/context that owns the Esc handler so a rebound key is
+ * reflected here too.
+ */
+export function closeHint(options: DismissHintOptions = {}): HintSpec {
+  return dismissHint('close', 'close', options)
+}
+
+/**
+ * Canonical back hint for a nested view: "Esc to go back" by default, or
+ * "← to go back" when the screen also/only binds the left arrow to back.
+ */
+export function backHint(options: DismissHintOptions = {}): HintSpec {
+  return dismissHint('go back', 'back', options)
+}
+
+/**
+ * Canonical cancel hint for prompts that discard an operation (permission
+ * rejection, abandoning edits). Renders "Esc to cancel".
+ */
+export function cancelHint(options: DismissHintOptions = {}): HintSpec {
+  return dismissHint('cancel', 'close', options)
+}
+
+/** Canonical hint for an Esc action that exits the process: "Esc to exit". */
+export function exitHint(options: DismissHintOptions = {}): HintSpec {
+  return dismissHint('exit', 'exit', options)
+}
+
 export function orderHints<T extends { kind?: HintKind }>(hints: T[]): T[] {
   return hints
     .map((hint, index) => ({ hint, index }))

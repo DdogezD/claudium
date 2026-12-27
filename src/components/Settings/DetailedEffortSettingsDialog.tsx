@@ -2,7 +2,7 @@ import figures from 'figures'
 import React, { useCallback, useState } from 'react'
 import { Box, type Key, Text, useInput, useTerminalFocus } from '../../ink.js'
 import { useKeybinding } from '../../keybindings/useKeybinding.js'
-import { DialogHints } from '../design-system/DialogHints.js'
+import { DialogHints, cancelHint } from '../design-system/DialogHints.js'
 import TextInput from '../TextInput.js'
 
 export type DetailedEffortChanges = {
@@ -133,12 +133,7 @@ export function DetailedEffortSettingsDialog({
                 kind: 'action',
                 onClick: advanceOrSubmit,
               },
-          {
-            shortcut: 'Esc',
-            action: 'cancel',
-            kind: 'close',
-            onClick: onCancel,
-          },
+          cancelHint({ onClick: onCancel }),
         ]}
       />
     </Box>

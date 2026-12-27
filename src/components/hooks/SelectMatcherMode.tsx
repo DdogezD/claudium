@@ -15,6 +15,7 @@ import {
 import { plural } from '../../utils/stringUtils.js'
 import { Select } from '../CustomSelect/select.js'
 import { Dialog } from '../design-system/Dialog.js'
+import { backHint } from '../design-system/DialogHints.js'
 
 type MatcherWithSource = {
   matcher: string
@@ -62,12 +63,7 @@ export function SelectMatcherMode({
         subtitle={eventDescription}
         onCancel={onCancel}
         hints={[
-          {
-            shortcut: 'Esc',
-            action: 'go back',
-            kind: 'back',
-            onClick: onCancel,
-          },
+          backHint({ onClick: onCancel }),
         ]}
       >
         <Box flexDirection="column" gap={1}>

@@ -2,7 +2,7 @@ import React, { type ReactNode, useCallback, useState } from 'react'
 import { Box, Text } from '../../../../ink.js'
 import { useKeybinding } from '../../../../keybindings/useKeybinding.js'
 import { editPromptInEditor } from '../../../../utils/promptEditor.js'
-import { ScreenHints } from '../../../design-system/DialogHints.js'
+import { ScreenHints, backHint } from '../../../design-system/DialogHints.js'
 import TextInput from '../../../TextInput.js'
 import { useWizard } from '../../../wizard/index.js'
 import { WizardDialogLayout } from '../../../wizard/WizardDialogLayout.js'
@@ -71,16 +71,7 @@ export function DescriptionStep(): ReactNode {
                 void handleExternalEditor()
               },
             },
-            {
-              keybinding: {
-                action: 'confirm:no',
-                context: 'Settings',
-                fallback: 'Esc',
-              },
-              action: 'go back',
-              kind: 'back',
-              onClick: goBack,
-            },
+            backHint({ onClick: goBack, context: 'Settings' }),
           ]}
         />
       }

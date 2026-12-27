@@ -9,7 +9,7 @@ import type { Question } from '../../../tools/AskUserQuestionTool/AskUserQuestio
 import { getExternalEditor } from '../../../utils/editor.js';
 import { toIDEDisplayName } from '../../../utils/ide.js';
 import { editPromptInEditor } from '../../../utils/promptEditor.js';
-import { ScreenHints } from '../../design-system/DialogHints.js';
+import { ScreenHints, cancelHint } from '../../design-system/DialogHints.js';
 import { Divider } from '../../design-system/Divider.js';
 import TextInput from '../../TextInput.js';
 import { PermissionRequestTitle } from '../PermissionRequestTitle.js';
@@ -371,12 +371,7 @@ export function PreviewQuestionView({
                         action: 'add notes',
                         kind: 'action',
                       },
-                      {
-                        shortcut: 'Esc',
-                        action: 'cancel',
-                        kind: 'close',
-                        onClick: onCancel,
-                      },
+                      cancelHint({ onClick: onCancel }),
                     ]
               }
             />

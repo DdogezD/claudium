@@ -17,7 +17,7 @@ import {
   isLiteLog,
   loadFullLog,
 } from '../utils/sessionStorage.js'
-import { DialogHints } from './design-system/DialogHints.js'
+import { DialogHints, cancelHint } from './design-system/DialogHints.js'
 import { LoadingState } from './design-system/LoadingState.js'
 import { Messages } from './Messages.js'
 
@@ -77,16 +77,7 @@ export function SessionPreview({
         <LoadingState message="Loading session…" />
         <DialogHints
           hints={[
-            {
-              keybinding: {
-                action: 'confirm:no',
-                context: 'Confirmation',
-                fallback: 'Esc',
-              },
-              action: 'cancel',
-              kind: 'close',
-              onClick: onExit,
-            },
+            cancelHint({ onClick: onExit }),
           ]}
         />
       </Box>
@@ -145,16 +136,7 @@ export function SessionPreview({
               kind: 'action',
               onClick: handleSelect,
             },
-            {
-              keybinding: {
-                action: 'confirm:no',
-                context: 'Confirmation',
-                fallback: 'Esc',
-              },
-              action: 'cancel',
-              kind: 'close',
-              onClick: onExit,
-            },
+            cancelHint({ onClick: onExit }),
           ]}
         />
       </Box>

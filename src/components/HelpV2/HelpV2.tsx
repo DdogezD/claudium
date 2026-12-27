@@ -1,6 +1,5 @@
 import * as React from 'react'
 import { useExitOnCtrlCDWithKeybindings } from 'src/hooks/useExitOnCtrlCDWithKeybindings.js'
-import { useShortcutDisplay } from 'src/keybindings/useShortcutDisplay.js'
 import {
   builtInCommandNames,
   type Command,
@@ -10,7 +9,7 @@ import { useIsInsideModal } from '../../context/modalContext.js'
 import { useTerminalSize } from '../../hooks/useTerminalSize.js'
 import { Box, Link, Text } from '../../ink.js'
 import { useKeybinding } from '../../keybindings/useKeybinding.js'
-import { DialogHints } from '../design-system/DialogHints.js'
+import { DialogHints, closeHint } from '../design-system/DialogHints.js'
 import { Pane } from '../design-system/Pane.js'
 import { Tab, Tabs } from '../design-system/Tabs.js'
 import { Commands } from './Commands.js'
@@ -35,7 +34,6 @@ export function HelpV2({ onClose, commands }: Props): React.ReactNode {
   const close = () => onClose('Help dialog dismissed', { display: 'system' })
   useKeybinding('help:dismiss', close, { context: 'Help' })
   const exitState = useExitOnCtrlCDWithKeybindings(close)
-  const dismissShortcut = useShortcutDisplay('help:dismiss', 'Help', 'esc')
 
   const builtinNames = builtInCommandNames()
   let builtinCommands = commands.filter(
@@ -97,12 +95,14 @@ export function HelpV2({ onClose, commands }: Props): React.ReactNode {
           italic
           exitState={exitState}
           hints={[
-            {
-              shortcut: dismissShortcut,
-              action: 'cancel',
-              kind: 'close',
+            closeHint({
+              keybinding: {
+                action: 'help:dismiss',
+                context: 'Help',
+                fallback: 'Esc',
+              },
               onClick: close,
-            },
+            }),
           ]}
         />
       </Pane>

@@ -23,7 +23,7 @@ import {
   type Property,
 } from '../../utils/status.js'
 import type { ThemeName } from '../../utils/theme.js'
-import { ScreenHints } from '../design-system/DialogHints.js'
+import { ScreenHints, cancelHint } from '../design-system/DialogHints.js'
 
 type Props = {
   context: LocalJSXCommandContext
@@ -157,15 +157,7 @@ export function Status({
       </Box>
       <ScreenHints
         hints={[
-          {
-            keybinding: {
-              action: 'confirm:no',
-              context: 'Settings',
-              fallback: 'Esc',
-            },
-            action: 'cancel',
-            kind: 'close',
-          },
+          cancelHint({ context: 'Settings' }),
         ]}
       />
     </Box>

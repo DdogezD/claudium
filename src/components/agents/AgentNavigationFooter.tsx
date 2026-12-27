@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { useExitOnCtrlCDWithKeybindings } from '../../hooks/useExitOnCtrlCDWithKeybindings.js'
 import { Box } from '../../ink.js'
-import { DialogHints, type HintEntry } from '../design-system/DialogHints.js'
+import { DialogHints, type HintEntry, backHint } from '../design-system/DialogHints.js'
 
 type Props = {
   hints?: HintEntry[]
@@ -12,7 +12,7 @@ type Props = {
 const DEFAULT_HINTS: HintEntry[] = [
   { shortcut: '↑/↓', action: 'navigate', kind: 'navigate' },
   { shortcut: 'Enter', action: 'select', kind: 'action' },
-  { shortcut: 'Esc', action: 'go back', kind: 'back' },
+  backHint(),
 ]
 
 export function AgentNavigationFooter({

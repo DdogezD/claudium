@@ -59,7 +59,11 @@ import {
   writeToMailbox,
 } from '../../utils/teammateMailbox.js'
 import { Dialog } from '../design-system/Dialog.js'
-import { ScreenHints } from '../design-system/DialogHints.js'
+import {
+  backHint,
+  closeHint,
+  ScreenHints,
+} from '../design-system/DialogHints.js'
 import ThemedText from '../design-system/ThemedText.js'
 
 type Props = {
@@ -468,16 +472,7 @@ function TeamDetailView({
               kind: 'action',
               onClick: onCycleMode,
             },
-            {
-              keybinding: {
-                action: 'confirm:no',
-                context: 'Confirmation',
-                fallback: 'Esc',
-              },
-              action: 'close',
-              kind: 'close',
-              onClick: onCancel,
-            },
+            closeHint({ onClick: onCancel }),
           ]}
         />
       </Box>
@@ -644,12 +639,7 @@ function TeammateDetailView({
       <Box marginLeft={1}>
         <ScreenHints
           hints={[
-            {
-              shortcut: figures.arrowLeft,
-              action: 'back',
-              kind: 'back',
-              onClick: onCancel,
-            },
+            backHint({ shortcut: figures.arrowLeft, onClick: onCancel }),
             { shortcut: 'k', action: 'kill', kind: 'action', onClick: onKill },
             {
               shortcut: 's',
@@ -673,16 +663,7 @@ function TeammateDetailView({
               kind: 'action',
               onClick: onCycleMode,
             },
-            {
-              keybinding: {
-                action: 'confirm:no',
-                context: 'Confirmation',
-                fallback: 'Esc',
-              },
-              action: 'close',
-              kind: 'close',
-              onClick: onCancel,
-            },
+            closeHint({ onClick: onCancel }),
           ]}
         />
       </Box>

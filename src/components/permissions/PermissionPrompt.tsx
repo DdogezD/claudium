@@ -4,7 +4,7 @@ import type { KeybindingAction } from '../../keybindings/types.js'
 import { useKeybindings } from '../../keybindings/useKeybinding.js'
 import { useSetAppState } from '../../state/AppState.js'
 import { type OptionWithDescription, Select } from '../CustomSelect/select.js'
-import { ScreenHints } from '../design-system/DialogHints.js'
+import { ScreenHints, cancelHint } from '../design-system/DialogHints.js'
 
 export type FeedbackType = 'accept' | 'reject'
 
@@ -229,12 +229,7 @@ export function PermissionPrompt<T extends string>({
       <Box marginTop={1}>
         <ScreenHints
           hints={[
-            {
-              shortcut: 'Esc',
-              action: 'cancel',
-              kind: 'close',
-              onClick: handleCancel,
-            },
+            cancelHint({ onClick: handleCancel }),
             showTabHint && {
               shortcut: 'Tab',
               action: 'amend',

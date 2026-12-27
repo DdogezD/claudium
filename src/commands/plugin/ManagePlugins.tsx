@@ -4,7 +4,7 @@ import * as fs from 'fs/promises';
 import * as path from 'path';
 import * as React from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { DialogHints } from '../../components/design-system/DialogHints.js';
+import { DialogHints, backHint, cancelHint } from '../../components/design-system/DialogHints.js';
 import { MCPRemoteServerMenu } from '../../components/mcp/MCPRemoteServerMenu.js';
 import { MCPStdioServerMenu } from '../../components/mcp/MCPStdioServerMenu.js';
 import { MCPToolDetailView } from '../../components/mcp/MCPToolDetailView.js';
@@ -1640,16 +1640,7 @@ export function ManagePlugins({
         <Text>No plugins or MCP servers installed.</Text>
         <Box marginTop={1}>
           <DialogHints
-            hints={[{
-              keybinding: {
-                action: 'confirm:no',
-                context: 'Confirmation',
-                fallback: 'Esc'
-              },
-              action: 'go back',
-              kind: 'back',
-              onClick: handleBack
-            }]}
+            hints={[backHint({ onClick: handleBack })]}
           />
         </Box>
       </Box>;
@@ -1787,16 +1778,7 @@ export function ManagePlugins({
             action: 'dismiss',
             kind: 'action',
             onClick: handleFlaggedDismiss
-          }, {
-            keybinding: {
-              action: 'confirm:no',
-              context: 'Confirmation',
-              fallback: 'Esc'
-            },
-            action: 'back',
-            kind: 'back',
-            onClick: handleBack
-          }]}
+          }, backHint({ onClick: handleBack })]}
         />
       </Box>;
   }
@@ -1831,16 +1813,7 @@ export function ManagePlugins({
                 action: 'disable',
                 kind: 'action',
                 onClick: handleConfirmProjectDisable
-              }, {
-                keybinding: {
-                  action: 'confirm:no',
-                  context: 'Confirmation',
-                  fallback: 'Esc'
-                },
-                action: 'cancel',
-                kind: 'close',
-                onClick: handleConfirmProjectCancel
-              }]}
+              }, cancelHint({ onClick: handleConfirmProjectCancel })]}
             />}
         </Box>
       </Box>;
@@ -1879,12 +1852,7 @@ export function ManagePlugins({
                 onClick: () => {
                   void handleDataCleanupUninstall(false);
                 }
-              }, {
-                shortcut: 'esc',
-                action: 'cancel',
-                kind: 'close',
-                onClick: handleDataCleanupCancel
-              }]}
+              }, cancelHint({ onClick: handleDataCleanupCancel })]}
             />}
         </Box>
       </Box>;
@@ -2001,16 +1969,7 @@ export function ManagePlugins({
               action: 'select',
               kind: 'action',
               onClick: handleDetailsSelect
-            }, {
-              keybinding: {
-                action: 'confirm:no',
-                context: 'Confirmation',
-                fallback: 'Esc'
-              },
-              action: 'back',
-              kind: 'back',
-              onClick: handleBack
-            }]}
+            }, backHint({ onClick: handleBack })]}
           />
         </Box>
       </Box>;
@@ -2055,16 +2014,7 @@ export function ManagePlugins({
                 kind: 'action',
                 onClick: handleFailedPluginRemove
               },
-              {
-                keybinding: {
-                  action: 'confirm:no',
-                  context: 'Confirmation',
-                  fallback: 'Esc'
-                },
-                action: 'back',
-                kind: 'back',
-                onClick: handleBack
-              }
+              backHint({ onClick: handleBack })
             ]}
           />
         </Box>
@@ -2342,16 +2292,7 @@ export function ManagePlugins({
             action: 'details',
             kind: 'action',
             onClick: handleAccept
-          }, {
-            keybinding: {
-              action: 'confirm:no',
-              context: 'Confirmation',
-              fallback: 'Esc'
-            },
-            action: 'back',
-            kind: 'back',
-            onClick: handleBack
-          }]}
+          }, backHint({ onClick: handleBack })]}
         />
       </Box>
 

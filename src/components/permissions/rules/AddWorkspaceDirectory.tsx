@@ -18,6 +18,7 @@ import {
   PromptInputFooterSuggestions,
   type SuggestionItem,
 } from '../../PromptInput/PromptInputFooterSuggestions.js'
+import { cancelHint } from '../../design-system/DialogHints.js'
 
 type Props = {
   onAddDirectory: (path: string, remember?: boolean) => void
@@ -271,16 +272,7 @@ export function AddWorkspaceDirectory({
                     }
                   },
                 },
-                {
-                  keybinding: {
-                    action: 'confirm:no',
-                    context: 'Settings',
-                    fallback: 'Esc',
-                  },
-                  action: 'cancel',
-                  kind: 'close',
-                  onClick: onCancel,
-                },
+                cancelHint({ onClick: onCancel, context: 'Settings' }),
               ]
         }
       >

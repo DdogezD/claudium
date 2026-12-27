@@ -18,6 +18,7 @@ import { errorMessage } from '../utils/errors.js'
 import { Dialog } from './design-system/Dialog.js'
 import { Spinner } from './Spinner.js'
 import { ContextVisualization } from './ContextVisualization.js'
+import { closeHint } from './design-system/DialogHints.js'
 
 type Props = {
   context: ToolUseContext
@@ -158,12 +159,7 @@ export function ContextMenuView({
         // skip Dialog's scroll wrapper to keep the ref in this component.
         scrollable={false}
         hints={[
-          {
-            shortcut: 'Esc',
-            action: 'close',
-            kind: 'close',
-            onClick: handleClose,
-          },
+          closeHint({ onClick: handleClose }),
         ]}
       >
         {/* Outside the fullscreen modal the terminal scrollback reaches the

@@ -3,7 +3,7 @@ type Workflow = 'claude' | 'claude-review'
 import { Box, Link, Text } from '../ink.js'
 import { SelectMulti } from './CustomSelect/SelectMulti.js'
 import { Dialog } from './design-system/Dialog.js'
-import type { HintEntry } from './design-system/DialogHints.js'
+import { cancelHint, type HintEntry } from './design-system/DialogHints.js'
 
 type WorkflowOption = {
   value: Workflow
@@ -57,16 +57,7 @@ export function WorkflowMultiselectDialog({
     { shortcut: '↑↓', action: 'navigate', kind: 'navigate' },
     { shortcut: 'Space', action: 'toggle', kind: 'action' },
     { shortcut: 'Enter', action: 'confirm', kind: 'action' },
-    {
-      keybinding: {
-        action: 'confirm:no',
-        context: 'Confirmation',
-        fallback: 'Esc',
-      },
-      action: 'cancel',
-      kind: 'close',
-      onClick: handleCancel,
-    },
+    cancelHint({ onClick: handleCancel }),
   ]
 
   return (

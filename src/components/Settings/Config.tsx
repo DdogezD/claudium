@@ -77,7 +77,7 @@ import {
   getMemoryFiles,
   hasExternalClaudeMdIncludes,
 } from 'src/utils/claudemd.js'
-import { DialogHints, ScreenHints } from '../design-system/DialogHints.js'
+import { DialogHints, ScreenHints, closeHint, cancelHint } from '../design-system/DialogHints.js'
 import { useTabHeaderFocus } from '../design-system/Tabs.js'
 import { useIsInsideModal } from '../../context/modalContext.js'
 import { SearchBox } from '../SearchBox.js'
@@ -1552,16 +1552,7 @@ export function Config({
                   action: 'select',
                   kind: 'action',
                 },
-                {
-                  keybinding: {
-                    action: 'confirm:no',
-                    context: 'Confirmation',
-                    fallback: 'Esc',
-                  },
-                  action: 'cancel',
-                  kind: 'close',
-                  onClick: closeSubmenu,
-                },
+                cancelHint({ onClick: closeSubmenu }),
               ]}
             />
           </Box>
@@ -1718,16 +1709,7 @@ export function Config({
                 action: 'confirm',
                 kind: 'action',
               },
-              {
-                keybinding: {
-                  action: 'confirm:no',
-                  context: 'Confirmation',
-                  fallback: 'Esc',
-                },
-                action: 'cancel',
-                kind: 'close',
-                onClick: closeSubmenu,
-              },
+              cancelHint({ onClick: closeSubmenu }),
             ]}
           />
         </>
@@ -1795,16 +1777,7 @@ export function Config({
                 action: 'confirm',
                 kind: 'action',
               },
-              {
-                keybinding: {
-                  action: 'confirm:no',
-                  context: 'Confirmation',
-                  fallback: 'Esc',
-                },
-                action: 'cancel',
-                kind: 'close',
-                onClick: closeSubmenu,
-              },
+              cancelHint({ onClick: closeSubmenu }),
             ]}
           />
         </>
@@ -1820,16 +1793,7 @@ export function Config({
                 action: 'confirm',
                 kind: 'action',
               },
-              {
-                keybinding: {
-                  action: 'confirm:no',
-                  context: 'Confirmation',
-                  fallback: 'Esc',
-                },
-                action: 'cancel',
-                kind: 'close',
-                onClick: closeSubmenu,
-              },
+              cancelHint({ onClick: closeSubmenu }),
             ]}
           >
             <Box marginTop={1} flexDirection="column" gap={1}>
@@ -1909,16 +1873,7 @@ export function Config({
                 action: 'confirm',
                 kind: 'action',
               },
-              {
-                keybinding: {
-                  action: 'confirm:no',
-                  context: 'Settings',
-                  fallback: 'Esc',
-                },
-                action: 'cancel',
-                kind: 'close',
-                onClick: closeSubmenu,
-              },
+              cancelHint({ onClick: closeSubmenu, context: 'Settings' }),
             ]}
           />
         </>
@@ -2294,17 +2249,11 @@ export function Config({
                   kind: 'navigate',
                   onClick: blurHeader,
                 },
-                {
-                  keybinding: {
-                    action: 'confirm:no',
-                    context: 'Settings',
-                    fallback: 'Esc',
-                  },
-                  action: 'close',
-                  kind: 'close',
+                closeHint({
                   onClick: () =>
                     onClose('Status dialog dismissed', { display: 'system' }),
-                },
+                  context: 'Settings',
+                }),
               ]}
             />
           ) : isSearchMode ? (
@@ -2379,16 +2328,7 @@ export function Config({
                     setSearchQuery('')
                   },
                 },
-                {
-                  keybinding: {
-                    action: 'confirm:no',
-                    context: 'Settings',
-                    fallback: 'Esc',
-                  },
-                  action: 'cancel',
-                  kind: 'close',
-                  onClick: handleEscape,
-                },
+                cancelHint({ onClick: handleEscape, context: 'Settings' }),
               ]}
             />
           )}

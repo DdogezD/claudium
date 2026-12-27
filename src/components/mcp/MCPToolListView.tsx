@@ -11,6 +11,7 @@ import { plural } from '../../utils/stringUtils.js'
 import { Select } from '../CustomSelect/index.js'
 import { Dialog } from '../design-system/Dialog.js'
 import type { ServerInfo } from './types.js'
+import { backHint } from '../design-system/DialogHints.js'
 
 type Props = {
   server: ServerInfo
@@ -67,16 +68,7 @@ export function MCPToolListView({
       hints={[
         { shortcut: '↑↓', action: 'navigate', kind: 'navigate' },
         { shortcut: 'Enter', action: 'select', kind: 'action' },
-        {
-          keybinding: {
-            action: 'confirm:no',
-            context: 'Confirmation',
-            fallback: 'Esc',
-          },
-          action: 'back',
-          kind: 'back',
-          onClick: onBack,
-        },
+        backHint({ onClick: onBack }),
       ]}
     >
       {serverTools.length === 0 ? (

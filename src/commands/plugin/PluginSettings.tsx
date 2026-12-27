@@ -1,7 +1,7 @@
 import figures from 'figures'
 import * as React from 'react'
 import { useCallback, useEffect, useState } from 'react'
-import { DialogHints } from '../../components/design-system/DialogHints.js'
+import { DialogHints, backHint } from '../../components/design-system/DialogHints.js'
 import { Pane } from '../../components/design-system/Pane.js'
 import { Tab, Tabs } from '../../components/design-system/Tabs.js'
 import { useExitOnCtrlCDWithKeybindings } from '../../hooks/useExitOnCtrlCDWithKeybindings.js'
@@ -567,16 +567,7 @@ function ErrorsTabContent({
           marginTop={1}
           italic
           hints={[
-            {
-              keybinding: {
-                action: 'confirm:no',
-                context: 'Confirmation',
-                fallback: 'Esc',
-              },
-              action: 'back',
-              kind: 'back',
-              onClick: handleBack,
-            },
+            backHint({ onClick: handleBack }),
           ]}
         />
       </Box>
@@ -640,16 +631,7 @@ function ErrorsTabContent({
             kind: 'action',
             onClick: handleSelect,
           },
-          {
-            keybinding: {
-              action: 'confirm:no',
-              context: 'Confirmation',
-              fallback: 'Esc',
-            },
-            action: 'back',
-            kind: 'back',
-            onClick: handleBack,
-          },
+          backHint({ onClick: handleBack }),
         ]}
       />
     </Box>

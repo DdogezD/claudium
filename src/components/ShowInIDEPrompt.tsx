@@ -4,7 +4,7 @@ import { Box, Text } from '../ink.js'
 import { getCwd } from '../utils/cwd.js'
 import { isSupportedVSCodeTerminal } from '../utils/ide.js'
 import { Select } from './CustomSelect/index.js'
-import { ScreenHints } from './design-system/DialogHints.js'
+import { ScreenHints, cancelHint } from './design-system/DialogHints.js'
 import { Pane } from './design-system/Pane.js'
 import type {
   PermissionOption,
@@ -99,12 +99,7 @@ export function ShowInIDEPrompt<A>({
               kind: 'action',
               onClick: () => onInputModeToggle(focusedOption),
             },
-            {
-              shortcut: 'Esc',
-              action: 'cancel',
-              kind: 'close',
-              onClick: () => onChange({ type: 'reject' }, input),
-            },
+            cancelHint({ onClick: () => onChange({ type: 'reject' }, input) }),
           ]}
         />
       </Box>

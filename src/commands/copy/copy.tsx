@@ -6,7 +6,7 @@ import React, { useRef } from 'react'
 import type { CommandResultDisplay } from '../../commands.js'
 import type { OptionWithDescription } from '../../components/CustomSelect/select.js'
 import { Select } from '../../components/CustomSelect/select.js'
-import { DialogHints } from '../../components/design-system/DialogHints.js'
+import { DialogHints, cancelHint } from '../../components/design-system/DialogHints.js'
 import { Pane } from '../../components/design-system/Pane.js'
 import type { KeyboardEvent } from '../../ink/events/keyboard-event.js'
 import { stringWidth } from '../../ink/stringWidth.js'
@@ -250,14 +250,9 @@ function CopyPicker({
                 void handleWrite(focusedRef.current)
               },
             },
-            {
-              shortcut: 'esc',
-              action: 'cancel',
-              kind: 'close',
-              onClick: () => {
-                onDone('Copy cancelled', { display: 'system' })
-              },
-            },
+            cancelHint({
+              onClick: () => onDone('Copy cancelled', { display: 'system' }),
+            }),
           ]}
         />
       </Box>

@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { useEffect, useRef, useState } from 'react';
-import { DialogHints } from '../../components/design-system/DialogHints.js';
+import { DialogHints, cancelHint } from '../../components/design-system/DialogHints.js';
 import { Spinner } from '../../components/Spinner.js';
 import TextInput from '../../components/TextInput.js';
 import { Box, Text } from '../../ink.js';
@@ -147,15 +147,7 @@ export function AddMarketplace({
           onClick: () => {
             void handleAdd();
           }
-        }, {
-          keybinding: {
-            action: 'confirm:no',
-            context: 'Settings',
-            fallback: 'Esc'
-          },
-          action: 'cancel',
-          kind: 'close'
-        }]} />
+        }, cancelHint({ context: 'Settings' })]} />
       </Box>
     </Box>;
 }

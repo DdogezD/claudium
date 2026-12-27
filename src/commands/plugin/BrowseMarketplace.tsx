@@ -1,7 +1,7 @@
 import figures from 'figures';
 import * as React from 'react';
 import { useEffect, useState } from 'react';
-import { DialogHints } from '../../components/design-system/DialogHints.js';
+import { DialogHints, backHint } from '../../components/design-system/DialogHints.js';
 import { Box, Text } from '../../ink.js';
 import { useKeybinding, useKeybindings } from '../../keybindings/useKeybinding.js';
 import type { LoadedPlugin } from '../../types/plugin.js';
@@ -573,12 +573,7 @@ export function BrowseMarketplace({
           </Text>
           <Box marginTop={1} paddingLeft={1}>
             <DialogHints hints={[
-              {
-                keybinding: { action: 'confirm:no', context: 'Confirmation', fallback: 'Esc' },
-                action: 'go back',
-                kind: 'back',
-                onClick: handleBack
-              }
+              backHint({ onClick: handleBack })
             ]} />
           </Box>
         </Box>;
@@ -622,12 +617,7 @@ export function BrowseMarketplace({
                 kind: 'action',
                 onClick: handleMarketplaceSelect
               },
-              {
-                keybinding: { action: 'confirm:no', context: 'Confirmation', fallback: 'Esc' },
-                action: 'go back',
-                kind: 'back',
-                onClick: handleBack
-              }
+              backHint({ onClick: handleBack })
             ]}
           />
         </Box>
@@ -719,12 +709,7 @@ export function BrowseMarketplace({
               kind: 'action',
               onClick: handleDetailsSelect
             },
-            {
-              keybinding: { action: 'confirm:no', context: 'Confirmation', fallback: 'Esc' },
-              action: 'back',
-              kind: 'back',
-              onClick: handleBack
-            }
+            backHint({ onClick: handleBack })
           ]} />
         </Box>
       </Box>;
@@ -743,12 +728,7 @@ export function BrowseMarketplace({
         <Box marginLeft={3}>
           <DialogHints
             italic
-            hints={[{
-              keybinding: { action: 'confirm:no', context: 'Confirmation', fallback: 'Esc' },
-              action: 'go back',
-              kind: 'back',
-              onClick: handleBack
-            }]}
+            hints={[backHint({ onClick: handleBack })]}
           />
         </Box>
       </Box>;

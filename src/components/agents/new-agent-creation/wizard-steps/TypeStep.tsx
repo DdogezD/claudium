@@ -2,7 +2,7 @@ import React, { type ReactNode, useState } from 'react'
 import { Box, Text } from '../../../../ink.js'
 import { useKeybinding } from '../../../../keybindings/useKeybinding.js'
 import type { AgentDefinition } from '../../../../tools/AgentTool/loadAgentsDir.js'
-import { ScreenHints } from '../../../design-system/DialogHints.js'
+import { ScreenHints, backHint } from '../../../design-system/DialogHints.js'
 import TextInput from '../../../TextInput.js'
 import { useWizard } from '../../../wizard/index.js'
 import { WizardDialogLayout } from '../../../wizard/WizardDialogLayout.js'
@@ -55,16 +55,7 @@ export function TypeStep(_props: Props): ReactNode {
               kind: 'action',
               onClick: () => handleSubmit(agentType),
             },
-            {
-              keybinding: {
-                action: 'confirm:no',
-                context: 'Settings',
-                fallback: 'Esc',
-              },
-              action: 'go back',
-              kind: 'back',
-              onClick: goBack,
-            },
+            backHint({ onClick: goBack, context: 'Settings' }),
           ]}
         />
       }

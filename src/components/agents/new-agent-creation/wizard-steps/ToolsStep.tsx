@@ -1,6 +1,6 @@
 import React, { type ReactNode } from 'react'
 import type { Tools } from '../../../../Tool.js'
-import { ScreenHints } from '../../../design-system/DialogHints.js'
+import { ScreenHints, backHint } from '../../../design-system/DialogHints.js'
 import { useWizard } from '../../../wizard/index.js'
 import { WizardDialogLayout } from '../../../wizard/WizardDialogLayout.js'
 import { ToolSelector } from '../../ToolSelector.js'
@@ -31,16 +31,7 @@ export function ToolsStep({ tools }: Props): ReactNode {
           hints={[
             { shortcut: '↑↓', action: 'navigate', kind: 'navigate' },
             { shortcut: 'Enter', action: 'toggle selection', kind: 'action' },
-            {
-              keybinding: {
-                action: 'confirm:no',
-                context: 'Confirmation',
-                fallback: 'Esc',
-              },
-              action: 'go back',
-              kind: 'back',
-              onClick: goBack,
-            },
+            backHint({ onClick: goBack }),
           ]}
         />
       }

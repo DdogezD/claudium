@@ -23,7 +23,7 @@ import { extractRules } from '../../../utils/permissions/PermissionUpdate.js'
 import type { PermissionUpdate } from '../../../utils/permissions/PermissionUpdateSchema.js'
 import { SandboxManager } from '../../../utils/sandbox/sandbox-adapter.js'
 import { Select } from '../../CustomSelect/select.js'
-import { ScreenHints } from '../../design-system/DialogHints.js'
+import { ScreenHints, cancelHint } from '../../design-system/DialogHints.js'
 import { ShimmerChar } from '../../Spinner/ShimmerChar.js'
 import { useShimmerAnimation } from '../../Spinner/useShimmerAnimation.js'
 import { type UnaryEvent, usePermissionRequestLogging } from '../hooks.js'
@@ -574,12 +574,7 @@ function BashPermissionRequestInner({
           <Box justifyContent="space-between" marginTop={1}>
             <ScreenHints
               hints={[
-                {
-                  shortcut: 'Esc',
-                  action: 'cancel',
-                  kind: 'close',
-                  onClick: () => handleReject(),
-                },
+                cancelHint({ onClick: () => handleReject() }),
                 ((focusedOption === 'yes' && !yesInputMode) ||
                   (focusedOption === 'no' && !noInputMode)) && {
                   shortcut: 'Tab',

@@ -2,7 +2,7 @@ import figures from 'figures'
 import React, { useCallback, useState } from 'react'
 import { Box, type Key, Text, useInput, useTerminalFocus } from '../../ink.js'
 import { useKeybinding } from '../../keybindings/useKeybinding.js'
-import { DialogHints, type HintEntry } from '../design-system/DialogHints.js'
+import { DialogHints, type HintEntry, cancelHint } from '../design-system/DialogHints.js'
 import TextInput from '../TextInput.js'
 
 type Props = {
@@ -161,12 +161,7 @@ export function ModelProfileDialog({
       onClick: advanceOrSubmit,
     })
   }
-  footerHints.push({
-    shortcut: 'Esc',
-    action: 'cancel',
-    kind: 'close',
-    onClick: onCancel,
-  })
+  footerHints.push(cancelHint({ onClick: onCancel }))
 
   return (
     <Box flexDirection="column" gap={1}>

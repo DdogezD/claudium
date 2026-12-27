@@ -1,5 +1,12 @@
 import { expect, test } from 'bun:test'
-import { orderHints, type HintKind } from './DialogHints.js'
+import {
+  backHint,
+  cancelHint,
+  closeHint,
+  exitHint,
+  orderHints,
+  type HintKind,
+} from './DialogHints.js'
 
 type Item = { action: string; kind?: HintKind }
 
@@ -35,4 +42,60 @@ test('orderHints leaves an already-ordered list unchanged', () => {
   expect(orderHints(hints).map(h => h.action)).toEqual(
     hints.map(h => h.action),
   )
+})
+
+test('dismiss hint factories produce the canonical Esc bindings and labels', () => {
+  const onClick = () => {}
+  expect(closeHint({ onClick })).toEqual({
+    keybinding: {
+      action: 'confirm:no',
+      context: 'Confirmation',
+      fallback: 'Esc',
+    },
+    action: 'close',
+    kind: 'close',
+    onClick,
+  })
+  expect(backHint({ onClick })).toEqual({
+    keybinding: {
+      action: 'confirm:no',
+      context: 'Confirmation',
+      fallback: 'Esc',
+    },
+    action: 'go back',
+    kind: 'back',
+    onClick,
+  })
+  expect(cancelHint({ onClick })).toEqual({
+    keybinding: {
+      action: 'confirm:no',
+      context: 'Confirmation',
+      fallback: 'Esc',
+    },
+    action: 'cancel',
+    kind: 'close',
+    onClick,
+  })
+  expect(exitHint({ onClick })).toEqual({
+    keybinding: {
+      action: 'confirm:no',
+      context: 'Confirmation',
+      fallback: 'Esc',
+    },
+    action: 'exit',
+    kind: 'exit',
+    onClick,
+  })
+  // Explicit context and literal shortcuts pass through.
+  expect(closeHint({ context: 'Settings' })).toMatchObject({
+    keybinding: { action: 'confirm:no', context: 'Settings', fallback: 'Esc' },
+    action: 'close',
+    kind: 'close',
+  })
+  expect(backHint({ shortcut: '←' })).toEqual({
+    shortcut: '←',
+    action: 'go back',
+    kind: 'back',
+    onClick: undefined,
+  })
 })

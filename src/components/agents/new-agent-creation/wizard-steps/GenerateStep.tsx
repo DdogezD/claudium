@@ -5,7 +5,7 @@ import { Box, Text } from '../../../../ink.js';
 import { useKeybinding } from '../../../../keybindings/useKeybinding.js';
 import { createAbortController } from '../../../../utils/abortController.js';
 import { editPromptInEditor } from '../../../../utils/promptEditor.js';
-import { ScreenHints } from '../../../design-system/DialogHints.js';
+import { ScreenHints, backHint, cancelHint } from '../../../design-system/DialogHints.js';
 import { Spinner } from '../../../Spinner.js';
 import TextInput from '../../../TextInput.js';
 import { useWizard } from '../../../wizard/index.js';
@@ -119,12 +119,7 @@ export function GenerateStep(): ReactNode {
   };
   const subtitle = 'Describe what this agent should do and when it should be used (be comprehensive for best results)';
   if (isGenerating) {
-    return <WizardDialogLayout subtitle={subtitle} footerText={<ScreenHints hints={[{
-      keybinding: { action: 'confirm:no', context: 'Settings', fallback: 'Esc' },
-      action: 'cancel',
-      kind: 'close',
-      onClick: handleCancelGeneration
-    }]} />}>
+    return <WizardDialogLayout subtitle={subtitle} footerText={<ScreenHints hints={[cancelHint({ onClick: handleCancelGeneration, context: 'Settings' })]} />}>
         <Box flexDirection="row" alignItems="center">
           <Spinner />
           <Text color="suggestion"> Generating agent from description...</Text>
@@ -144,12 +139,7 @@ export function GenerateStep(): ReactNode {
       kind: 'action',
       onClick: () => { void handleExternalEditor(); }
     },
-    {
-      keybinding: { action: 'confirm:no', context: 'Settings', fallback: 'Esc' },
-      action: 'go back',
-      kind: 'back',
-      onClick: handleGoBack
-    }
+    backHint({ onClick: handleGoBack, context: 'Settings' })
   ]} />}>
       <Box flexDirection="column">
         {error && <Box marginBottom={1}>
