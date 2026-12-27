@@ -1,7 +1,11 @@
 import * as React from 'react'
 import { Suspense, use, useRef, useState } from 'react'
 import type { CommandResultDisplay } from '../commands.js'
-import { useIsInsideModal, useModalOrTerminalSize } from '../context/modalContext.js'
+import {
+  useIsInsideModal,
+  useModalOrTerminalSize,
+  useModalScrollRef,
+} from '../context/modalContext.js'
 import { useTerminalSize } from '../hooks/useTerminalSize.js'
 import ScrollBox, { type ScrollBoxHandle } from '../ink/components/ScrollBox.js'
 import type { KeyboardEvent } from '../ink/events/keyboard-event.js'
@@ -91,7 +95,12 @@ export function ContextMenuView({
   useRegisterOverlay('context-menu')
   const insideModal = useIsInsideModal()
   const { rows } = useModalOrTerminalSize(useTerminalSize())
-  const scrollRef = useRef<ScrollBoxHandle>(null)
+  // Inside the fullscreen modal slot, attach our ScrollBox to REPL's
+  // modalScrollRef so ScrollKeybindingHandler drives this view (and not the
+  // transcript behind it). Outside the modal, own the ref locally.
+  const modalScrollRef = useModalScrollRef()
+  const localScrollRef = useRef<ScrollBoxHandle>(null)
+  const scrollRef = modalScrollRef ?? localScrollRef
 
   const handleClose = () => {
     onDone(undefined, { display: 'skip' })
@@ -107,22 +116,22 @@ export function ContextMenuView({
     const s = scrollRef.current
     if (!s) return
     const page = Math.max(1, Math.floor(contentHeight / 2))
-    if (e.key === 'up' || (e.ctrl && e.key === 'p')) {
+    // Inside the fullscreen modal, ScrollKeybindingHandler already handles
+    // paging and wheel (driving modalScrollRef via the keybinding system).
+    // Only handle the keys it doesn't cover here so we don't scroll twice.
+    if (!insideModal && (e.key === 'pageup' || e.key === 'wheelup')) {
+      e.preventDefault()
+      s.scrollBy(e.key === 'wheelup' ? -1 : -page)
+    } else if (
+      !insideModal &&
+      (e.key === 'pagedown' || e.key === 'wheeldown')
+    ) {
+      e.preventDefault()
+      s.scrollBy(e.key === 'wheeldown' ? 1 : page)
+    } else if (e.key === 'up' || (e.ctrl && e.key === 'p')) {
       e.preventDefault()
       s.scrollBy(-1)
     } else if (e.key === 'down' || (e.ctrl && e.key === 'n')) {
-      e.preventDefault()
-      s.scrollBy(1)
-    } else if (e.key === 'pageup') {
-      e.preventDefault()
-      s.scrollBy(-page)
-    } else if (e.key === 'pagedown') {
-      e.preventDefault()
-      s.scrollBy(page)
-    } else if (e.key === 'wheelup') {
-      e.preventDefault()
-      s.scrollBy(-1)
-    } else if (e.key === 'wheeldown') {
       e.preventDefault()
       s.scrollBy(1)
     } else if (e.key === 'home') {

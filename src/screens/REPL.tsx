@@ -1238,11 +1238,10 @@ export function REPL({
   // Null when fullscreen mode is disabled (ref never attached).
   const scrollRef = useRef<ScrollBoxHandle>(null)
   // Separate ref for the modal slot's inner ScrollBox — passed through
-  // FullscreenLayout → ModalContext so Tabs can attach it to its own
-  // ScrollBox for tall content (e.g. /status's MCP-server list). NOT
-  // keyboard-driven — ScrollKeybindingHandler stays on the outer ref so
-  // PgUp/PgDn/wheel always scroll the transcript behind the modal.
-  // Plumbing kept for future modal-scroll wiring.
+  // FullscreenLayout → ModalContext so Tabs and /context attach it to their
+  // own ScrollBox. While a modal is showing, ScrollKeybindingHandler targets
+  // this ref instead of the transcript so wheel/PgUp/PgDn scroll the dialog
+  // content and never move the transcript behind it.
   const modalScrollRef = useRef<ScrollBoxHandle>(null)
   // Timestamp of the last user-initiated scroll (wheel, PgUp/PgDn, ctrl+u,
   // End/Home, G, drag-to-scroll). Stamped in composedOnScroll — the single
@@ -5660,12 +5659,12 @@ export function REPL({
           ctrl+c-with-selection copies instead of cancelling the active task.
           Its raw useInput handler only stops propagation when a selection
           exists — without one, ctrl+c falls through to CancelRequestHandler.
-          PgUp/PgDn/wheel always scroll the transcript behind the modal —
-          the modal's inner ScrollBox is not keyboard-driven. onScroll
+          When a modal is showing, scroll keys drive the modal's own ScrollBox
+          (via modalScrollRef) instead of the transcript behind it. onScroll
           stays suppressed while a modal is showing so scroll doesn't
           stamp divider/pill state. */}
       <ScrollKeybindingHandler
-        scrollRef={scrollRef}
+        scrollRef={centeredModal != null ? modalScrollRef : scrollRef}
         isActive={
           isFullscreenEnvEnabled() &&
           (centeredModal != null ||

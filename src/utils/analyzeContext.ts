@@ -1046,8 +1046,35 @@ export async function analyzeContextUsage(
     })
   }
 
-  // Calculate actual content usage (before adding reserved buffers)
-  // Exclude deferred categories from the usage calculation
+  // The usage total the header reports: prefer the last API response's
+  // actual usage (same source as the footer's ctx indicator), falling back
+  // to the category estimate when no API response is available yet.
+  // Category estimates can drift from the API's own count (notably on
+  // proxies/tokenizers), so Free space and percentages must reconcile with
+  // this total or they can overflow the window and collapse to zero.
+  const apiUsage = getCurrentUsage(originalMessages ?? messages)
+  const totalFromAPI = apiUsage
+    ? apiUsage.input_tokens +
+      apiUsage.cache_creation_input_tokens +
+      apiUsage.cache_read_input_tokens
+    : null
+  const hasApiTotal = totalFromAPI !== null && totalFromAPI > 0
+
+  const estimatedUsage = cats.reduce(
+    (sum, cat) => sum + (cat.isDeferred ? 0 : cat.tokens),
+    0,
+  )
+
+  // Proportionally reconcile the non-deferred category estimates with the
+  // API total so the legend, grid, and header all describe the same window.
+  if (hasApiTotal && estimatedUsage > 0) {
+    const scale = totalFromAPI / estimatedUsage
+    for (const cat of cats) {
+      if (cat.isDeferred) continue
+      cat.tokens = Math.round(cat.tokens * scale)
+    }
+  }
+
   const actualUsage = cats.reduce(
     (sum, cat) => sum + (cat.isDeferred ? 0 : cat.tokens),
     0,
@@ -1092,27 +1119,14 @@ export async function analyzeContextUsage(
     color: 'promptBorder',
   })
 
-  // Total for display (everything except free space)
-  const totalIncludingReserved = actualUsage
-
-  // Extract API usage from original messages (if provided) to match status line
-  // This uses the same source of truth as the status line for consistency
-  const apiUsage = getCurrentUsage(originalMessages ?? messages)
-
-  // When API usage is available, use it for total to match status line calculation
-  // Status line uses: input_tokens + cache_creation_input_tokens + cache_read_input_tokens
-  const totalFromAPI = apiUsage
-    ? apiUsage.input_tokens +
-      apiUsage.cache_creation_input_tokens +
-      apiUsage.cache_read_input_tokens
-    : null
-
-  // Use API total if available, otherwise fall back to estimated total
-  const finalTotalTokens = totalFromAPI ?? totalIncludingReserved
+  // Total for display: the reconciled usage total — API-backed when we have
+  // one, otherwise the category estimate.
+  const finalTotalTokens = hasApiTotal ? totalFromAPI : actualUsage
 
   // Pre-calculate grid based on model context window and terminal width
-  // For narrow screens (< 80 cols), use 5x5 for 200k models, 5x10 for 1M+ models
-  // For normal screens, use 10x10 for 200k models, 20x10 for 1M+ models
+  // For narrow screens (< 80 cols), use 5x5 for 200k models, 5x5 for 1M+ models
+  // For normal screens, use 10x5 for 200k models, 20x5 for 1M+ models
+  // Kept to 5 rows so the legend/grid don't eat vertical space in the dialog.
   const isNarrowScreen = terminalWidth && terminalWidth < 80
   const GRID_WIDTH =
     contextWindow >= 1000000
@@ -1122,7 +1136,7 @@ export async function analyzeContextUsage(
       : isNarrowScreen
         ? 5
         : 10
-  const GRID_HEIGHT = contextWindow >= 1000000 ? 10 : isNarrowScreen ? 5 : 10
+  const GRID_HEIGHT = 5
   const TOTAL_SQUARES = GRID_WIDTH * GRID_HEIGHT
 
   // Filter out deferred categories - they don't take up actual context space
