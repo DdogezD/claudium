@@ -55,9 +55,12 @@ const AUTO_COMPACT_NOTICE = '(Auto-compacting...)'
  */
 export function ContextStatus({
   messages,
+  onOpen,
 }: {
   messages: Message[]
+  onOpen?: () => void
 }): ReactNode {
+  const [hover, setHover] = useState(false)
   const tokenUsage = useMemo(() => {
     const messagesForTokenCount = getMessagesAfterCompactBoundary(messages)
     // Count only what will actually be submitted on the next request: the
@@ -110,8 +113,13 @@ export function ContextStatus({
   )
 
   return (
-    <Box ref={observeNoticePaint}>
-      <Text wrap="truncate">
+    <Box
+      ref={observeNoticePaint}
+      onClick={onOpen}
+      onMouseEnter={onOpen ? () => setHover(true) : undefined}
+      onMouseLeave={onOpen ? () => setHover(false) : undefined}
+    >
+      <Text wrap="truncate" inverse={hover && !!onOpen}>
         <Text dimColor>{contextSize}</Text>
         {isShowingCompactMessage ? (
           <Text color="error">{` ${AUTO_COMPACT_NOTICE}`}</Text>

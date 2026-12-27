@@ -122,6 +122,7 @@ function mountPromptInput() {
     current: null,
   }
   let helpOpenCalls = 0
+  const submittedInputs: string[] = []
   const element = (
     <AppStoreContext.Provider value={store}>
       <KeybindingProvider
@@ -170,7 +171,9 @@ function mountPromptInput() {
                 showTasksDialog={false}
                 setShowTasksDialog={() => {}}
                 onExit={() => {}}
-                onSubmit={async () => {}}
+                onSubmit={async (value: string) => {
+                  submittedInputs.push(value)
+                }}
                 isSearchingHistory={false}
                 setIsSearchingHistory={() => {}}
                 helpOpen={false}
@@ -196,6 +199,7 @@ function mountPromptInput() {
     ink: instances.get(stdout) as unknown as InkLike,
     rerender: () => app.rerender(element),
     getHelpCalls: () => helpOpenCalls,
+    getSubmittedInputs: () => submittedInputs,
   }
 }
 
@@ -261,6 +265,32 @@ test('the cycle shortcut hint fades after a few seconds', async () => {
 
     await settle(5500)
     expect(screenLines(view.ink).some(l => l.includes('to cycle'))).toBe(false)
+  } finally {
+    view.app.unmount()
+  }
+}, 15_000)
+
+// The bottom-right context indicator opens the /context menu on click,
+// matching the footer help hint / tasks pill click behavior.
+test('clicking the context indicator opens the context menu', async () => {
+  const view = mountPromptInput()
+  try {
+    await settle(200)
+    view.ink.setAltScreenActive(true, true)
+    view.rerender()
+    await settle(150)
+
+    const lines = screenLines(view.ink)
+    const row = lines.findIndex(l => l.includes(' · ') && /\d+[KM]/.test(l))
+    expect(row).toBeGreaterThanOrEqual(0)
+    const match = /\d+K|\d+M/.exec(lines[row]!)
+    expect(match).not.toBeNull()
+    const col = lines[row]!.indexOf(match![0])
+    expect(col).toBeGreaterThanOrEqual(0)
+
+    expect(view.ink.dispatchClick(col, row)).toBe(true)
+    await settle(200)
+    expect(view.getSubmittedInputs()).toContain('/context')
   } finally {
     view.app.unmount()
   }

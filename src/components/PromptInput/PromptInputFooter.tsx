@@ -51,6 +51,7 @@ type Props = {
   historyFailedMatch: boolean;
   onOpenTasksDialog?: (taskId?: string) => void;
   onToggleHelp?: () => void;
+  onOpenContextMenu?: () => void;
 };
 function PromptInputFooter({
   apiKeyStatus,
@@ -81,7 +82,8 @@ function PromptInputFooter({
   setHistoryQuery,
   historyFailedMatch,
   onOpenTasksDialog,
-  onToggleHelp
+  onToggleHelp,
+  onOpenContextMenu
 }: Props): ReactNode {
   const settings = useSettings();
   const {
@@ -132,7 +134,7 @@ function PromptInputFooter({
         </Box>
         <Box flexShrink={1} flexDirection="column" alignItems={isNarrow ? 'flex-start' : 'flex-end'}>
           {isFullscreen ? null : <Notifications apiKeyStatus={apiKeyStatus} debug={debug} verbose={verbose} messages={messages} ideSelection={ideSelection} mcpClients={mcpClients} isInputWrapped={isInputWrapped} isNarrow={isNarrow} />}
-          <ContextStatus messages={messages} />
+          <ContextStatus messages={messages} onOpen={onOpenContextMenu} />
         </Box>
       </Box>
     </>;

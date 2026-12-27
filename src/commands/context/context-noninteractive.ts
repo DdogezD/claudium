@@ -22,6 +22,7 @@ import { plural } from '../../utils/stringUtils.js'
 type CollectContextDataInput = {
   messages: Message[]
   getAppState: () => AppState
+  terminalWidth?: number
   options: {
     mainLoopModel: string
     tools: Tools
@@ -37,6 +38,7 @@ export async function collectContextData(
   const {
     messages,
     getAppState,
+    terminalWidth,
     options: {
       mainLoopModel,
       tools,
@@ -57,7 +59,7 @@ export async function collectContextData(
     async () => appState.toolPermissionContext,
     tools,
     agentDefinitions,
-    undefined, // terminalWidth
+    terminalWidth,
     // analyzeContextUsage only reads options.{customSystemPrompt,appendSystemPrompt}
     // but its signature declares the full Pick<ToolUseContext, 'options'>.
     { options: { customSystemPrompt, appendSystemPrompt } } as Pick<
