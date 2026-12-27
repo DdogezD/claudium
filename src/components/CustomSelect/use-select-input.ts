@@ -229,6 +229,16 @@ export const useSelectInput = <T>({
       )
       const currentIsInInput = focusedOption?.type === 'input'
 
+      // Mouse wheel moves the focused option one step per notch and clamps
+      // at the list edges (no wrap — overshooting a picker shouldn't jump
+      // to the opposite end). Mirrors Config's wheel navigation.
+      if (key.wheelUp || key.wheelDown) {
+        if (options.length === 0 || currentIsInInput) return
+        event.stopImmediatePropagation()
+        state.focusStep(key.wheelDown ? 1 : -1)
+        return
+      }
+
       // Handle Tab key for input mode toggling
       if (key.tab && onInputModeToggle && state.focusedValue !== undefined) {
         onInputModeToggle(state.focusedValue)

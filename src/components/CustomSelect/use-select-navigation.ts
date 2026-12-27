@@ -40,10 +40,17 @@ type State<T> = {
 type Action<T> =
   | FocusNextOptionAction
   | FocusPreviousOptionAction
+  | FocusStepAction
   | FocusNextPageAction
   | FocusPreviousPageAction
   | SetFocusAction<T>
   | ResetAction<T>
+
+type FocusStepAction = {
+  type: 'focus-step'
+  /** Positive moves down, negative moves up. Clamped at list edges. */
+  delta: number
+}
 
 type SetFocusAction<T> = {
   type: 'set-focus'
@@ -271,6 +278,65 @@ const reducer = <T>(state: State<T>, action: Action<T>): State<T> => {
       }
     }
 
+    case 'focus-step': {
+      // Non-wrapping move used by wheel scrolling: shifts focus by `delta`
+      // options and clamps at the list edges. Dispatched once per wheel
+      // event so batched events in the same input chunk chain correctly
+      // through the reducer instead of each reading stale state.
+      if (state.focusedValue === undefined || action.delta === 0) {
+        return state
+      }
+
+      const item = state.optionMap.get(state.focusedValue)
+      if (!item) {
+        return state
+      }
+
+      const size = state.optionMap.size
+      const targetIndex = Math.max(
+        0,
+        Math.min(size - 1, item.index + action.delta),
+      )
+      if (targetIndex === item.index) {
+        return state
+      }
+
+      let target = item
+      while (target.index < targetIndex && target.next) {
+        target = target.next
+      }
+      while (target.index > targetIndex && target.previous) {
+        target = target.previous
+      }
+
+      if (
+        target.index >= state.visibleFromIndex &&
+        target.index < state.visibleToIndex
+      ) {
+        return {
+          ...state,
+          focusedValue: target.value,
+        }
+      }
+
+      if (target.index < state.visibleFromIndex) {
+        return {
+          ...state,
+          focusedValue: target.value,
+          visibleFromIndex: target.index,
+          visibleToIndex: Math.min(size, target.index + state.visibleOptionCount),
+        }
+      }
+
+      const nextVisibleToIndex = Math.min(size, target.index + 1)
+      return {
+        ...state,
+        focusedValue: target.value,
+        visibleFromIndex: Math.max(0, nextVisibleToIndex - state.visibleOptionCount),
+        visibleToIndex: nextVisibleToIndex,
+      }
+    }
+
     case 'reset': {
       return action.state
     }
@@ -419,6 +485,12 @@ export type SelectNavigation<T> = {
    * Focus a specific option by value.
    */
   focusOption: (value: T | undefined) => void
+
+  /**
+   * Move focus by `delta` options without wrapping (clamps at edges).
+   * Used by mouse wheel scrolling.
+   */
+  focusStep: (delta: number) => void
 }
 
 const createDefaultState = <T>({
@@ -576,6 +648,15 @@ export function useSelectNavigation<T>({
     }
   }, [])
 
+  const focusStep = useCallback((delta: number) => {
+    if (delta !== 0) {
+      dispatch({
+        type: 'focus-step',
+        delta,
+      })
+    }
+  }, [])
+
   const visibleOptions = useMemo(() => {
     return options
       .map((option, index) => ({
@@ -648,6 +729,7 @@ export function useSelectNavigation<T>({
     focusNextPage,
     focusPreviousPage,
     focusOption,
+    focusStep,
     options,
   }
 }

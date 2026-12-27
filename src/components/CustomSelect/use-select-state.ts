@@ -109,6 +109,11 @@ export type SelectState<T> = {
   focusOption: (value: T | undefined) => void
 
   /**
+   * Move focus by `delta` options without wrapping (clamps at edges).
+   */
+  focusStep: (delta: number) => void
+
+  /**
    * Select currently focused option.
    */
   selectFocusedOption: () => void

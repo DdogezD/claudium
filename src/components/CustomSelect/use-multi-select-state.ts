@@ -252,6 +252,15 @@ export function useMultiSelectState<T>({
       )
       const isInInput = focusedOption?.type === 'input'
 
+      // Mouse wheel moves the focused option one step per notch and clamps
+      // at the list edges (no wrap). Matches Select's wheel navigation.
+      if (key.wheelUp || key.wheelDown) {
+        if (isInInput || options.length === 0) return
+        event.stopImmediatePropagation()
+        navigation.focusStep(key.wheelDown ? 1 : -1)
+        return
+      }
+
       // When in input field, only allow navigation keys
       if (isInInput) {
         const isAllowedKey =
