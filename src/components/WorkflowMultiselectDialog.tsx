@@ -1,12 +1,9 @@
 import React, { useCallback, useState } from 'react'
 type Workflow = 'claude' | 'claude-review'
-import type { ExitState } from '../hooks/useExitOnCtrlCDWithKeybindings.js'
 import { Box, Link, Text } from '../ink.js'
-import { ConfigurableShortcutHint } from './ConfigurableShortcutHint.js'
 import { SelectMulti } from './CustomSelect/SelectMulti.js'
-import { Byline } from './design-system/Byline.js'
 import { Dialog } from './design-system/Dialog.js'
-import { KeyboardShortcutHint } from './design-system/KeyboardShortcutHint.js'
+import type { HintEntry } from './design-system/DialogHints.js'
 
 type WorkflowOption = {
   value: Workflow
@@ -28,25 +25,6 @@ const WORKFLOWS: WorkflowOption[] = [
     label: 'Claudium Review - Automated code review on new PRs',
   },
 ]
-
-function renderInputGuide(exitState: ExitState): React.ReactNode {
-  if (exitState.pending) {
-    return <Text>Press {exitState.keyName} again to exit</Text>
-  }
-  return (
-    <Byline>
-      <KeyboardShortcutHint shortcut="↑↓" action="navigate" />
-      <KeyboardShortcutHint shortcut="Space" action="toggle" />
-      <KeyboardShortcutHint shortcut="Enter" action="confirm" />
-      <ConfigurableShortcutHint
-        action="confirm:no"
-        context="Confirmation"
-        fallback="Esc"
-        description="cancel"
-      />
-    </Byline>
-  )
-}
 
 export function WorkflowMultiselectDialog({
   onSubmit,
@@ -75,12 +53,28 @@ export function WorkflowMultiselectDialog({
     setShowError(true)
   }, [])
 
+  const hints: HintEntry[] = [
+    { shortcut: '↑↓', action: 'navigate', kind: 'navigate' },
+    { shortcut: 'Space', action: 'toggle', kind: 'action' },
+    { shortcut: 'Enter', action: 'confirm', kind: 'action' },
+    {
+      keybinding: {
+        action: 'confirm:no',
+        context: 'Confirmation',
+        fallback: 'Esc',
+      },
+      action: 'cancel',
+      kind: 'close',
+      onClick: handleCancel,
+    },
+  ]
+
   return (
     <Dialog
       title="Select GitHub workflows to install"
       subtitle="We'll create a workflow file in your repository for each one you select."
       onCancel={handleCancel}
-      inputGuide={renderInputGuide}
+      hints={hints}
     >
       <Box>
         <Text dimColor>

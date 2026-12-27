@@ -5,7 +5,6 @@ import {
   getMcpDisplayName,
 } from '../../services/mcp/mcpStringUtils.js'
 import type { Tool } from '../../Tool.js'
-import { ConfigurableShortcutHint } from '../ConfigurableShortcutHint.js'
 import { Dialog } from '../design-system/Dialog.js'
 import type { ServerInfo } from './types.js'
 
@@ -71,18 +70,18 @@ export function MCPToolDetailView({
       title={titleContent}
       subtitle={server.name}
       onCancel={onBack}
-      inputGuide={exitState =>
-        exitState.pending ? (
-          <Text>Press {exitState.keyName} again to exit</Text>
-        ) : (
-          <ConfigurableShortcutHint
-            action="confirm:no"
-            context="Confirmation"
-            fallback="Esc"
-            description="go back"
-          />
-        )
-      }
+      hints={[
+        {
+          keybinding: {
+            action: 'confirm:no',
+            context: 'Confirmation',
+            fallback: 'Esc',
+          },
+          action: 'go back',
+          kind: 'back',
+          onClick: onBack,
+        },
+      ]}
     >
       <Box flexDirection="column">
         <Box>

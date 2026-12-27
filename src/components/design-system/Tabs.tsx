@@ -6,6 +6,7 @@ import React, {
   useState,
 } from 'react'
 import {
+  ScrollAreaContext,
   useIsInsideModal,
   useModalScrollRef,
 } from '../../context/modalContext.js'
@@ -273,7 +274,9 @@ export function Tabs({
               flexDirection="column"
               flexShrink={0}
             >
-              {children}
+              <ScrollAreaContext.Provider value={true}>
+                {children}
+              </ScrollAreaContext.Provider>
             </ScrollBox>
           </Box>
         ) : (

@@ -9,6 +9,7 @@ import type { Question } from '../../../tools/AskUserQuestionTool/AskUserQuestio
 import { getExternalEditor } from '../../../utils/editor.js';
 import { toIDEDisplayName } from '../../../utils/ide.js';
 import { editPromptInEditor } from '../../../utils/promptEditor.js';
+import { ScreenHints } from '../../design-system/DialogHints.js';
 import { Divider } from '../../design-system/Divider.js';
 import TextInput from '../../TextInput.js';
 import { PermissionRequestTitle } from '../PermissionRequestTitle.js';
@@ -323,14 +324,62 @@ export function PreviewQuestionView({
               </Box>}
           </Box>
           <Box marginTop={1}>
-            <Text color="inactive" dimColor>
-              {isInNotesInput ? <>Enter to save note · Esc to cancel edit{editorName && <> · ctrl+g to edit in {editorName}</>}</> : <>
-                  Enter to select · {figures.arrowUp}/{figures.arrowDown} to
-                  navigate · n to add notes
-                  {questions.length > 1 && <> · Tab to switch questions</>}
-                  {' '}· Esc to cancel
-                </>}
-            </Text>
+            <ScreenHints
+              hints={
+                isInNotesInput
+                  ? [
+                      {
+                        shortcut: 'Enter',
+                        action: 'save note',
+                        kind: 'action',
+                        onClick: handleNotesExit,
+                      },
+                      editorName && {
+                        shortcut: 'ctrl+g',
+                        action: `edit in ${editorName}`,
+                        kind: 'action',
+                      },
+                      {
+                        shortcut: 'Esc',
+                        action: 'cancel edit',
+                        kind: 'close',
+                        onClick: handleNotesExit,
+                      },
+                    ]
+                  : [
+                      {
+                        shortcut: `${figures.arrowUp}/${figures.arrowDown}`,
+                        action: 'navigate',
+                        kind: 'navigate',
+                      },
+                      questions.length > 1
+                        ? {
+                            shortcut: 'Tab',
+                            action: 'switch questions',
+                            kind: 'navigate',
+                            onClick: onTabNext ?? onTabPrev,
+                          }
+                        : undefined,
+                      {
+                        shortcut: 'Enter',
+                        action: 'select',
+                        kind: 'action',
+                        onClick: () => handleSelectOption(focusedIndex),
+                      },
+                      {
+                        shortcut: 'n',
+                        action: 'add notes',
+                        kind: 'action',
+                      },
+                      {
+                        shortcut: 'Esc',
+                        action: 'cancel',
+                        kind: 'close',
+                        onClick: onCancel,
+                      },
+                    ]
+              }
+            />
           </Box>
         </Box>
       </Box>

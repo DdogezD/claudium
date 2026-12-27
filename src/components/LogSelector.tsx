@@ -23,11 +23,10 @@ import {
   saveCustomTitle,
 } from '../utils/sessionStorage.js'
 import { getTheme } from '../utils/theme.js'
-import { ConfigurableShortcutHint } from './ConfigurableShortcutHint.js'
 import { Select } from './CustomSelect/select.js'
 import { Byline } from './design-system/Byline.js'
+import { DialogHints, type HintEntry } from './design-system/DialogHints.js'
 import { Divider } from './design-system/Divider.js'
-import { KeyboardShortcutHint } from './design-system/KeyboardShortcutHint.js'
 import { SearchBox } from './SearchBox.js'
 import { SessionPreview } from './SessionPreview.js'
 import { Spinner } from './Spinner.js'
@@ -641,27 +640,60 @@ export function LogSelector({
   // Derive the focused log from focusedNode
   const focusedLog = focusedNode?.value.log ?? null
 
-  const getExpandCollapseHint = (): string => {
-    if (!isResumeWithRenameEnabled || !focusedLog) return ''
+  const getExpandCollapseHint = ():
+    | { shortcut: string; action: string }
+    | undefined => {
+    if (!isResumeWithRenameEnabled || !focusedLog) return undefined
     const sessionId = getSessionIdFromLog(focusedLog)
-    if (!sessionId) return ''
+    if (!sessionId) return undefined
 
     const sessionLogs = displayedLogs.filter(
       log => getSessionIdFromLog(log) === sessionId,
     )
     const hasMultipleLogs = sessionLogs.length > 1
 
-    if (!hasMultipleLogs) return ''
+    if (!hasMultipleLogs) return undefined
 
     const isExpanded = expandedGroupSessionIds.has(sessionId)
     const isChildNode = sessionLogs.indexOf(focusedLog) > 0
 
     if (isChildNode) {
-      return '← to collapse'
+      return { shortcut: '←', action: 'collapse' }
     }
 
-    return isExpanded ? '← to collapse' : '→ to expand'
+    return isExpanded
+      ? { shortcut: '←', action: 'collapse' }
+      : { shortcut: '→', action: 'expand' }
   }
+
+  const toggleExpandCollapse = React.useCallback(() => {
+    if (!focusedLog) return
+    const sessionId = getSessionIdFromLog(focusedLog)
+    if (!sessionId) return
+    const sessionLogs = displayedLogs.filter(
+      log => getSessionIdFromLog(log) === sessionId,
+    )
+    if (sessionLogs.length <= 1) return
+    const isExpanded = expandedGroupSessionIds.has(sessionId)
+    const isChildNode = sessionLogs.indexOf(focusedLog) > 0
+    setExpandedGroupSessionIds(prev => {
+      const newSet = new Set(prev)
+      if (isChildNode || isExpanded) {
+        newSet.delete(sessionId)
+      } else {
+        newSet.add(sessionId)
+      }
+      return newSet
+    })
+    // Collapsing from a child mirrors TreeSelect's ← behavior: focus the
+    // parent group node now that the child is no longer visible.
+    if (isChildNode) {
+      const parentNode = treeNodes.find(node => node.id === `group:${sessionId}`)
+      if (parentNode) {
+        setFocusedNode(parentNode)
+      }
+    }
+  }, [focusedLog, displayedLogs, expandedGroupSessionIds, treeNodes])
 
   const handleRenameSubmit = React.useCallback(async () => {
     const sessionId = focusedLog ? getSessionIdFromLog(focusedLog) : undefined
@@ -689,6 +721,50 @@ export function LogSelector({
   const enterSearchMode = React.useCallback(() => {
     setViewMode('search')
   }, [])
+
+  const handleCancelRename = React.useCallback(() => {
+    setViewMode('list')
+    setRenameValue('')
+  }, [])
+
+  const handleToggleBranchFilter = React.useCallback(() => {
+    setBranchFilterEnabled(prev => !prev)
+  }, [])
+
+  const handleToggleWorktreeScope = React.useCallback(() => {
+    setShowAllWorktrees(prev => !prev)
+  }, [])
+
+  const handleOpenPreview = React.useCallback(() => {
+    if (!focusedLog) return
+    setPreviewLog(focusedLog)
+    setViewMode('preview')
+  }, [focusedLog])
+
+  const handleOpenRename = React.useCallback(() => {
+    if (!focusedLog) return
+    setViewMode('rename')
+    setRenameValue('')
+  }, [focusedLog])
+
+  const handleCancelAgenticSearch = React.useCallback(() => {
+    agenticSearchAbortRef.current?.abort()
+    setAgenticSearchState({ status: 'idle' })
+  }, [])
+
+  const handleCancelAgenticOption = React.useCallback(() => {
+    setSearchQuery('')
+    setIsAgenticSearchOptionFocused(false)
+    onCancel?.()
+  }, [onCancel, setSearchQuery])
+
+  const handleClearSearch = React.useCallback(() => {
+    if (searchQuery.length > 0) {
+      setSearchQuery('')
+    } else {
+      setViewMode('list')
+    }
+  }, [searchQuery, setSearchQuery])
 
   // Handler for triggering agentic search
   const handleAgenticSearch = React.useCallback(async () => {
@@ -725,6 +801,15 @@ export function LogSelector({
       })
     }
   }, [searchQuery, onAgenticSearch, isAgenticSearchEnabled, logs])
+
+  const handleSearchAgenticOption = React.useCallback(() => {
+    void handleAgenticSearch()
+    setIsAgenticSearchOptionFocused(false)
+  }, [handleAgenticSearch])
+
+  const handleSkipAgenticOption = React.useCallback(() => {
+    setIsAgenticSearchOptionFocused(false)
+  }, [])
 
   // Clear agentic search results/error when query changes
   React.useEffect(() => {
@@ -811,10 +896,7 @@ export function LogSelector({
   // Escape to abort agentic search in progress
   useKeybinding(
     'confirm:no',
-    () => {
-      agenticSearchAbortRef.current?.abort()
-      setAgenticSearchState({ status: 'idle' })
-    },
+    handleCancelAgenticSearch,
     {
       context: 'Confirmation',
       isActive:
@@ -826,10 +908,7 @@ export function LogSelector({
   // Use Settings context so 'n' key doesn't exit (allows typing 'n' in rename input)
   useKeybinding(
     'confirm:no',
-    () => {
-      setViewMode('list')
-      setRenameValue('')
-    },
+    handleCancelRename,
     {
       context: 'Settings',
       isActive:
@@ -840,11 +919,7 @@ export function LogSelector({
   // Escape when agentic search option focused - clear and cancel
   useKeybinding(
     'confirm:no',
-    () => {
-      setSearchQuery('')
-      setIsAgenticSearchOptionFocused(false)
-      onCancel?.()
-    },
+    handleCancelAgenticOption,
     {
       context: 'Confirmation',
       isActive:
@@ -892,12 +967,11 @@ export function LogSelector({
         if (isAgenticSearchOptionFocused) {
           if (key.return) {
             // Trigger agentic search
-            void handleAgenticSearch()
-            setIsAgenticSearchOptionFocused(false)
+            handleSearchAgenticOption()
             return
           } else if (key.downArrow) {
             // Move focus to the session list
-            setIsAgenticSearchOptionFocused(false)
+            handleSkipAgenticOption()
             return
           } else if (key.upArrow) {
             // Go back to search mode
@@ -926,19 +1000,15 @@ export function LogSelector({
         if (lowerInput === 'a' && key.ctrl && onToggleAllProjects) {
           onToggleAllProjects()
         } else if (lowerInput === 'b' && key.ctrl) {
-          const newEnabled = !branchFilterEnabled
-          setBranchFilterEnabled(newEnabled)
+          handleToggleBranchFilter()
         } else if (lowerInput === 'w' && key.ctrl && hasMultipleWorktrees) {
-          const newValue = !showAllWorktrees
-          setShowAllWorktrees(newValue)
+          handleToggleWorktreeScope()
         } else if (lowerInput === '/' && keyIsNotCtrlOrMeta) {
           setViewMode('search')
         } else if (lowerInput === 'r' && key.ctrl && focusedLog) {
-          setViewMode('rename')
-          setRenameValue('')
+          handleOpenRename()
         } else if (lowerInput === 'v' && key.ctrl && focusedLog) {
-          setPreviewLog(focusedLog)
-          setViewMode('preview')
+          handleOpenPreview()
         } else if (
           focusedLog &&
           keyIsNotCtrlOrMeta &&
@@ -964,6 +1034,141 @@ export function LogSelector({
 
   const showAdditionalFilterLine =
     filterIndicators.length > 0 && viewMode !== 'search'
+
+  const expandCollapse = getExpandCollapseHint()
+  const escHintBase = {
+    keybinding: {
+      action: 'confirm:no' as const,
+      context: 'Confirmation' as const,
+      fallback: 'Esc',
+    },
+  }
+
+  let footerStatus: string | undefined
+  let footerHints: HintEntry[]
+
+  if (viewMode === 'rename') {
+    footerHints = [
+      {
+        shortcut: 'Enter',
+        action: 'save',
+        kind: 'action',
+        onClick: () => {
+          void handleRenameSubmit()
+        },
+      },
+      {
+        ...escHintBase,
+        action: 'cancel',
+        kind: 'close',
+        onClick: handleCancelRename,
+      },
+    ]
+  } else if (agenticSearchState.status === 'searching') {
+    footerStatus = 'Searching with Claudium…'
+    footerHints = [
+      {
+        ...escHintBase,
+        action: 'cancel',
+        kind: 'close',
+        onClick: handleCancelAgenticSearch,
+      },
+    ]
+  } else if (isAgenticSearchOptionFocused) {
+    footerHints = [
+      {
+        shortcut: 'Enter',
+        action: 'search',
+        kind: 'action',
+        onClick: handleSearchAgenticOption,
+      },
+      {
+        shortcut: '↓',
+        action: 'skip',
+        kind: 'navigate',
+        onClick: handleSkipAgenticOption,
+      },
+      {
+        ...escHintBase,
+        action: 'cancel',
+        kind: 'close',
+        onClick: handleCancelAgenticOption,
+      },
+    ]
+  } else if (viewMode === 'search') {
+    const searching = isSearching && isDeepSearchEnabled
+    footerStatus = searching ? 'Searching…' : undefined
+    footerHints = [
+      !searching && {
+        shortcut: 'Type',
+        action: 'Search',
+        kind: 'action' as const,
+      },
+      {
+        shortcut: 'Enter',
+        action: 'select',
+        kind: 'action',
+        onClick: exitSearchMode,
+      },
+      {
+        ...escHintBase,
+        action: 'clear',
+        kind: 'close',
+        onClick: handleClearSearch,
+      },
+    ]
+  } else {
+    footerHints = [
+      onToggleAllProjects && {
+        shortcut: 'Ctrl+A',
+        action: `show ${showAllProjects ? 'current dir' : 'all projects'}`,
+        kind: 'action' as const,
+        onClick: onToggleAllProjects,
+      },
+      currentBranch && {
+        shortcut: 'Ctrl+B',
+        action: 'toggle branch',
+        kind: 'action' as const,
+        onClick: handleToggleBranchFilter,
+      },
+      hasMultipleWorktrees && {
+        shortcut: 'Ctrl+W',
+        action: `show ${showAllWorktrees ? 'current worktree' : 'all worktrees'}`,
+        kind: 'action' as const,
+        onClick: handleToggleWorktreeScope,
+      },
+      {
+        shortcut: 'Ctrl+V',
+        action: 'preview',
+        kind: 'action',
+        onClick: handleOpenPreview,
+      },
+      {
+        shortcut: 'Ctrl+R',
+        action: 'rename',
+        kind: 'action',
+        onClick: handleOpenRename,
+      },
+      {
+        shortcut: 'Type',
+        action: 'search',
+        kind: 'action',
+        onClick: enterSearchMode,
+      },
+      expandCollapse && {
+        shortcut: expandCollapse.shortcut,
+        action: expandCollapse.action,
+        kind: 'action' as const,
+        onClick: toggleExpandCollapse,
+      },
+      {
+        ...escHintBase,
+        action: 'cancel',
+        kind: 'close',
+        onClick: onCancel,
+      },
+    ]
+  }
 
   // Search box takes 3 lines (border top, content, border bottom)
   const searchBoxLines = 3
@@ -1203,98 +1408,10 @@ export function LogSelector({
         />
       )}
       <Box paddingLeft={2}>
-        {exitState.pending ? (
-          <Text dimColor>Press {exitState.keyName} again to exit</Text>
-        ) : viewMode === 'rename' ? (
-          <Text dimColor>
-            <Byline>
-              <KeyboardShortcutHint shortcut="Enter" action="save" />
-              <ConfigurableShortcutHint
-                action="confirm:no"
-                context="Confirmation"
-                fallback="Esc"
-                description="cancel"
-              />
-            </Byline>
-          </Text>
-        ) : agenticSearchState.status === 'searching' ? (
-          <Text dimColor>
-            <Byline>
-              <Text>Searching with Claudium…</Text>
-              <ConfigurableShortcutHint
-                action="confirm:no"
-                context="Confirmation"
-                fallback="Esc"
-                description="cancel"
-              />
-            </Byline>
-          </Text>
-        ) : isAgenticSearchOptionFocused ? (
-          <Text dimColor>
-            <Byline>
-              <KeyboardShortcutHint shortcut="Enter" action="search" />
-              <KeyboardShortcutHint shortcut="↓" action="skip" />
-              <ConfigurableShortcutHint
-                action="confirm:no"
-                context="Confirmation"
-                fallback="Esc"
-                description="cancel"
-              />
-            </Byline>
-          </Text>
-        ) : viewMode === 'search' ? (
-          <Text dimColor>
-            <Byline>
-              <Text>
-                {isSearching && isDeepSearchEnabled
-                  ? 'Searching…'
-                  : 'Type to Search'}
-              </Text>
-              <KeyboardShortcutHint shortcut="Enter" action="select" />
-              <ConfigurableShortcutHint
-                action="confirm:no"
-                context="Confirmation"
-                fallback="Esc"
-                description="clear"
-              />
-            </Byline>
-          </Text>
-        ) : (
-          <Text dimColor>
-            <Byline>
-              {onToggleAllProjects && (
-                <KeyboardShortcutHint
-                  shortcut="Ctrl+A"
-                  action={`show ${showAllProjects ? 'current dir' : 'all projects'}`}
-                />
-              )}
-              {currentBranch && (
-                <KeyboardShortcutHint
-                  shortcut="Ctrl+B"
-                  action="toggle branch"
-                />
-              )}
-              {hasMultipleWorktrees && (
-                <KeyboardShortcutHint
-                  shortcut="Ctrl+W"
-                  action={`show ${showAllWorktrees ? 'current worktree' : 'all worktrees'}`}
-                />
-              )}
-              <KeyboardShortcutHint shortcut="Ctrl+V" action="preview" />
-              <KeyboardShortcutHint shortcut="Ctrl+R" action="rename" />
-              <Text>Type to search</Text>
-              <ConfigurableShortcutHint
-                action="confirm:no"
-                context="Confirmation"
-                fallback="Esc"
-                description="cancel"
-              />
-              {getExpandCollapseHint() && (
-                <Text>{getExpandCollapseHint()}</Text>
-              )}
-            </Byline>
-          </Text>
+        {!exitState.pending && footerStatus && (
+          <Text dimColor>{footerStatus} · </Text>
         )}
+        <DialogHints exitState={exitState} hints={footerHints} />
       </Box>
     </Box>
   )

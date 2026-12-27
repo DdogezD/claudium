@@ -27,7 +27,14 @@ export function ViewHookMode({
     <Dialog
       title="Hook details"
       onCancel={onCancel}
-      inputGuide={() => <Text>Esc to go back</Text>}
+      hints={[
+        {
+          shortcut: 'Esc',
+          action: 'go back',
+          kind: 'back',
+          onClick: onCancel,
+        },
+      ]}
     >
       <Box flexDirection="column" gap={1}>
         <Box flexDirection="column">

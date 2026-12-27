@@ -4,6 +4,7 @@ import {
   Select,
 } from '../../components/CustomSelect/index.js'
 import { Pane } from '../../components/design-system/Pane.js'
+import { DialogHints } from '../../components/design-system/DialogHints.js'
 import { Spinner } from '../../components/Spinner.js'
 import { useExitOnCtrlCDWithKeybindings } from '../../hooks/useExitOnCtrlCDWithKeybindings.js'
 // eslint-disable-next-line custom-rules/prefer-use-keybindings -- enter to proceed through setup steps
@@ -363,13 +364,18 @@ export function It2SetupPrompt({
         {step !== 'installing' &&
           step !== 'verifying' &&
           step !== 'success' && (
-            <Text dimColor italic>
-              {exitState.pending ? (
-                <>Press {exitState.keyName} again to exit</>
-              ) : (
-                <>Esc to cancel</>
-              )}
-            </Text>
+            <DialogHints
+              italic
+              exitState={exitState}
+              hints={[
+                {
+                  shortcut: 'Esc',
+                  action: 'cancel',
+                  kind: 'close',
+                  onClick: handleCancel,
+                },
+              ]}
+            />
           )}
       </Box>
     </Pane>

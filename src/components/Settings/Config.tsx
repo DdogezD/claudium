@@ -17,6 +17,7 @@ import {
 import figures from 'figures'
 import {
   type GlobalConfig,
+  saveCurrentProjectConfig,
   saveGlobalConfig,
   getCurrentProjectConfig,
   type OutputStyle,
@@ -76,9 +77,7 @@ import {
   getMemoryFiles,
   hasExternalClaudeMdIncludes,
 } from 'src/utils/claudemd.js'
-import { KeyboardShortcutHint } from '../design-system/KeyboardShortcutHint.js'
-import { ConfigurableShortcutHint } from '../ConfigurableShortcutHint.js'
-import { Byline } from '../design-system/Byline.js'
+import { DialogHints, ScreenHints } from '../design-system/DialogHints.js'
 import { useTabHeaderFocus } from '../design-system/Tabs.js'
 import { useIsInsideModal } from '../../context/modalContext.js'
 import { SearchBox } from '../SearchBox.js'
@@ -261,7 +260,7 @@ export function Config({
   onEscOwnershipChange,
   contentHeight,
 }: Props): React.ReactNode {
-  const { headerFocused, focusHeader } = useTabHeaderFocus()
+  const { headerFocused, focusHeader, blurHeader } = useTabHeaderFocus()
   const insideModal = useIsInsideModal()
   const [, setTheme] = useTheme()
   const themeSetting = useThemeSetting()
@@ -379,6 +378,10 @@ export function Config({
   React.useEffect(() => discardModelPreview, [discardModelPreview])
   const [showThinkingWarning, setShowThinkingWarning] = useState(false)
   const [showSubmenu, setShowSubmenu] = useState<SubMenu | null>(null)
+  const closeSubmenu = useCallback(() => {
+    setShowSubmenu(null)
+    setTabsHidden(false)
+  }, [setTabsHidden])
   const {
     query: searchQuery,
     setQuery: setSearchQuery,
@@ -1541,17 +1544,26 @@ export function Config({
             skipExitHandling={true} // Skip exit handling as Config already handles it
           />
           <Box>
-            <Text dimColor italic>
-              <Byline>
-                <KeyboardShortcutHint shortcut="Enter" action="select" />
-                <ConfigurableShortcutHint
-                  action="confirm:no"
-                  context="Confirmation"
-                  fallback="Esc"
-                  description="cancel"
-                />
-              </Byline>
-            </Text>
+            <DialogHints
+              italic
+              hints={[
+                {
+                  shortcut: 'Enter',
+                  action: 'select',
+                  kind: 'action',
+                },
+                {
+                  keybinding: {
+                    action: 'confirm:no',
+                    context: 'Confirmation',
+                    fallback: 'Esc',
+                  },
+                  action: 'cancel',
+                  kind: 'close',
+                  onClick: closeSubmenu,
+                },
+              ]}
+            />
           </Box>
         </>
       ) : showSubmenu === 'ModelProfile' ? (
@@ -1699,17 +1711,25 @@ export function Config({
               setTabsHidden(false)
             }}
           />
-          <Text dimColor>
-            <Byline>
-              <KeyboardShortcutHint shortcut="Enter" action="confirm" />
-              <ConfigurableShortcutHint
-                action="confirm:no"
-                context="Confirmation"
-                fallback="Esc"
-                description="cancel"
-              />
-            </Byline>
-          </Text>
+          <ScreenHints
+            hints={[
+              {
+                shortcut: 'Enter',
+                action: 'confirm',
+                kind: 'action',
+              },
+              {
+                keybinding: {
+                  action: 'confirm:no',
+                  context: 'Confirmation',
+                  fallback: 'Esc',
+                },
+                action: 'cancel',
+                kind: 'close',
+                onClick: closeSubmenu,
+              },
+            ]}
+          />
         </>
       ) : showSubmenu === 'ExternalIncludes' ? (
         <>
@@ -1720,17 +1740,32 @@ export function Config({
             }}
             externalIncludes={getExternalClaudeMdIncludes(memoryFiles)}
           />
-          <Text dimColor>
-            <Byline>
-              <KeyboardShortcutHint shortcut="Enter" action="confirm" />
-              <ConfigurableShortcutHint
-                action="confirm:no"
-                context="Confirmation"
-                fallback="Esc"
-                description="disable external includes"
-              />
-            </Byline>
-          </Text>
+          <ScreenHints
+            hints={[
+              {
+                shortcut: 'Enter',
+                action: 'confirm',
+                kind: 'action',
+              },
+              {
+                keybinding: {
+                  action: 'confirm:no',
+                  context: 'Confirmation',
+                  fallback: 'Esc',
+                },
+                action: 'disable external includes',
+                kind: 'close',
+                onClick: () => {
+                  saveCurrentProjectConfig(current => ({
+                    ...current,
+                    hasClaudeMdExternalIncludesApproved: false,
+                    hasClaudeMdExternalIncludesWarningShown: true,
+                  }))
+                  closeSubmenu()
+                },
+              },
+            ]}
+          />
         </>
       ) : showSubmenu === 'OutputStyle' ? (
         <>
@@ -1752,30 +1787,50 @@ export function Config({
               setTabsHidden(false)
             }}
           />
-          <Box marginTop={1}>
-            <Text dimColor>
-              <Byline>
-                <KeyboardShortcutHint shortcut="Enter" action="confirm" />
-                <ConfigurableShortcutHint
-                  action="confirm:no"
-                  context="Confirmation"
-                  fallback="Esc"
-                  description="cancel"
-                />
-              </Byline>
-            </Text>
-          </Box>
+          <ScreenHints
+            marginTop={1}
+            hints={[
+              {
+                shortcut: 'Enter',
+                action: 'confirm',
+                kind: 'action',
+              },
+              {
+                keybinding: {
+                  action: 'confirm:no',
+                  context: 'Confirmation',
+                  fallback: 'Esc',
+                },
+                action: 'cancel',
+                kind: 'close',
+                onClick: closeSubmenu,
+              },
+            ]}
+          />
         </>
       ) : showSubmenu === 'AdvisorPreference' ? (
         <>
           <Dialog
             title="Advisor preference"
-            onCancel={() => {
-              setShowSubmenu(null)
-              setTabsHidden(false)
-            }}
-            hideInputGuide
+            onCancel={closeSubmenu}
             hideBorder
+            hints={[
+              {
+                shortcut: 'Enter',
+                action: 'confirm',
+                kind: 'action',
+              },
+              {
+                keybinding: {
+                  action: 'confirm:no',
+                  context: 'Confirmation',
+                  fallback: 'Esc',
+                },
+                action: 'cancel',
+                kind: 'close',
+                onClick: closeSubmenu,
+              },
+            ]}
           >
             <Box marginTop={1} flexDirection="column" gap={1}>
               <Text dimColor>
@@ -1799,28 +1854,12 @@ export function Config({
               />
             </Box>
           </Dialog>
-          <Box marginTop={1}>
-            <Text dimColor>
-              <Byline>
-                <KeyboardShortcutHint shortcut="Enter" action="confirm" />
-                <ConfigurableShortcutHint
-                  action="confirm:no"
-                  context="Confirmation"
-                  fallback="Esc"
-                  description="cancel"
-                />
-              </Byline>
-            </Text>
-          </Box>
         </>
       ) : showSubmenu === 'PlanModePreference' ? (
         <Dialog
           title="Plan mode preference"
           subtitle="Controls how proactively Claudium enters Plan Mode"
-          onCancel={() => {
-            setShowSubmenu(null)
-            setTabsHidden(false)
-          }}
+          onCancel={closeSubmenu}
           hideBorder
         >
           <Select
@@ -1863,17 +1902,25 @@ export function Config({
               setTabsHidden(false)
             }}
           />
-          <Text dimColor>
-            <Byline>
-              <KeyboardShortcutHint shortcut="Enter" action="confirm" />
-              <ConfigurableShortcutHint
-                action="confirm:no"
-                context="Settings"
-                fallback="Esc"
-                description="cancel"
-              />
-            </Byline>
-          </Text>
+          <ScreenHints
+            hints={[
+              {
+                shortcut: 'Enter',
+                action: 'confirm',
+                kind: 'action',
+              },
+              {
+                keybinding: {
+                  action: 'confirm:no',
+                  context: 'Settings',
+                  fallback: 'Esc',
+                },
+                action: 'cancel',
+                kind: 'close',
+                onClick: closeSubmenu,
+              },
+            ]}
+          />
         </>
       ) : showSubmenu === 'DomainRules' ? (
         (() => {
@@ -2234,61 +2281,116 @@ export function Config({
             )}
           </Box>
           {headerFocused ? (
-            <Text dimColor>
-              <Byline>
-                <KeyboardShortcutHint shortcut="←/→ tab" action="switch" />
-                <KeyboardShortcutHint shortcut="↓" action="return" />
-                <ConfigurableShortcutHint
-                  action="confirm:no"
-                  context="Settings"
-                  fallback="Esc"
-                  description="close"
-                />
-              </Byline>
-            </Text>
+            <ScreenHints
+              hints={[
+                {
+                  shortcut: '←/→ tab',
+                  action: 'switch',
+                  kind: 'navigate',
+                },
+                {
+                  shortcut: '↓',
+                  action: 'return',
+                  kind: 'navigate',
+                  onClick: blurHeader,
+                },
+                {
+                  keybinding: {
+                    action: 'confirm:no',
+                    context: 'Settings',
+                    fallback: 'Esc',
+                  },
+                  action: 'close',
+                  kind: 'close',
+                  onClick: () =>
+                    onClose('Status dialog dismissed', { display: 'system' }),
+                },
+              ]}
+            />
           ) : isSearchMode ? (
-            <Text dimColor>
-              <Byline>
-                <Text>Type to filter</Text>
-                <KeyboardShortcutHint shortcut="Enter/↓" action="select" />
-                <KeyboardShortcutHint shortcut="↑" action="tabs" />
-                <ConfigurableShortcutHint
-                  action="confirm:no"
-                  context="Settings"
-                  fallback="Esc"
-                  description="clear"
-                />
-              </Byline>
-            </Text>
+            <ScreenHints
+              hints={[
+                {
+                  shortcut: 'Type',
+                  action: 'filter',
+                  kind: 'action',
+                },
+                {
+                  shortcut: 'Enter/↓',
+                  action: 'select',
+                  kind: 'action',
+                },
+                {
+                  shortcut: '↑',
+                  action: 'tabs',
+                  kind: 'action',
+                },
+                {
+                  keybinding: {
+                    action: 'confirm:no',
+                    context: 'Settings',
+                    fallback: 'Esc',
+                  },
+                  action: 'clear',
+                  kind: 'close',
+                  onClick: () => {
+                    if (searchQuery.length > 0) {
+                      setSearchQuery('')
+                    } else {
+                      setIsSearchMode(false)
+                    }
+                  },
+                },
+              ]}
+            />
           ) : (
-            <Text dimColor>
-              <Byline>
-                <ConfigurableShortcutHint
-                  action="select:accept"
-                  context="Settings"
-                  fallback="Space"
-                  description="change"
-                />
-                <ConfigurableShortcutHint
-                  action="settings:close"
-                  context="Settings"
-                  fallback="Enter"
-                  description="save"
-                />
-                <ConfigurableShortcutHint
-                  action="settings:search"
-                  context="Settings"
-                  fallback="/"
-                  description="search"
-                />
-                <ConfigurableShortcutHint
-                  action="confirm:no"
-                  context="Settings"
-                  fallback="Esc"
-                  description="cancel"
-                />
-              </Byline>
-            </Text>
+            <ScreenHints
+              hints={[
+                {
+                  keybinding: {
+                    action: 'select:accept',
+                    context: 'Settings',
+                    fallback: 'Space',
+                  },
+                  action: 'change',
+                  kind: 'action',
+                  onClick: toggleSetting,
+                },
+                {
+                  keybinding: {
+                    action: 'settings:close',
+                    context: 'Settings',
+                    fallback: 'Enter',
+                  },
+                  action: 'save',
+                  kind: 'action',
+                  onClick: handleSaveAndClose,
+                },
+                {
+                  keybinding: {
+                    action: 'settings:search',
+                    context: 'Settings',
+                    fallback: '/',
+                  },
+                  action: 'search',
+                  kind: 'action',
+                  onClick: () => {
+                    setIsSearchMode(true)
+                    setSearchQuery('')
+                  },
+                },
+                {
+                  keybinding: {
+                    action: 'confirm:no',
+                    context: 'Settings',
+                    fallback: 'Esc',
+                  },
+                  action: 'cancel',
+                  kind: 'close',
+                  onClick: handleEscape,
+                },
+              ]}
+            />
           )}
         </Box>
       )}

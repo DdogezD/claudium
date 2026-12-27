@@ -2,6 +2,18 @@ import { createContext, type RefObject, useContext } from 'react'
 import type { ScrollBoxHandle } from '../ink/components/ScrollBox.js'
 
 /**
+ * True while rendering inside a ScrollBox-managed region (Tabs' modal
+ * ScrollBox, a Dialog's scrollable body, …). Components that would add
+ * their own scroll container (Dialog) skip it to avoid nesting scroll
+ * boxes and stealing the single modalScrollRef.
+ */
+export const ScrollAreaContext = createContext(false)
+
+export function useIsInsideScrollArea(): boolean {
+  return useContext(ScrollAreaContext)
+}
+
+/**
  * Set by FullscreenLayout when rendering content in its `modal` slot —
  * the absolute-positioned bottom-anchored pane for slash-command dialogs.
  * Consumers use this to:

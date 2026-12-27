@@ -5,6 +5,7 @@ import { startManualMemoryConsolidation } from '../../services/memoryConsolidati
 import type { ToolUseContext } from '../../Tool.js'
 import { logError } from '../../utils/log.js'
 import { Dialog } from '../design-system/Dialog.js'
+import { DialogHints } from '../design-system/DialogHints.js'
 import { MemoryFileSelector } from './MemoryFileSelector.js'
 import { getRelativeMemoryPath } from './MemoryUpdateNotification.js'
 import { openMemoryFileInEditor } from './openMemoryFile.js'
@@ -96,7 +97,18 @@ export function MemoryMenu({
           Memory
         </Text>
         {body}
-        <Text dimColor>↑/↓ navigate · Enter select · Esc close</Text>
+        <DialogHints
+          hints={[
+            { shortcut: '↑/↓', action: 'navigate', kind: 'navigate' },
+            { shortcut: 'Enter', action: 'select', kind: 'action' },
+            {
+              shortcut: 'Esc',
+              action: 'close',
+              kind: 'close',
+              onClick: handleCancel,
+            },
+          ]}
+        />
       </Box>
     )
   }

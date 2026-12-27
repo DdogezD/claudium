@@ -1,17 +1,14 @@
 import { join } from 'path';
 import React, { useCallback, useState } from 'react';
-import type { ExitState } from '../hooks/useExitOnCtrlCDWithKeybindings.js';
 import { useTerminalSize } from '../hooks/useTerminalSize.js';
 import { setClipboard } from '../ink/termio/osc.js';
 import { Box, Text } from '../ink.js';
 import { useKeybinding } from '../keybindings/useKeybinding.js';
 import { getCwd } from '../utils/cwd.js';
 import { writeFileSync_DEPRECATED } from '../utils/slowOperations.js';
-import { ConfigurableShortcutHint } from './ConfigurableShortcutHint.js';
 import { Select } from './CustomSelect/select.js';
-import { Byline } from './design-system/Byline.js';
 import { Dialog } from './design-system/Dialog.js';
-import { KeyboardShortcutHint } from './design-system/KeyboardShortcutHint.js';
+import type { HintEntry } from './design-system/DialogHints.js';
 import TextInput from './TextInput.js';
 type ExportDialogProps = {
   content: string;
@@ -96,26 +93,40 @@ export function ExportDialog({
     description: 'Save the conversation to a file in the current directory'
   }];
 
-  // Custom input guide that changes based on dialog state
-  function renderInputGuide(exitState: ExitState): React.ReactNode {
-    if (showFilenameInput) {
-      return <Byline>
-          <KeyboardShortcutHint shortcut="Enter" action="save" />
-          <ConfigurableShortcutHint action="confirm:no" context="Confirmation" fallback="Esc" description="go back" />
-        </Byline>;
-    }
-    if (exitState.pending) {
-      return <Text>Press {exitState.keyName} again to exit</Text>;
-    }
-    return <ConfigurableShortcutHint action="confirm:no" context="Confirmation" fallback="Esc" description="cancel" />;
-  }
+  // Hint row changes based on dialog state
+  const hints: HintEntry[] = showFilenameInput
+    ? [{
+        shortcut: 'Enter',
+        action: 'save',
+        kind: 'action',
+        onClick: handleFilenameSubmit
+      }, {
+        keybinding: {
+          action: 'confirm:no',
+          context: 'Confirmation',
+          fallback: 'Esc'
+        },
+        action: 'go back',
+        kind: 'back',
+        onClick: handleGoBack
+      }]
+    : [{
+        keybinding: {
+          action: 'confirm:no',
+          context: 'Confirmation',
+          fallback: 'Esc'
+        },
+        action: 'cancel',
+        kind: 'close',
+        onClick: handleCancel
+      }];
 
   // Use Settings context so 'n' key doesn't cancel (allows typing 'n' in filename input)
   useKeybinding('confirm:no', handleCancel, {
     context: 'Settings',
     isActive: showFilenameInput
   });
-  return <Dialog title="Export Conversation" subtitle="Select export method:" color="permission" onCancel={handleCancel} inputGuide={renderInputGuide} isCancelActive={!showFilenameInput}>
+  return <Dialog title="Export Conversation" subtitle="Select export method:" color="permission" onCancel={handleCancel} hints={hints} isCancelActive={!showFilenameInput}>
       {!showFilenameInput ? <Select options={options} onChange={handleSelectOption} onCancel={handleCancel} /> : <Box flexDirection="column">
           <Text>Enter filename:</Text>
           <Box flexDirection="row" gap={1} marginTop={1}>

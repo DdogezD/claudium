@@ -19,9 +19,7 @@ import {
 } from '../../utils/format.js'
 import { tailFile } from '../../utils/fsOperations.js'
 import { getTaskOutputPath } from '../../utils/task/diskOutput.js'
-import { Byline } from '../design-system/Byline.js'
 import { Dialog } from '../design-system/Dialog.js'
-import { KeyboardShortcutHint } from '../design-system/KeyboardShortcutHint.js'
 
 type Props = {
   shell: DeepImmutable<LocalShellTaskState>
@@ -127,33 +125,27 @@ export function ShellDetailDialog({
         title={isMonitor ? 'Monitor details' : 'Shell details'}
         onCancel={handleClose}
         color="background"
-        inputGuide={exitState =>
-          exitState.pending ? (
-            <Text>Press {exitState.keyName} again to exit</Text>
-          ) : (
-            <Byline>
-              {onBack && (
-                <KeyboardShortcutHint
-                  shortcut="←"
-                  action="go back"
-                  onClick={onBack}
-                />
-              )}
-              <KeyboardShortcutHint
-                shortcut="Esc/Enter/Space"
-                action="close"
-                onClick={handleClose}
-              />
-              {shell.status === 'running' && onKillShell && (
-                <KeyboardShortcutHint
-                  shortcut="x"
-                  action="stop"
-                  onClick={onKillShell}
-                />
-              )}
-            </Byline>
-          )
-        }
+        hints={[
+          onBack && {
+            shortcut: '←',
+            action: 'go back',
+            kind: 'back',
+            onClick: onBack,
+          },
+          {
+            shortcut: 'Esc/Enter/Space',
+            action: 'close',
+            kind: 'close',
+            onClick: handleClose,
+          },
+          shell.status === 'running' &&
+            onKillShell && {
+              shortcut: 'x',
+              action: 'stop',
+              kind: 'action',
+              onClick: onKillShell,
+            },
+        ]}
       >
         <Box flexDirection="column">
           <Text>

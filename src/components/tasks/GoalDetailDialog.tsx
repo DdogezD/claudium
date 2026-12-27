@@ -9,9 +9,7 @@ import {
   goalKindLabel,
 } from '../../services/goal/goalState.js'
 import { formatDuration } from '../../utils/format.js'
-import { Byline } from '../design-system/Byline.js'
 import { Dialog } from '../design-system/Dialog.js'
-import { KeyboardShortcutHint } from '../design-system/KeyboardShortcutHint.js'
 
 type Props = {
   goal: GoalState
@@ -79,47 +77,38 @@ export function GoalDetailDialog({
         title={title}
         onCancel={handleClose}
         color="background"
-        inputGuide={exitState =>
-          exitState.pending ? (
-            <Text>Press {exitState.keyName} again to exit</Text>
-          ) : (
-            <Byline>
-              {onBack && (
-                <KeyboardShortcutHint
-                  shortcut="←"
-                  action="go back"
-                  onClick={onBack}
-                />
-              )}
-              {onResume && (
-                <KeyboardShortcutHint
-                  shortcut="r"
-                  action="resume"
-                  onClick={onResume}
-                />
-              )}
-              {onEditGoal && (
-                <KeyboardShortcutHint
-                  shortcut="e"
-                  action={`edit ${noun}`}
-                  onClick={() => onEditGoal(goal.condition)}
-                />
-              )}
-              <KeyboardShortcutHint
-                shortcut="Esc/Enter/Space"
-                action="close"
-                onClick={handleClose}
-              />
-              {onStop && (
-                <KeyboardShortcutHint
-                  shortcut="x"
-                  action="stop"
-                  onClick={onStop}
-                />
-              )}
-            </Byline>
-          )
-        }
+        hints={[
+          onBack && {
+            shortcut: '←',
+            action: 'go back',
+            kind: 'back',
+            onClick: onBack,
+          },
+          onResume && {
+            shortcut: 'r',
+            action: 'resume',
+            kind: 'action',
+            onClick: onResume,
+          },
+          onEditGoal && {
+            shortcut: 'e',
+            action: `edit ${noun}`,
+            kind: 'action',
+            onClick: () => onEditGoal(goal.condition),
+          },
+          {
+            shortcut: 'Esc/Enter/Space',
+            action: 'close',
+            kind: 'close',
+            onClick: handleClose,
+          },
+          onStop && {
+            shortcut: 'x',
+            action: 'stop',
+            kind: 'action',
+            onClick: onStop,
+          },
+        ]}
       >
         <Box flexDirection="column">
           <Text>

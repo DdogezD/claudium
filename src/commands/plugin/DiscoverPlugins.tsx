@@ -1,8 +1,7 @@
 import figures from 'figures'
 import * as React from 'react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { ConfigurableShortcutHint } from '../../components/ConfigurableShortcutHint.js'
-import { Byline } from '../../components/design-system/Byline.js'
+import { DialogHints } from '../../components/design-system/DialogHints.js'
 import { SearchBox } from '../../components/SearchBox.js'
 import { useSearchInput } from '../../hooks/useSearchInput.js'
 import { useTerminalSize } from '../../hooks/useTerminalSize.js'
@@ -350,30 +349,47 @@ export function DiscoverPlugins({
     }
   }, [error, setResult])
 
+  const handleDetailsBack = () => {
+    setViewState('plugin-list')
+    setSelectedPlugin(null)
+  }
+
   // Escape in plugin-details view - go back to plugin-list
-  useKeybinding(
-    'confirm:no',
-    () => {
-      setViewState('plugin-list')
-      setSelectedPlugin(null)
-    },
-    {
-      context: 'Confirmation',
-      isActive: viewState === 'plugin-details',
-    },
-  )
+  useKeybinding('confirm:no', handleDetailsBack, {
+    context: 'Confirmation',
+    isActive: viewState === 'plugin-details',
+  })
+
+  const handleListBack = () => {
+    setParentViewState({ type: 'menu' })
+  }
 
   // Escape in plugin-list view (not search mode) - exit to parent menu
-  useKeybinding(
-    'confirm:no',
-    () => {
-      setParentViewState({ type: 'menu' })
-    },
-    {
-      context: 'Confirmation',
-      isActive: viewState === 'plugin-list' && !isSearchMode,
-    },
-  )
+  useKeybinding('confirm:no', handleListBack, {
+    context: 'Confirmation',
+    isActive: viewState === 'plugin-list' && !isSearchMode,
+  })
+
+  const handlePluginToggle = () => {
+    if (selectedIndex < filteredPlugins.length) {
+      const plugin = filteredPlugins[selectedIndex]
+      if (plugin && !plugin.isInstalled) {
+        const newSelection = new Set(selectedForInstall)
+        if (newSelection.has(plugin.pluginId)) {
+          newSelection.delete(plugin.pluginId)
+        } else {
+          newSelection.add(plugin.pluginId)
+        }
+        setSelectedForInstall(newSelection)
+      }
+    }
+  }
+
+  const handlePluginInstall = () => {
+    if (selectedForInstall.size > 0) {
+      void installSelectedPlugins()
+    }
+  }
 
   // Handle entering search mode (non-escape keys)
   useInput(
@@ -401,6 +417,31 @@ export function DiscoverPlugins({
     { isActive: viewState === 'plugin-list' && !loading },
   )
 
+  const handlePluginSelect = () => {
+    if (
+      selectedIndex === filteredPlugins.length &&
+      selectedForInstall.size > 0
+    ) {
+      void installSelectedPlugins()
+    } else if (selectedIndex < filteredPlugins.length) {
+      const plugin = filteredPlugins[selectedIndex]
+      if (plugin) {
+        if (plugin.isInstalled) {
+          setParentViewState({
+            type: 'manage-plugins',
+            targetPlugin: plugin.entry.name,
+            targetMarketplace: plugin.marketplaceName,
+          })
+        } else {
+          setSelectedPlugin(plugin)
+          setViewState('plugin-details')
+          setDetailsMenuIndex(0)
+          setInstallError(null)
+        }
+      }
+    }
+  }
+
   // Plugin-list navigation (non-search mode)
   useKeybindings(
     {
@@ -416,30 +457,7 @@ export function DiscoverPlugins({
           pagination.handleSelectionChange(selectedIndex + 1, setSelectedIndex)
         }
       },
-      'select:accept': () => {
-        if (
-          selectedIndex === filteredPlugins.length &&
-          selectedForInstall.size > 0
-        ) {
-          void installSelectedPlugins()
-        } else if (selectedIndex < filteredPlugins.length) {
-          const plugin = filteredPlugins[selectedIndex]
-          if (plugin) {
-            if (plugin.isInstalled) {
-              setParentViewState({
-                type: 'manage-plugins',
-                targetPlugin: plugin.entry.name,
-                targetMarketplace: plugin.marketplaceName,
-              })
-            } else {
-              setSelectedPlugin(plugin)
-              setViewState('plugin-details')
-              setDetailsMenuIndex(0)
-              setInstallError(null)
-            }
-          }
-        }
-      },
+      'select:accept': handlePluginSelect,
     },
     {
       context: 'Select',
@@ -449,25 +467,8 @@ export function DiscoverPlugins({
 
   useKeybindings(
     {
-      'plugin:toggle': () => {
-        if (selectedIndex < filteredPlugins.length) {
-          const plugin = filteredPlugins[selectedIndex]
-          if (plugin && !plugin.isInstalled) {
-            const newSelection = new Set(selectedForInstall)
-            if (newSelection.has(plugin.pluginId)) {
-              newSelection.delete(plugin.pluginId)
-            } else {
-              newSelection.add(plugin.pluginId)
-            }
-            setSelectedForInstall(newSelection)
-          }
-        }
-      },
-      'plugin:install': () => {
-        if (selectedForInstall.size > 0) {
-          void installSelectedPlugins()
-        }
-      },
+      'plugin:toggle': handlePluginToggle,
+      'plugin:install': handlePluginInstall,
     },
     {
       context: 'Plugin',
@@ -483,6 +484,27 @@ export function DiscoverPlugins({
     return buildPluginDetailsMenuOptions(hasHomepage, githubRepo)
   }, [selectedPlugin])
 
+  const handleDetailsSelect = () => {
+    if (!selectedPlugin) return
+    const action = detailsMenuOptions[detailsMenuIndex]?.action
+    const hasHomepage = selectedPlugin.entry.homepage
+    const githubRepo = extractGitHubRepo(selectedPlugin)
+    if (action === 'install-user') {
+      void handleSinglePluginInstall(selectedPlugin, 'user')
+    } else if (action === 'install-project') {
+      void handleSinglePluginInstall(selectedPlugin, 'project')
+    } else if (action === 'install-local') {
+      void handleSinglePluginInstall(selectedPlugin, 'local')
+    } else if (action === 'homepage' && hasHomepage) {
+      void openBrowser(hasHomepage)
+    } else if (action === 'github' && githubRepo) {
+      void openBrowser(`https://github.com/${githubRepo}`)
+    } else if (action === 'back') {
+      setViewState('plugin-list')
+      setSelectedPlugin(null)
+    }
+  }
+
   useKeybindings(
     {
       'select:previous': () => {
@@ -495,26 +517,7 @@ export function DiscoverPlugins({
           setDetailsMenuIndex(detailsMenuIndex + 1)
         }
       },
-      'select:accept': () => {
-        if (!selectedPlugin) return
-        const action = detailsMenuOptions[detailsMenuIndex]?.action
-        const hasHomepage = selectedPlugin.entry.homepage
-        const githubRepo = extractGitHubRepo(selectedPlugin)
-        if (action === 'install-user') {
-          void handleSinglePluginInstall(selectedPlugin, 'user')
-        } else if (action === 'install-project') {
-          void handleSinglePluginInstall(selectedPlugin, 'project')
-        } else if (action === 'install-local') {
-          void handleSinglePluginInstall(selectedPlugin, 'local')
-        } else if (action === 'homepage' && hasHomepage) {
-          void openBrowser(hasHomepage)
-        } else if (action === 'github' && githubRepo) {
-          void openBrowser(`https://github.com/${githubRepo}`)
-        } else if (action === 'back') {
-          setViewState('plugin-list')
-          setSelectedPlugin(null)
-        }
-      },
+      'select:accept': handleDetailsSelect,
     },
     {
       context: 'Select',
@@ -625,22 +628,30 @@ export function DiscoverPlugins({
         </Box>
 
         <Box marginTop={1}>
-          <Text dimColor>
-            <Byline>
-              <ConfigurableShortcutHint
-                action="select:accept"
-                context="Select"
-                fallback="Enter"
-                description="select"
-              />
-              <ConfigurableShortcutHint
-                action="confirm:no"
-                context="Confirmation"
-                fallback="Esc"
-                description="back"
-              />
-            </Byline>
-          </Text>
+          <DialogHints
+            hints={[
+              {
+                keybinding: {
+                  action: 'select:accept',
+                  context: 'Select',
+                  fallback: 'Enter',
+                },
+                action: 'select',
+                kind: 'action',
+                onClick: handleDetailsSelect,
+              },
+              {
+                keybinding: {
+                  action: 'confirm:no',
+                  context: 'Confirmation',
+                  fallback: 'Esc',
+                },
+                action: 'back',
+                kind: 'back',
+                onClick: handleDetailsBack,
+              },
+            ]}
+          />
         </Box>
       </Box>
     )
@@ -655,9 +666,21 @@ export function DiscoverPlugins({
         </Box>
         <EmptyStateMessage reason={emptyReason} />
         <Box marginTop={1}>
-          <Text dimColor italic>
-            Esc to go back
-          </Text>
+          <DialogHints
+            italic
+            hints={[
+              {
+                keybinding: {
+                  action: 'confirm:no',
+                  context: 'Confirmation',
+                  fallback: 'Esc',
+                },
+                action: 'go back',
+                kind: 'back',
+                onClick: handleListBack,
+              },
+            ]}
+          />
         </Box>
       </Box>
     )
@@ -779,6 +802,10 @@ export function DiscoverPlugins({
           selectedIndex < filteredPlugins.length &&
           !filteredPlugins[selectedIndex]?.isInstalled
         }
+        onInstall={handlePluginInstall}
+        onToggle={handlePluginToggle}
+        onDetails={handlePluginSelect}
+        onBack={handleListBack}
       />
     </Box>
   )
@@ -787,47 +814,70 @@ export function DiscoverPlugins({
 function DiscoverPluginsKeyHint({
   hasSelection,
   canToggle,
+  onInstall,
+  onToggle,
+  onDetails,
+  onBack,
 }: {
   hasSelection: boolean
   canToggle: boolean
+  onInstall?: () => void
+  onToggle?: () => void
+  onDetails?: () => void
+  onBack?: () => void
 }): React.ReactNode {
   return (
-    <Box marginTop={1}>
-      <Text dimColor italic>
-        <Byline>
-          {hasSelection && (
-            <ConfigurableShortcutHint
-              action="plugin:install"
-              context="Plugin"
-              fallback="i"
-              description="install"
-              bold
-            />
-          )}
-          <Text>type to search</Text>
-          {canToggle && (
-            <ConfigurableShortcutHint
-              action="plugin:toggle"
-              context="Plugin"
-              fallback="Space"
-              description="toggle"
-            />
-          )}
-          <ConfigurableShortcutHint
-            action="select:accept"
-            context="Select"
-            fallback="Enter"
-            description="details"
-          />
-          <ConfigurableShortcutHint
-            action="confirm:no"
-            context="Confirmation"
-            fallback="Esc"
-            description="back"
-          />
-        </Byline>
-      </Text>
-    </Box>
+    <DialogHints
+      marginTop={1}
+      italic
+      hints={[
+        hasSelection && {
+          keybinding: {
+            action: 'plugin:install',
+            context: 'Plugin',
+            fallback: 'i',
+          },
+          action: 'install',
+          kind: 'action',
+          onClick: onInstall,
+        },
+        {
+          shortcut: 'type',
+          action: 'search',
+          kind: 'action',
+        },
+        canToggle && {
+          keybinding: {
+            action: 'plugin:toggle',
+            context: 'Plugin',
+            fallback: 'Space',
+          },
+          action: 'toggle',
+          kind: 'action',
+          onClick: onToggle,
+        },
+        {
+          keybinding: {
+            action: 'select:accept',
+            context: 'Select',
+            fallback: 'Enter',
+          },
+          action: 'details',
+          kind: 'action',
+          onClick: onDetails,
+        },
+        {
+          keybinding: {
+            action: 'confirm:no',
+            context: 'Confirmation',
+            fallback: 'Esc',
+          },
+          action: 'back',
+          kind: 'back',
+          onClick: onBack,
+        },
+      ]}
+    />
   )
 }
 

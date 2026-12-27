@@ -5,8 +5,7 @@ import { Box, Text } from '../../../../ink.js';
 import { useKeybinding } from '../../../../keybindings/useKeybinding.js';
 import { createAbortController } from '../../../../utils/abortController.js';
 import { editPromptInEditor } from '../../../../utils/promptEditor.js';
-import { ConfigurableShortcutHint } from '../../../ConfigurableShortcutHint.js';
-import { Byline } from '../../../design-system/Byline.js';
+import { ScreenHints } from '../../../design-system/DialogHints.js';
 import { Spinner } from '../../../Spinner.js';
 import TextInput from '../../../TextInput.js';
 import { useWizard } from '../../../wizard/index.js';
@@ -120,18 +119,38 @@ export function GenerateStep(): ReactNode {
   };
   const subtitle = 'Describe what this agent should do and when it should be used (be comprehensive for best results)';
   if (isGenerating) {
-    return <WizardDialogLayout subtitle={subtitle} footerText={<ConfigurableShortcutHint action="confirm:no" context="Settings" fallback="Esc" description="cancel" />}>
+    return <WizardDialogLayout subtitle={subtitle} footerText={<ScreenHints hints={[{
+      keybinding: { action: 'confirm:no', context: 'Settings', fallback: 'Esc' },
+      action: 'cancel',
+      kind: 'close',
+      onClick: handleCancelGeneration
+    }]} />}>
         <Box flexDirection="row" alignItems="center">
           <Spinner />
           <Text color="suggestion"> Generating agent from description...</Text>
         </Box>
       </WizardDialogLayout>;
   }
-  return <WizardDialogLayout subtitle={subtitle} footerText={<Byline>
-          <ConfigurableShortcutHint action="confirm:yes" context="Confirmation" fallback="Enter" description="submit" />
-          <ConfigurableShortcutHint action="chat:externalEditor" context="Chat" fallback="ctrl+g" description="open in editor" />
-          <ConfigurableShortcutHint action="confirm:no" context="Settings" fallback="Esc" description="go back" />
-        </Byline>}>
+  return <WizardDialogLayout subtitle={subtitle} footerText={<ScreenHints hints={[
+    {
+      keybinding: { action: 'confirm:yes', context: 'Confirmation', fallback: 'Enter' },
+      action: 'submit',
+      kind: 'action',
+      onClick: () => { void handleGenerate(); }
+    },
+    {
+      keybinding: { action: 'chat:externalEditor', context: 'Chat', fallback: 'ctrl+g' },
+      action: 'open in editor',
+      kind: 'action',
+      onClick: () => { void handleExternalEditor(); }
+    },
+    {
+      keybinding: { action: 'confirm:no', context: 'Settings', fallback: 'Esc' },
+      action: 'go back',
+      kind: 'back',
+      onClick: handleGoBack
+    }
+  ]} />}>
       <Box flexDirection="column">
         {error && <Box marginBottom={1}>
             <Text color="error">{error}</Text>

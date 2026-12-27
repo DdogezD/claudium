@@ -9,9 +9,7 @@ import type { LocalAgentTaskState } from '../../tasks/LocalAgentTask/LocalAgentT
 import { getTools } from '../../tools.js'
 import { formatNumber } from '../../utils/format.js'
 import { extractTag } from '../../utils/messages.js'
-import { Byline } from '../design-system/Byline.js'
 import { Dialog } from '../design-system/Dialog.js'
-import { KeyboardShortcutHint } from '../design-system/KeyboardShortcutHint.js'
 import { UserPlanMessage } from '../messages/UserPlanMessage.js'
 import { renderToolActivity } from './renderToolActivity.js'
 import { getTaskStatusColor, getTaskStatusIcon } from './taskStatusUtils.js'
@@ -129,33 +127,27 @@ export function AsyncAgentDetailDialog({
         subtitle={subtitle}
         onCancel={onDone}
         color="background"
-        inputGuide={exitState =>
-          exitState.pending ? (
-            <Text>Press {exitState.keyName} again to exit</Text>
-          ) : (
-            <Byline>
-              {onBack && (
-                <KeyboardShortcutHint
-                  shortcut="←"
-                  action="go back"
-                  onClick={onBack}
-                />
-              )}
-              <KeyboardShortcutHint
-                shortcut="Esc/Enter/Space"
-                action="close"
-                onClick={onDone}
-              />
-              {agent.status === 'running' && onKillAgent && (
-                <KeyboardShortcutHint
-                  shortcut="x"
-                  action="stop"
-                  onClick={onKillAgent}
-                />
-              )}
-            </Byline>
-          )
-        }
+        hints={[
+          onBack && {
+            shortcut: '←',
+            action: 'go back',
+            kind: 'back',
+            onClick: onBack,
+          },
+          {
+            shortcut: 'Esc/Enter/Space',
+            action: 'close',
+            kind: 'close',
+            onClick: onDone,
+          },
+          agent.status === 'running' &&
+            onKillAgent && {
+              shortcut: 'x',
+              action: 'stop',
+              kind: 'action',
+              onClick: onKillAgent,
+            },
+        ]}
       >
         <Box flexDirection="column">
           {/* Recent activities for running agents */}

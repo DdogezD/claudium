@@ -6,9 +6,7 @@ import { Box, Text } from '../../ink.js'
 import { useKeybindings } from '../../keybindings/useKeybinding.js'
 import type { MemoryConsolidationTaskState } from '../../tasks/MemoryConsolidationTask/MemoryConsolidationTask.js'
 import { plural } from '../../utils/stringUtils.js'
-import { Byline } from '../design-system/Byline.js'
 import { Dialog } from '../design-system/Dialog.js'
-import { KeyboardShortcutHint } from '../design-system/KeyboardShortcutHint.js'
 
 type Props = {
   task: DeepImmutable<MemoryConsolidationTaskState>
@@ -70,33 +68,27 @@ export function MemoryConsolidationDetailDialog({
         }
         onCancel={onDone}
         color="background"
-        inputGuide={exitState =>
-          exitState.pending ? (
-            <Text>Press {exitState.keyName} again to exit</Text>
-          ) : (
-            <Byline>
-              {onBack && (
-                <KeyboardShortcutHint
-                  shortcut="←"
-                  action="go back"
-                  onClick={onBack}
-                />
-              )}
-              <KeyboardShortcutHint
-                shortcut="Esc/Enter/Space"
-                action="close"
-                onClick={onDone}
-              />
-              {task.status === 'running' && onKill && (
-                <KeyboardShortcutHint
-                  shortcut="x"
-                  action="stop"
-                  onClick={onKill}
-                />
-              )}
-            </Byline>
-          )
-        }
+        hints={[
+          onBack && {
+            shortcut: '←',
+            action: 'go back',
+            kind: 'back',
+            onClick: onBack,
+          },
+          {
+            shortcut: 'Esc/Enter/Space',
+            action: 'close',
+            kind: 'close',
+            onClick: onDone,
+          },
+          task.status === 'running' &&
+            onKill && {
+              shortcut: 'x',
+              action: 'stop',
+              kind: 'action',
+              onClick: onKill,
+            },
+        ]}
       >
         <Box flexDirection="column" gap={1}>
           <Text>

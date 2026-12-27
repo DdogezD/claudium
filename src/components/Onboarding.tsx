@@ -4,6 +4,7 @@ import { useExitOnCtrlCDWithKeybindings } from '../hooks/useExitOnCtrlCDWithKeyb
 import { Box, Link, Newline, Text, useInput, useTerminalFocus } from '../ink.js'
 import { useKeybindings } from '../keybindings/useKeybinding.js'
 import { updateSettingsForSource } from '../utils/settings/settings.js'
+import { ScreenHints } from './design-system/DialogHints.js'
 import { WelcomeV2 } from './LogoV2/WelcomeV2.js'
 import { PressEnterToContinue } from './PressEnterToContinue.js'
 import { ThemePicker } from './ThemePicker.js'
@@ -172,9 +173,23 @@ export function Onboarding({ onDone }: Props): React.ReactNode {
               })}
             </Box>
             <Box marginTop={1}>
-              <Text dimColor>
-                {'↑↓ to navigate · enter to edit · Esc to skip'}
-              </Text>
+              <ScreenHints
+                hints={[
+                  { shortcut: '↑↓', action: 'navigate', kind: 'navigate' },
+                  {
+                    shortcut: 'enter',
+                    action: 'edit',
+                    kind: 'action',
+                    onClick: advanceOrSubmit,
+                  },
+                  {
+                    shortcut: 'Esc',
+                    action: 'skip',
+                    kind: 'close',
+                    onClick: skipModel,
+                  },
+                ]}
+              />
             </Box>
           </Box>
         ) : (

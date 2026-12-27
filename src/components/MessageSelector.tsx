@@ -55,6 +55,7 @@ import {
 import { count } from '../utils/array.js'
 import { formatRelativeTimeAgo, truncate } from '../utils/format.js'
 import type { Theme } from '../utils/theme.js'
+import { DialogHints } from './design-system/DialogHints.js'
 import { Divider } from './design-system/Divider.js'
 
 type RestoreOption =
@@ -593,16 +594,25 @@ export function MessageSelector({
           </>
         )}
         {!messageToRestore && (
-          <Text dimColor italic>
-            {exitState.pending ? (
-              <>Press {exitState.keyName} again to exit</>
-            ) : (
-              <>
-                {!error && hasMessagesToSelect && 'Enter to continue · '}Esc to
-                exit
-              </>
-            )}
-          </Text>
+          <DialogHints
+            italic
+            exitState={exitState}
+            hints={[
+              !error &&
+                hasMessagesToSelect && {
+                  shortcut: 'Enter',
+                  action: 'continue',
+                  kind: 'action',
+                  onClick: handleSelectCurrent,
+                },
+              {
+                shortcut: 'Esc',
+                action: 'exit',
+                kind: 'exit',
+                onClick: handleEscape,
+              },
+            ]}
+          />
         )}
       </Box>
     </Box>

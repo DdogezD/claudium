@@ -2,9 +2,7 @@ import figures from 'figures'
 import * as React from 'react'
 import { useEffect, useRef, useState } from 'react'
 
-import { ConfigurableShortcutHint } from '../../components/ConfigurableShortcutHint.js'
-import { Byline } from '../../components/design-system/Byline.js'
-import { KeyboardShortcutHint } from '../../components/design-system/KeyboardShortcutHint.js'
+import { DialogHints } from '../../components/design-system/DialogHints.js'
 // eslint-disable-next-line custom-rules/prefer-use-keybindings -- useInput needed for marketplace-specific u/r shortcuts and y/n confirmation not in keybinding schema
 import { Box, Text, useInput } from '../../ink.js'
 import {
@@ -457,52 +455,87 @@ export function ManageMarketplaces({
     }
   }
 
+  const handleDetailsBack = () => {
+    setInternalView('list')
+    setDetailsMenuIndex(0)
+  }
+
   // Escape in details or confirm-remove view - go back to list
-  useKeybinding(
-    'confirm:no',
-    () => {
-      setInternalView('list')
-      setDetailsMenuIndex(0)
-    },
-    {
-      context: 'Confirmation',
-      isActive:
-        !isProcessing &&
-        (internalView === 'details' || internalView === 'confirm-remove'),
-    },
-  )
+  useKeybinding('confirm:no', handleDetailsBack, {
+    context: 'Confirmation',
+    isActive:
+      !isProcessing &&
+      (internalView === 'details' || internalView === 'confirm-remove'),
+  })
+
+  const handleClearPending = () => {
+    setMarketplaceStates(prev =>
+      prev.map(state => ({
+        ...state,
+        pendingUpdate: false,
+        pendingRemove: false,
+      })),
+    )
+    setSelectedIndex(0)
+  }
 
   // Escape in list view with pending changes - clear pending changes
-  useKeybinding(
-    'confirm:no',
-    () => {
-      setMarketplaceStates(prev =>
-        prev.map(state => ({
-          ...state,
-          pendingUpdate: false,
-          pendingRemove: false,
-        })),
-      )
-      setSelectedIndex(0)
-    },
-    {
-      context: 'Confirmation',
-      isActive: !isProcessing && internalView === 'list' && hasPendingChanges(),
-    },
-  )
+  useKeybinding('confirm:no', handleClearPending, {
+    context: 'Confirmation',
+    isActive: !isProcessing && internalView === 'list' && hasPendingChanges(),
+  })
+
+  const handleListBack = () => {
+    setViewState({ type: 'menu' })
+  }
 
   // Escape in list view without pending changes - exit to parent menu
-  useKeybinding(
-    'confirm:no',
-    () => {
-      setViewState({ type: 'menu' })
-    },
-    {
-      context: 'Confirmation',
-      isActive:
-        !isProcessing && internalView === 'list' && !hasPendingChanges(),
-    },
-  )
+  useKeybinding('confirm:no', handleListBack, {
+    context: 'Confirmation',
+    isActive: !isProcessing && internalView === 'list' && !hasPendingChanges(),
+  })
+
+  const handleListSelect = () => {
+    const marketplaceIndex = selectedIndex - 1
+    if (selectedIndex === 0) {
+      setViewState({ type: 'add-marketplace' })
+    } else if (hasPendingChanges()) {
+      void applyChanges()
+    } else {
+      const marketplace = marketplaceStates[marketplaceIndex]
+      if (marketplace) {
+        setSelectedMarketplace(marketplace)
+        setInternalView('details')
+        setDetailsMenuIndex(0)
+      }
+    }
+  }
+
+  const handleToggleUpdateShortcut = () => {
+    const marketplaceIndex = selectedIndex - 1
+    if (marketplaceIndex < 0) return
+    setMarketplaceStates(prev =>
+      prev.map((state, idx) =>
+        idx === marketplaceIndex
+          ? {
+              ...state,
+              pendingUpdate: !state.pendingUpdate,
+              pendingRemove: state.pendingUpdate ? state.pendingRemove : false,
+            }
+          : state,
+      ),
+    )
+  }
+
+  const handleRemoveShortcut = () => {
+    const marketplaceIndex = selectedIndex - 1
+    if (marketplaceIndex < 0) return
+    const marketplace = marketplaceStates[marketplaceIndex]
+    if (marketplace) {
+      setSelectedMarketplace(marketplace)
+      setInternalView('confirm-remove')
+    }
+  }
 
   // List view — navigation (up/down/enter via configurable keybindings)
   useKeybindings(
@@ -512,21 +545,7 @@ export function ManageMarketplaces({
         const totalItems = marketplaceStates.length + 1
         setSelectedIndex(prev => Math.min(totalItems - 1, prev + 1))
       },
-      'select:accept': () => {
-        const marketplaceIndex = selectedIndex - 1
-        if (selectedIndex === 0) {
-          setViewState({ type: 'add-marketplace' })
-        } else if (hasPendingChanges()) {
-          void applyChanges()
-        } else {
-          const marketplace = marketplaceStates[marketplaceIndex]
-          if (marketplace) {
-            setSelectedMarketplace(marketplace)
-            setInternalView('details')
-            setDetailsMenuIndex(0)
-          }
-        }
-      },
+      'select:accept': handleListSelect,
     },
     { context: 'Select', isActive: !isProcessing && internalView === 'list' },
   )
@@ -534,31 +553,38 @@ export function ManageMarketplaces({
   // List view — marketplace-specific actions (u/r shortcuts)
   useInput(
     input => {
-      const marketplaceIndex = selectedIndex - 1
-      if ((input === 'u' || input === 'U') && marketplaceIndex >= 0) {
-        setMarketplaceStates(prev =>
-          prev.map((state, idx) =>
-            idx === marketplaceIndex
-              ? {
-                  ...state,
-                  pendingUpdate: !state.pendingUpdate,
-                  pendingRemove: state.pendingUpdate
-                    ? state.pendingRemove
-                    : false,
-                }
-              : state,
-          ),
-        )
-      } else if ((input === 'r' || input === 'R') && marketplaceIndex >= 0) {
-        const marketplace = marketplaceStates[marketplaceIndex]
-        if (marketplace) {
-          setSelectedMarketplace(marketplace)
-          setInternalView('confirm-remove')
-        }
+      if (input === 'u' || input === 'U') {
+        handleToggleUpdateShortcut()
+      } else if (input === 'r' || input === 'R') {
+        handleRemoveShortcut()
       }
     },
     { isActive: !isProcessing && internalView === 'list' },
   )
+
+  const handleDetailsSelect = () => {
+    if (!selectedMarketplace) return
+    const menuOptions = buildDetailsMenuOptions(selectedMarketplace)
+    const selectedOption = menuOptions[detailsMenuIndex]
+    if (selectedOption?.value === 'browse') {
+      setViewState({
+        type: 'browse-marketplace',
+        targetMarketplace: selectedMarketplace.name,
+      })
+    } else if (selectedOption?.value === 'update') {
+      const newStates = marketplaceStates.map(state =>
+        state.name === selectedMarketplace.name
+          ? { ...state, pendingUpdate: true }
+          : state,
+      )
+      setMarketplaceStates(newStates)
+      void applyChanges(newStates)
+    } else if (selectedOption?.value === 'toggle-auto-update') {
+      void handleToggleAutoUpdate(selectedMarketplace)
+    } else if (selectedOption?.value === 'remove') {
+      setInternalView('confirm-remove')
+    }
+  }
 
   // Details view — navigation
   useKeybindings(
@@ -569,29 +595,7 @@ export function ManageMarketplaces({
         const menuOptions = buildDetailsMenuOptions(selectedMarketplace)
         setDetailsMenuIndex(prev => Math.min(menuOptions.length - 1, prev + 1))
       },
-      'select:accept': () => {
-        if (!selectedMarketplace) return
-        const menuOptions = buildDetailsMenuOptions(selectedMarketplace)
-        const selectedOption = menuOptions[detailsMenuIndex]
-        if (selectedOption?.value === 'browse') {
-          setViewState({
-            type: 'browse-marketplace',
-            targetMarketplace: selectedMarketplace.name,
-          })
-        } else if (selectedOption?.value === 'update') {
-          const newStates = marketplaceStates.map(state =>
-            state.name === selectedMarketplace.name
-              ? { ...state, pendingUpdate: true }
-              : state,
-          )
-          setMarketplaceStates(newStates)
-          void applyChanges(newStates)
-        } else if (selectedOption?.value === 'toggle-auto-update') {
-          void handleToggleAutoUpdate(selectedMarketplace)
-        } else if (selectedOption?.value === 'remove') {
-          setInternalView('confirm-remove')
-        }
-      },
+      'select:accept': handleDetailsSelect,
     },
     {
       context: 'Select',
@@ -599,14 +603,18 @@ export function ManageMarketplaces({
     },
   )
 
+  const handleConfirmRemoveNo = () => {
+    setInternalView('list')
+    setSelectedMarketplace(null)
+  }
+
   // Confirm-remove view — y/n input
   useInput(
     input => {
       if (input === 'y' || input === 'Y') {
         void confirmRemove()
       } else if (input === 'n' || input === 'N') {
-        setInternalView('list')
-        setSelectedMarketplace(null)
+        handleConfirmRemoveNo()
       }
     },
     { isActive: !isProcessing && internalView === 'confirm-remove' },
@@ -632,26 +640,35 @@ export function ManageMarketplaces({
         </Box>
 
         <Box marginLeft={3}>
-          <Text dimColor italic>
-            {exitState.pending ? (
-              <>Press {exitState.keyName} again to go back</>
-            ) : (
-              <Byline>
-                <ConfigurableShortcutHint
-                  action="select:accept"
-                  context="Select"
-                  fallback="Enter"
-                  description="select"
-                />
-                <ConfigurableShortcutHint
-                  action="confirm:no"
-                  context="Confirmation"
-                  fallback="Esc"
-                  description="go back"
-                />
-              </Byline>
+          <DialogHints
+            italic
+            exitState={exitState}
+            pendingText={state => (
+              <>Press {state.keyName} again to go back</>
             )}
-          </Text>
+            hints={[
+              {
+                keybinding: {
+                  action: 'select:accept',
+                  context: 'Select',
+                  fallback: 'Enter',
+                },
+                action: 'select',
+                kind: 'action',
+                onClick: handleListSelect,
+              },
+              {
+                keybinding: {
+                  action: 'confirm:no',
+                  context: 'Confirmation',
+                  fallback: 'Esc',
+                },
+                action: 'go back',
+                kind: 'back',
+                onClick: handleListBack,
+              },
+            ]}
+          />
         </Box>
       </Box>
     )
@@ -685,10 +702,25 @@ export function ManageMarketplaces({
               </Box>
             )}
           <Box marginTop={1}>
-            <Text>
-              Press <Text bold>y</Text> to confirm or <Text bold>n</Text> to
-              cancel
-            </Text>
+            <DialogHints
+              dim={false}
+              hints={[
+                {
+                  shortcut: 'y',
+                  action: 'confirm',
+                  kind: 'action',
+                  onClick: () => {
+                    void confirmRemove()
+                  },
+                },
+                {
+                  shortcut: 'n',
+                  action: 'cancel',
+                  kind: 'close',
+                  onClick: handleConfirmRemoveNo,
+                },
+              ]}
+            />
           </Box>
         </Box>
       </Box>
@@ -791,26 +823,37 @@ export function ManageMarketplaces({
           )}
 
         <Box marginLeft={3}>
-          <Text dimColor italic>
-            {isUpdating ? (
-              <>Please wait…</>
-            ) : (
-              <Byline>
-                <ConfigurableShortcutHint
-                  action="select:accept"
-                  context="Select"
-                  fallback="Enter"
-                  description="select"
-                />
-                <ConfigurableShortcutHint
-                  action="confirm:no"
-                  context="Confirmation"
-                  fallback="Esc"
-                  description="go back"
-                />
-              </Byline>
-            )}
-          </Text>
+          {isUpdating ? (
+            <Text dimColor italic>
+              Please wait…
+            </Text>
+          ) : (
+            <DialogHints
+              italic
+              hints={[
+                {
+                  keybinding: {
+                    action: 'select:accept',
+                    context: 'Select',
+                    fallback: 'Enter',
+                  },
+                  action: 'select',
+                  kind: 'action',
+                  onClick: handleDetailsSelect,
+                },
+                {
+                  keybinding: {
+                    action: 'confirm:no',
+                    context: 'Confirmation',
+                    fallback: 'Esc',
+                  },
+                  action: 'go back',
+                  kind: 'back',
+                  onClick: handleDetailsBack,
+                },
+              ]}
+            />
+          )}
         </Box>
       </Box>
     )
@@ -926,6 +969,14 @@ export function ManageMarketplaces({
       <ManageMarketplacesKeyHints
         exitState={exitState}
         hasPendingActions={hasPendingChanges()}
+        onApplyChanges={() => {
+          void applyChanges()
+        }}
+        onSelect={handleListSelect}
+        onUpdateShortcut={handleToggleUpdateShortcut}
+        onRemoveShortcut={handleRemoveShortcut}
+        onCancelPending={handleClearPending}
+        onGoBack={handleListBack}
       />
     </Box>
   )
@@ -934,56 +985,65 @@ export function ManageMarketplaces({
 type ManageMarketplacesKeyHintsProps = {
   exitState: Props['exitState']
   hasPendingActions: boolean
+  onApplyChanges: () => void
+  onSelect: () => void
+  onUpdateShortcut: () => void
+  onRemoveShortcut: () => void
+  onCancelPending: () => void
+  onGoBack: () => void
 }
 
 function ManageMarketplacesKeyHints({
   exitState,
   hasPendingActions,
+  onApplyChanges,
+  onSelect,
+  onUpdateShortcut,
+  onRemoveShortcut,
+  onCancelPending,
+  onGoBack,
 }: ManageMarketplacesKeyHintsProps): React.ReactNode {
-  if (exitState.pending) {
-    return (
-      <Box marginTop={1}>
-        <Text dimColor italic>
-          Press {exitState.keyName} again to go back
-        </Text>
-      </Box>
-    )
-  }
-
   return (
     <Box marginTop={1}>
-      <Text dimColor italic>
-        <Byline>
-          {hasPendingActions && (
-            <ConfigurableShortcutHint
-              action="select:accept"
-              context="Select"
-              fallback="Enter"
-              description="apply changes"
-            />
-          )}
-          {!hasPendingActions && (
-            <ConfigurableShortcutHint
-              action="select:accept"
-              context="Select"
-              fallback="Enter"
-              description="select"
-            />
-          )}
-          {!hasPendingActions && (
-            <KeyboardShortcutHint shortcut="u" action="update" />
-          )}
-          {!hasPendingActions && (
-            <KeyboardShortcutHint shortcut="r" action="remove" />
-          )}
-          <ConfigurableShortcutHint
-            action="confirm:no"
-            context="Confirmation"
-            fallback="Esc"
-            description={hasPendingActions ? 'cancel' : 'go back'}
-          />
-        </Byline>
-      </Text>
+      <DialogHints
+        italic
+        exitState={exitState}
+        pendingText={state => <>Press {state.keyName} again to go back</>}
+        hints={[
+          {
+            keybinding: {
+              action: 'select:accept',
+              context: 'Select',
+              fallback: 'Enter',
+            },
+            action: hasPendingActions ? 'apply changes' : 'select',
+            kind: 'action',
+            onClick: hasPendingActions ? onApplyChanges : onSelect,
+          },
+          !hasPendingActions && {
+            shortcut: 'u',
+            action: 'update',
+            kind: 'action',
+            onClick: onUpdateShortcut,
+          },
+          !hasPendingActions && {
+            shortcut: 'r',
+            action: 'remove',
+            kind: 'action',
+            onClick: onRemoveShortcut,
+          },
+          {
+            keybinding: {
+              action: 'confirm:no',
+              context: 'Confirmation',
+              fallback: 'Esc',
+            },
+            action: hasPendingActions ? 'cancel' : 'go back',
+            kind: hasPendingActions ? 'close' : 'back',
+            onClick: hasPendingActions ? onCancelPending : onGoBack,
+          },
+        ]}
+      />
     </Box>
   )
 }

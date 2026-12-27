@@ -2,9 +2,7 @@ import React, { type ReactNode, useState } from 'react'
 import { Box, Text } from '../../../../ink.js'
 import { useKeybinding } from '../../../../keybindings/useKeybinding.js'
 import type { AgentDefinition } from '../../../../tools/AgentTool/loadAgentsDir.js'
-import { ConfigurableShortcutHint } from '../../../ConfigurableShortcutHint.js'
-import { Byline } from '../../../design-system/Byline.js'
-import { KeyboardShortcutHint } from '../../../design-system/KeyboardShortcutHint.js'
+import { ScreenHints } from '../../../design-system/DialogHints.js'
 import TextInput from '../../../TextInput.js'
 import { useWizard } from '../../../wizard/index.js'
 import { WizardDialogLayout } from '../../../wizard/WizardDialogLayout.js'
@@ -44,16 +42,31 @@ export function TypeStep(_props: Props): ReactNode {
     <WizardDialogLayout
       subtitle="Agent type (identifier)"
       footerText={
-        <Byline>
-          <KeyboardShortcutHint shortcut="Type" action="enter text" />
-          <KeyboardShortcutHint shortcut="Enter" action="continue" />
-          <ConfigurableShortcutHint
-            action="confirm:no"
-            context="Settings"
-            fallback="Esc"
-            description="go back"
-          />
-        </Byline>
+        <ScreenHints
+          hints={[
+            {
+              shortcut: 'Type',
+              action: 'enter text',
+              kind: 'action',
+            },
+            {
+              shortcut: 'Enter',
+              action: 'continue',
+              kind: 'action',
+              onClick: () => handleSubmit(agentType),
+            },
+            {
+              keybinding: {
+                action: 'confirm:no',
+                context: 'Settings',
+                fallback: 'Esc',
+              },
+              action: 'go back',
+              kind: 'back',
+              onClick: goBack,
+            },
+          ]}
+        />
       }
     >
       <Box flexDirection="column">

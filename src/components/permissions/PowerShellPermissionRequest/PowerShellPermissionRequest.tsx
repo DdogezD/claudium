@@ -7,6 +7,7 @@ import { isAllowlistedCommand } from '../../../tools/PowerShellTool/readOnlyVali
 import type { PermissionUpdate } from '../../../utils/permissions/PermissionUpdateSchema.js';
 import { getCompoundCommandPrefixesStatic } from '../../../utils/powershell/staticPrefix.js';
 import { Select } from '../../CustomSelect/select.js';
+import { ScreenHints } from '../../design-system/DialogHints.js';
 import { type UnaryEvent, usePermissionRequestLogging } from '../hooks.js';
 import { PermissionDecisionDebugInfo } from '../PermissionDecisionDebugInfo.js';
 import { PermissionDialog } from '../PermissionDialog.js';
@@ -188,7 +189,14 @@ export function PowerShellPermissionRequest(props: PermissionRequestProps): Reac
       {showPermissionDebug ? <>
           <PermissionDecisionDebugInfo permissionResult={toolUseConfirm.permissionResult} toolName="PowerShell" />
           {toolUseContext.options.debug && <Box justifyContent="flex-end" marginTop={1}>
-              <Text dimColor>Ctrl-D to hide debug info</Text>
+              <ScreenHints hints={[
+                  {
+                    shortcut: 'Ctrl-D',
+                    action: 'hide debug info',
+                    kind: 'action',
+                    onClick: handleToggleDebug
+                  },
+                ]} />
             </Box>}
         </> : <>
           <Box flexDirection="column">
@@ -200,12 +208,33 @@ export function PowerShellPermissionRequest(props: PermissionRequestProps): Reac
             <Select options={options} inlineDescriptions onChange={onSelect} onCancel={() => handleReject()} onFocus={handleFocus} onInputModeToggle={handleInputModeToggle} />
           </Box>
           <Box justifyContent="space-between" marginTop={1}>
-            <Text dimColor>
-              Esc to cancel
-              {(focusedOption === 'yes' && !yesInputMode || focusedOption === 'no' && !noInputMode) && ' · Tab to amend'}
-              {explainerState.enabled && ` · ctrl+e to ${explainerState.visible ? 'hide' : 'explain'}`}
-            </Text>
-            {toolUseContext.options.debug && <Text dimColor>Ctrl+d to show debug info</Text>}
+            <ScreenHints hints={[
+                {
+                  shortcut: 'Esc',
+                  action: 'cancel',
+                  kind: 'close',
+                  onClick: () => handleReject()
+                },
+                (focusedOption === 'yes' && !yesInputMode || focusedOption === 'no' && !noInputMode) && {
+                  shortcut: 'Tab',
+                  action: 'amend',
+                  kind: 'action',
+                  onClick: () => handleInputModeToggle(focusedOption)
+                },
+                explainerState.enabled && {
+                  shortcut: 'ctrl+e',
+                  action: explainerState.visible ? 'hide' : 'explain',
+                  kind: 'action'
+                },
+              ]} />
+            {toolUseContext.options.debug && <ScreenHints hints={[
+                {
+                  shortcut: 'Ctrl+d',
+                  action: 'show debug info',
+                  kind: 'action',
+                  onClick: handleToggleDebug
+                },
+              ]} />}
           </Box>
         </>}
     </PermissionDialog>;

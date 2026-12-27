@@ -16,6 +16,7 @@ import {
   permissionRuleValueFromString,
   permissionRuleValueToString,
 } from '../../../utils/permissions/permissionRuleParser.js'
+import { ScreenHints } from '../../design-system/DialogHints.js'
 
 export type PermissionRuleInputProps = {
   onCancel: () => void
@@ -96,11 +97,23 @@ export function PermissionRuleInput({
         </Box>
       </Box>
       <Box marginLeft={3}>
-        {exitState.pending ? (
-          <Text dimColor>Press {exitState.keyName} again to exit</Text>
-        ) : (
-          <Text dimColor>Enter to submit · Esc to cancel</Text>
-        )}
+        <ScreenHints
+          exitState={exitState}
+          hints={[
+            {
+              shortcut: 'Enter',
+              action: 'submit',
+              kind: 'action',
+              onClick: () => handleSubmit(inputValue),
+            },
+            {
+              shortcut: 'Esc',
+              action: 'cancel',
+              kind: 'close',
+              onClick: onCancel,
+            },
+          ]}
+        />
       </Box>
     </>
   )

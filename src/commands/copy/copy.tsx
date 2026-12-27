@@ -6,8 +6,7 @@ import React, { useRef } from 'react'
 import type { CommandResultDisplay } from '../../commands.js'
 import type { OptionWithDescription } from '../../components/CustomSelect/select.js'
 import { Select } from '../../components/CustomSelect/select.js'
-import { Byline } from '../../components/design-system/Byline.js'
-import { KeyboardShortcutHint } from '../../components/design-system/KeyboardShortcutHint.js'
+import { DialogHints } from '../../components/design-system/DialogHints.js'
 import { Pane } from '../../components/design-system/Pane.js'
 import type { KeyboardEvent } from '../../ink/events/keyboard-event.js'
 import { stringWidth } from '../../ink/stringWidth.js'
@@ -233,13 +232,34 @@ function CopyPicker({
             onDone('Copy cancelled', { display: 'system' })
           }}
         />
-        <Text dimColor>
-          <Byline>
-            <KeyboardShortcutHint shortcut="enter" action="copy" />
-            <KeyboardShortcutHint shortcut="w" action="write to file" />
-            <KeyboardShortcutHint shortcut="esc" action="cancel" />
-          </Byline>
-        </Text>
+        <DialogHints
+          hints={[
+            {
+              shortcut: 'enter',
+              action: 'copy',
+              kind: 'action',
+              onClick: () => {
+                void handleSelect(focusedRef.current)
+              },
+            },
+            {
+              shortcut: 'w',
+              action: 'write to file',
+              kind: 'action',
+              onClick: () => {
+                void handleWrite(focusedRef.current)
+              },
+            },
+            {
+              shortcut: 'esc',
+              action: 'cancel',
+              kind: 'close',
+              onClick: () => {
+                onDone('Copy cancelled', { display: 'system' })
+              },
+            },
+          ]}
+        />
       </Box>
     </Pane>
   )

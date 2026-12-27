@@ -23,6 +23,7 @@ import { extractRules } from '../../../utils/permissions/PermissionUpdate.js'
 import type { PermissionUpdate } from '../../../utils/permissions/PermissionUpdateSchema.js'
 import { SandboxManager } from '../../../utils/sandbox/sandbox-adapter.js'
 import { Select } from '../../CustomSelect/select.js'
+import { ScreenHints } from '../../design-system/DialogHints.js'
 import { ShimmerChar } from '../../Spinner/ShimmerChar.js'
 import { useShimmerAnimation } from '../../Spinner/useShimmerAnimation.js'
 import { type UnaryEvent, usePermissionRequestLogging } from '../hooks.js'
@@ -507,7 +508,16 @@ function BashPermissionRequestInner({
           />
           {toolUseContext.options.debug && (
             <Box justifyContent="flex-end" marginTop={1}>
-              <Text dimColor>Ctrl-D to hide debug info</Text>
+              <ScreenHints
+                hints={[
+                  {
+                    shortcut: 'Ctrl-D',
+                    action: 'hide debug info',
+                    kind: 'action',
+                    onClick: handleToggleDebug,
+                  },
+                ]}
+              />
             </Box>
           )}
         </>
@@ -562,16 +572,39 @@ function BashPermissionRequestInner({
             />
           </Box>
           <Box justifyContent="space-between" marginTop={1}>
-            <Text dimColor>
-              Esc to cancel
-              {((focusedOption === 'yes' && !yesInputMode) ||
-                (focusedOption === 'no' && !noInputMode)) &&
-                ' · Tab to amend'}
-              {explainerState.enabled &&
-                ` · ctrl+e to ${explainerState.visible ? 'hide' : 'explain'}`}
-            </Text>
+            <ScreenHints
+              hints={[
+                {
+                  shortcut: 'Esc',
+                  action: 'cancel',
+                  kind: 'close',
+                  onClick: () => handleReject(),
+                },
+                ((focusedOption === 'yes' && !yesInputMode) ||
+                  (focusedOption === 'no' && !noInputMode)) && {
+                  shortcut: 'Tab',
+                  action: 'amend',
+                  kind: 'action',
+                  onClick: () => handleInputModeToggle(focusedOption),
+                },
+                explainerState.enabled && {
+                  shortcut: 'ctrl+e',
+                  action: explainerState.visible ? 'hide' : 'explain',
+                  kind: 'action',
+                },
+              ]}
+            />
             {toolUseContext.options.debug && (
-              <Text dimColor>Ctrl+d to show debug info</Text>
+              <ScreenHints
+                hints={[
+                  {
+                    shortcut: 'Ctrl+d',
+                    action: 'show debug info',
+                    kind: 'action',
+                    onClick: handleToggleDebug,
+                  },
+                ]}
+              />
             )}
           </Box>
         </>

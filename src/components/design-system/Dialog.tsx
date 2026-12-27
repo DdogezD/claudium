@@ -4,15 +4,20 @@ import {
   useExitOnCtrlCDWithKeybindings,
 } from '../../hooks/useExitOnCtrlCDWithKeybindings.js'
 import {
+  ScrollAreaContext,
   useIsInsideModal,
+  useIsInsideScrollArea,
   useModalOrTerminalSize,
+  useModalScrollRef,
 } from '../../context/modalContext.js'
 import { useTerminalSize } from '../../hooks/useTerminalSize.js'
+import ScrollBox from '../../ink/components/ScrollBox.js'
 import { Box, Text } from '../../ink.js'
 import { useKeybinding } from '../../keybindings/useKeybinding.js'
 import type { Theme } from '../../utils/theme.js'
 import { ConfigurableShortcutHint } from '../ConfigurableShortcutHint.js'
 import { Byline } from './Byline.js'
+import { DialogHints, type HintEntry } from './DialogHints.js'
 import { HintBar } from './HintBar.js'
 import { KeyboardShortcutHint } from './KeyboardShortcutHint.js'
 import { Pane } from './Pane.js'
@@ -27,6 +32,19 @@ type DialogProps = {
   hideBorder?: boolean
   /** Custom input guide content. Receives exitState for Ctrl+C/D pending display. */
   inputGuide?: (exitState: ExitState) => React.ReactNode
+  /**
+   * Standard key-hint row. When provided, replaces inputGuide and renders the
+   * hints in the shared canonical order (navigate → action → back → close/exit),
+   * clickable when an onClick is supplied.
+   */
+  hints?: HintEntry[]
+  /**
+   * Wrap the body in a ScrollBox when inside the fullscreen modal slot, so
+   * tall dialog content scrolls (wheel/PgUp/PgDn via ScrollKeybindingHandler)
+   * instead of being clipped. Defaults to true; skipped automatically when
+   * already inside a scroll area (e.g. a Tabs tab). Pass false to clip.
+   */
+  scrollable?: boolean
   /**
    * Controls whether Dialog's built-in confirm:no (Esc/n) and app:exit/interrupt
    * (Ctrl-C/D) keybindings are active. Set to `false` while an embedded text
@@ -46,6 +64,8 @@ export function Dialog({
   hideInputGuide,
   hideBorder,
   inputGuide,
+  hints,
+  scrollable = true,
   isCancelActive = true,
 }: DialogProps): React.ReactNode {
   const exitState = useExitOnCtrlCDWithKeybindings(
@@ -69,6 +89,8 @@ export function Dialog({
   // before the body, and the guide's marginTop + row. Outside the modal the
   // terminal scrollback still reaches everything, so leave it alone.
   const insideModal = useIsInsideModal()
+  const insideScrollArea = useIsInsideScrollArea()
+  const modalScrollRef = useModalScrollRef()
   const { rows } = useModalOrTerminalSize(useTerminalSize())
   const headerRows = subtitle ? 2 : 1
   const guideRows = hideInputGuide ? 0 : 2
@@ -86,9 +108,35 @@ export function Dialog({
         context="Confirmation"
         fallback="Esc"
         description="cancel"
+        onClick={onCancel}
       />
     </Byline>
   )
+
+  const body =
+    scrollable && insideModal && modalScrollRef && !insideScrollArea ? (
+      <ScrollBox
+        ref={modalScrollRef}
+        flexDirection="column"
+        flexShrink={1}
+        {...(maxBodyRows !== undefined ? { maxHeight: maxBodyRows } : {})}
+      >
+        <ScrollAreaContext.Provider value={true}>
+          {children}
+        </ScrollAreaContext.Provider>
+      </ScrollBox>
+    ) : (
+      <Box
+        flexDirection="column"
+        // maxHeight={undefined} is NOT a no-op: style application treats a
+        // present key with undefined as 0 (styles.ts `maxHeight ?? 0`),
+        // collapsing the body to zero rows. Only pass the cap when set.
+        {...(maxBodyRows !== undefined ? { maxHeight: maxBodyRows } : {})}
+        {...(maxBodyRows !== undefined ? { overflow: 'hidden' as const } : {})}
+      >
+        {children}
+      </Box>
+    )
 
   const content = (
     <>
@@ -99,22 +147,21 @@ export function Dialog({
           </Text>
           {subtitle && <Text dimColor>{subtitle}</Text>}
         </Box>
-        <Box
-          flexDirection="column"
-          // maxHeight={undefined} is NOT a no-op: style application treats a
-          // present key with undefined as 0 (styles.ts `maxHeight ?? 0`),
-          // collapsing the body to zero rows. Only pass the cap when set.
-          {...(maxBodyRows !== undefined ? { maxHeight: maxBodyRows } : {})}
-          {...(maxBodyRows !== undefined ? { overflow: 'hidden' as const } : {})}
-        >
-          {children}
-        </Box>
+        {body}
       </Box>
-      {!hideInputGuide && (
-        <HintBar marginTop={1} dim italic>
-          {inputGuide ? inputGuide(exitState) : defaultInputGuide}
-        </HintBar>
-      )}
+      {!hideInputGuide &&
+        (hints ? (
+          <DialogHints
+            hints={hints}
+            exitState={exitState}
+            marginTop={1}
+            italic
+          />
+        ) : (
+          <HintBar marginTop={1} dim italic>
+            {inputGuide ? inputGuide(exitState) : defaultInputGuide}
+          </HintBar>
+        ))}
     </>
   )
 

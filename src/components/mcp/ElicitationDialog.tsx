@@ -26,10 +26,7 @@ import {
   validateElicitationInputAsync,
 } from '../../utils/mcp/elicitationValidation.js'
 import { plural } from '../../utils/stringUtils.js'
-import { ConfigurableShortcutHint } from '../ConfigurableShortcutHint.js'
-import { Byline } from '../design-system/Byline.js'
 import { Dialog } from '../design-system/Dialog.js'
-import { KeyboardShortcutHint } from '../design-system/KeyboardShortcutHint.js'
 import TextInput from '../TextInput.js'
 
 type Props = {
@@ -1225,41 +1222,41 @@ function ElicitationFormDialog({
       color="permission"
       onCancel={() => onResponse('cancel')}
       isCancelActive={(!currentField || !!focusedButton) && !expandedAccordion}
-      inputGuide={exitState =>
-        exitState.pending ? (
-          <Text>Press {exitState.keyName} again to exit</Text>
-        ) : (
-          <Byline>
-            <ConfigurableShortcutHint
-              action="confirm:no"
-              context="Confirmation"
-              fallback="Esc"
-              description="cancel"
-            />
-            <KeyboardShortcutHint shortcut="↑↓" action="navigate" />
-            {currentField && (
-              <KeyboardShortcutHint shortcut="Backspace" action="unset" />
-            )}
-            {currentField && currentField.schema.type === 'boolean' && (
-              <KeyboardShortcutHint shortcut="Space" action="toggle" />
-            )}
-            {currentField &&
-              isEnumSchema(currentField.schema) &&
-              (expandedAccordion ? (
-                <KeyboardShortcutHint shortcut="Space" action="select" />
-              ) : (
-                <KeyboardShortcutHint shortcut="→" action="expand" />
-              ))}
-            {currentField &&
-              isMultiSelectEnumSchema(currentField.schema) &&
-              (expandedAccordion ? (
-                <KeyboardShortcutHint shortcut="Space" action="toggle" />
-              ) : (
-                <KeyboardShortcutHint shortcut="→" action="expand" />
-              ))}
-          </Byline>
-        )
-      }
+      hints={[
+        {
+          keybinding: {
+            action: 'confirm:no',
+            context: 'Confirmation',
+            fallback: 'Esc',
+          },
+          action: 'cancel',
+          kind: 'close',
+          onClick: () => onResponse('cancel'),
+        },
+        { shortcut: '↑↓', action: 'navigate', kind: 'navigate' },
+        currentField && {
+          shortcut: 'Backspace',
+          action: 'unset',
+          kind: 'action',
+          onClick: () => unsetField(currentField.name),
+        },
+        currentField &&
+          currentField.schema.type === 'boolean' && {
+            shortcut: 'Space',
+            action: 'toggle',
+            kind: 'action',
+          },
+        currentField &&
+          isEnumSchema(currentField.schema) &&
+          (expandedAccordion
+            ? { shortcut: 'Space', action: 'select', kind: 'action' }
+            : { shortcut: '→', action: 'expand', kind: 'action' }),
+        currentField &&
+          isMultiSelectEnumSchema(currentField.schema) &&
+          (expandedAccordion
+            ? { shortcut: 'Space', action: 'toggle', kind: 'action' }
+            : { shortcut: '→', action: 'expand', kind: 'action' }),
+      ]}
     >
       <Box flexDirection="column">
         {renderFormFields()}
@@ -1416,21 +1413,19 @@ function ElicitationURLDialog({
         color="permission"
         onCancel={() => onWaitingDismiss?.('cancel')}
         isCancelActive
-        inputGuide={exitState =>
-          exitState.pending ? (
-            <Text>Press {exitState.keyName} again to exit</Text>
-          ) : (
-            <Byline>
-              <ConfigurableShortcutHint
-                action="confirm:no"
-                context="Confirmation"
-                fallback="Esc"
-                description="cancel"
-              />
-              <KeyboardShortcutHint shortcut="\u2190\u2192" action="switch" />
-            </Byline>
-          )
-        }
+        hints={[
+          {
+            keybinding: {
+              action: 'confirm:no',
+              context: 'Confirmation',
+              fallback: 'Esc',
+            },
+            action: 'cancel',
+            kind: 'close',
+            onClick: () => onWaitingDismiss?.('cancel'),
+          },
+          { shortcut: '\u2190\u2192', action: 'switch', kind: 'navigate' },
+        ]}
       >
         <Box flexDirection="column">
           <Box marginBottom={1} flexDirection="column">
@@ -1494,21 +1489,19 @@ function ElicitationURLDialog({
       color="permission"
       onCancel={() => onResponse('cancel')}
       isCancelActive
-      inputGuide={exitState =>
-        exitState.pending ? (
-          <Text>Press {exitState.keyName} again to exit</Text>
-        ) : (
-          <Byline>
-            <ConfigurableShortcutHint
-              action="confirm:no"
-              context="Confirmation"
-              fallback="Esc"
-              description="cancel"
-            />
-            <KeyboardShortcutHint shortcut="\u2190\u2192" action="switch" />
-          </Byline>
-        )
-      }
+      hints={[
+        {
+          keybinding: {
+            action: 'confirm:no',
+            context: 'Confirmation',
+            fallback: 'Esc',
+          },
+          action: 'cancel',
+          kind: 'close',
+          onClick: () => onResponse('cancel'),
+        },
+        { shortcut: '\u2190\u2192', action: 'switch', kind: 'navigate' },
+      ]}
     >
       <Box flexDirection="column">
         <Box marginBottom={1} flexDirection="column">

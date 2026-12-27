@@ -5,9 +5,7 @@
  */
 
 import * as React from 'react'
-import { ConfigurableShortcutHint } from '../../components/ConfigurableShortcutHint.js'
-import { Byline } from '../../components/design-system/Byline.js'
-import { Box, Text } from '../../ink.js'
+import { DialogHints } from '../../components/design-system/DialogHints.js'
 import type { PluginMarketplaceEntry } from '../../utils/plugins/schemas.js'
 
 /**
@@ -82,42 +80,63 @@ export function buildPluginDetailsMenuOptions(
  */
 export function PluginSelectionKeyHint({
   hasSelection,
+  onInstall,
+  onToggle,
+  onDetails,
+  onBack,
 }: {
   hasSelection: boolean
+  onInstall?: () => void
+  onToggle?: () => void
+  onDetails?: () => void
+  onBack?: () => void
 }): React.ReactNode {
   return (
-    <Box marginTop={1}>
-      <Text dimColor italic>
-        <Byline>
-          {hasSelection && (
-            <ConfigurableShortcutHint
-              action="plugin:install"
-              context="Plugin"
-              fallback="i"
-              description="install"
-              bold
-            />
-          )}
-          <ConfigurableShortcutHint
-            action="plugin:toggle"
-            context="Plugin"
-            fallback="Space"
-            description="toggle"
-          />
-          <ConfigurableShortcutHint
-            action="select:accept"
-            context="Select"
-            fallback="Enter"
-            description="details"
-          />
-          <ConfigurableShortcutHint
-            action="confirm:no"
-            context="Confirmation"
-            fallback="Esc"
-            description="back"
-          />
-        </Byline>
-      </Text>
-    </Box>
+    <DialogHints
+      marginTop={1}
+      italic
+      hints={[
+        hasSelection && {
+          keybinding: {
+            action: 'plugin:install',
+            context: 'Plugin',
+            fallback: 'i',
+          },
+          action: 'install',
+          kind: 'action',
+          onClick: onInstall,
+        },
+        {
+          keybinding: {
+            action: 'plugin:toggle',
+            context: 'Plugin',
+            fallback: 'Space',
+          },
+          action: 'toggle',
+          kind: 'action',
+          onClick: onToggle,
+        },
+        {
+          keybinding: {
+            action: 'select:accept',
+            context: 'Select',
+            fallback: 'Enter',
+          },
+          action: 'details',
+          kind: 'action',
+          onClick: onDetails,
+        },
+        {
+          keybinding: {
+            action: 'confirm:no',
+            context: 'Confirmation',
+            fallback: 'Esc',
+          },
+          action: 'back',
+          kind: 'back',
+          onClick: onBack,
+        },
+      ]}
+    />
   )
 }

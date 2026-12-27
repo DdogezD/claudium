@@ -7,10 +7,8 @@ import type { ConfigScope } from '../../services/mcp/types.js'
 import { describeMcpConfigFilePath } from '../../services/mcp/utils.js'
 import { isDebugMode } from '../../utils/debug.js'
 import { plural } from '../../utils/stringUtils.js'
-import { ConfigurableShortcutHint } from '../ConfigurableShortcutHint.js'
-import { Byline } from '../design-system/Byline.js'
 import { Dialog } from '../design-system/Dialog.js'
-import { KeyboardShortcutHint } from '../design-system/KeyboardShortcutHint.js'
+import { DialogHints } from '../design-system/DialogHints.js'
 import { McpParsingWarnings } from './McpParsingWarnings.js'
 import type { AgentMcpServerInfo, ServerInfo } from './types.js'
 
@@ -343,18 +341,28 @@ export function MCPListPanel({
 
       {/* Custom footer with navigation hint */}
       <Box paddingX={1}>
-        <Text dimColor italic>
-          <Byline>
-            <KeyboardShortcutHint shortcut="↑↓" action="navigate" />
-            <KeyboardShortcutHint shortcut="Enter" action="confirm" />
-            <ConfigurableShortcutHint
-              action="confirm:no"
-              context="Confirmation"
-              fallback="Esc"
-              description="cancel"
-            />
-          </Byline>
-        </Text>
+        <DialogHints
+          italic
+          hints={[
+            { shortcut: '↑↓', action: 'navigate', kind: 'navigate' },
+            {
+              shortcut: 'Enter',
+              action: 'confirm',
+              kind: 'action',
+              onClick: handleSelect,
+            },
+            {
+              keybinding: {
+                action: 'confirm:no',
+                context: 'Confirmation',
+                fallback: 'Esc',
+              },
+              action: 'cancel',
+              kind: 'close',
+              onClick: handleCancel,
+            },
+          ]}
+        />
       </Box>
     </Box>
   )

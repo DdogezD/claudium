@@ -17,6 +17,7 @@ import {
   Select,
   SelectMulti,
 } from '../../CustomSelect/index.js'
+import { ScreenHints } from '../../design-system/DialogHints.js'
 import { Divider } from '../../design-system/Divider.js'
 import { FilePathLink } from '../../FilePathLink.js'
 import { PermissionRequestTitle } from '../PermissionRequestTitle.js'
@@ -376,20 +377,35 @@ export function QuestionView({
             )}
           </Box>
           <Box marginTop={1}>
-            <Text color="inactive" dimColor>
-              Enter to select ·{' '}
-              {questions.length === 1 ? (
-                <>
-                  {figures.arrowUp}/{figures.arrowDown} to navigate
-                </>
-              ) : (
-                'Tab/Arrow keys to navigate'
-              )}
-              {isOtherFocused && editorName && (
-                <> · ctrl+g to edit in {editorName}</>
-              )}{' '}
-              · Esc to cancel
-            </Text>
+            <ScreenHints
+              hints={[
+                {
+                  shortcut:
+                    questions.length === 1
+                      ? `${figures.arrowUp}/${figures.arrowDown}`
+                      : 'Tab/Arrow keys',
+                  action: 'navigate',
+                  kind: 'navigate',
+                },
+                {
+                  shortcut: 'Enter',
+                  action: 'select',
+                  kind: 'action',
+                },
+                isOtherFocused &&
+                  editorName && {
+                    shortcut: 'ctrl+g',
+                    action: `edit in ${editorName}`,
+                    kind: 'action',
+                  },
+                {
+                  shortcut: 'Esc',
+                  action: 'cancel',
+                  kind: 'close',
+                  onClick: onCancel,
+                },
+              ]}
+            />
           </Box>
         </Box>
       </Box>

@@ -16,8 +16,7 @@ import { gracefulShutdown } from '../utils/gracefulShutdown.js'
 import { updateSettingsForSource } from '../utils/settings/settings.js'
 import type { ThemeSetting } from '../utils/theme.js'
 import { Select } from './CustomSelect/index.js'
-import { Byline } from './design-system/Byline.js'
-import { KeyboardShortcutHint } from './design-system/KeyboardShortcutHint.js'
+import { DialogHints } from './design-system/DialogHints.js'
 import {
   getColorModuleUnavailableReason,
   getSyntaxTheme,
@@ -86,6 +85,16 @@ export function ThemePicker({
     skipExitHandling ? () => {} : undefined,
   )
 
+  const handleCancel = skipExitHandling
+    ? async () => {
+        cancelPreview()
+        onCancelProp?.()
+      }
+    : async () => {
+        cancelPreview()
+        await gracefulShutdown(0)
+      }
+
   const themeOptions: { label: string; value: ThemeSetting }[] = [
     { label: 'Dark mode', value: 'dark' },
     { label: 'Light mode', value: 'light' },
@@ -132,17 +141,7 @@ export function ThemePicker({
             savePreview()
             onThemeSelect(setting as ThemeSetting)
           }}
-          onCancel={
-            skipExitHandling
-              ? () => {
-                  cancelPreview()
-                  onCancelProp?.()
-                }
-              : async () => {
-                  cancelPreview()
-                  await gracefulShutdown(0)
-                }
-          }
+          onCancel={handleCancel}
           visibleOptionCount={themeOptions.length}
           defaultValue={themeSetting}
           defaultFocusValue={themeSetting}
@@ -204,16 +203,19 @@ export function ThemePicker({
           )}
           {!hideEscToCancel && (
             <Box>
-              <Text dimColor italic>
-                {exitState.pending ? (
-                  <>Press {exitState.keyName} again to exit</>
-                ) : (
-                  <Byline>
-                    <KeyboardShortcutHint shortcut="Enter" action="select" />
-                    <KeyboardShortcutHint shortcut="Esc" action="cancel" />
-                  </Byline>
-                )}
-              </Text>
+              <DialogHints
+                italic
+                exitState={exitState}
+                hints={[
+                  { shortcut: 'Enter', action: 'select', kind: 'action' },
+                  {
+                    shortcut: 'Esc',
+                    action: 'cancel',
+                    kind: 'close',
+                    onClick: () => void handleCancel(),
+                  },
+                ]}
+              />
             </Box>
           )}
         </Box>

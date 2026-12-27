@@ -10,6 +10,7 @@ import { useIsInsideModal } from '../../context/modalContext.js'
 import { useTerminalSize } from '../../hooks/useTerminalSize.js'
 import { Box, Link, Text } from '../../ink.js'
 import { useKeybinding } from '../../keybindings/useKeybinding.js'
+import { DialogHints } from '../design-system/DialogHints.js'
 import { Pane } from '../design-system/Pane.js'
 import { Tab, Tabs } from '../design-system/Tabs.js'
 import { Commands } from './Commands.js'
@@ -91,15 +92,19 @@ export function HelpV2({ onClose, commands }: Props): React.ReactNode {
             <Link url="https://code.claude.com/docs/en/overview" />
           </Text>
         </Box>
-        <Box marginTop={1}>
-          <Text dimColor>
-            {exitState.pending ? (
-              <>Press {exitState.keyName} again to exit</>
-            ) : (
-              <Text italic>{dismissShortcut} to cancel</Text>
-            )}
-          </Text>
-        </Box>
+        <DialogHints
+          marginTop={1}
+          italic
+          exitState={exitState}
+          hints={[
+            {
+              shortcut: dismissShortcut,
+              action: 'cancel',
+              kind: 'close',
+              onClick: close,
+            },
+          ]}
+        />
       </Pane>
     </Box>
   )

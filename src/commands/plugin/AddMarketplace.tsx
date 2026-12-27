@@ -1,8 +1,6 @@
 import * as React from 'react';
 import { useEffect, useRef, useState } from 'react';
-import { ConfigurableShortcutHint } from '../../components/ConfigurableShortcutHint.js';
-import { Byline } from '../../components/design-system/Byline.js';
-import { KeyboardShortcutHint } from '../../components/design-system/KeyboardShortcutHint.js';
+import { DialogHints } from '../../components/design-system/DialogHints.js';
 import { Spinner } from '../../components/Spinner.js';
 import TextInput from '../../components/TextInput.js';
 import { Box, Text } from '../../ink.js';
@@ -142,12 +140,22 @@ export function AddMarketplace({
           </Box>}
       </Box>
       <Box marginLeft={3}>
-        <Text dimColor italic>
-          <Byline>
-            <KeyboardShortcutHint shortcut="Enter" action="add" />
-            <ConfigurableShortcutHint action="confirm:no" context="Settings" fallback="Esc" description="cancel" />
-          </Byline>
-        </Text>
+        <DialogHints italic hints={[{
+          shortcut: 'Enter',
+          action: 'add',
+          kind: 'action',
+          onClick: () => {
+            void handleAdd();
+          }
+        }, {
+          keybinding: {
+            action: 'confirm:no',
+            context: 'Settings',
+            fallback: 'Esc'
+          },
+          action: 'cancel',
+          kind: 'close'
+        }]} />
       </Box>
     </Box>;
 }

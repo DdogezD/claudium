@@ -22,8 +22,8 @@ import {
   type SettingSource,
 } from '../../utils/settings/constants.js'
 import { plural } from '../../utils/stringUtils.js'
-import { ConfigurableShortcutHint } from '../ConfigurableShortcutHint.js'
 import { Dialog } from '../design-system/Dialog.js'
+import { DialogHints } from '../design-system/DialogHints.js'
 
 // Skills are always PromptCommands with CommandBase properties
 type SkillCommand = CommandBase & PromptCommand
@@ -195,14 +195,21 @@ export function SkillsMenu({ onExit, commands }: Props): React.ReactNode {
         <Text dimColor>
           Create skills in .claude/skills/ or ~/.claude/skills/
         </Text>
-        <Text dimColor italic>
-          <ConfigurableShortcutHint
-            action="confirm:no"
-            context="Confirmation"
-            fallback="Esc"
-            description="close"
-          />
-        </Text>
+        <DialogHints
+          italic
+          hints={[
+            {
+              keybinding: {
+                action: 'confirm:no',
+                context: 'Confirmation',
+                fallback: 'Esc',
+              },
+              action: 'close',
+              kind: 'close',
+              onClick: handleCancel,
+            },
+          ]}
+        />
       </Dialog>
     )
   }
@@ -269,14 +276,21 @@ export function SkillsMenu({ onExit, commands }: Props): React.ReactNode {
           {renderSkillGroup('mcp')}
         </Box>
       )}
-      <Text dimColor italic>
-        <ConfigurableShortcutHint
-          action="confirm:no"
-          context="Settings"
-          fallback="Esc"
-          description="close"
-        />
-      </Text>
+      <DialogHints
+        italic
+        hints={[
+          {
+            keybinding: {
+              action: 'confirm:no',
+              context: 'Settings',
+              fallback: 'Esc',
+            },
+            action: 'close',
+            kind: 'close',
+            onClick: handleCancel,
+          },
+        ]}
+      />
     </Dialog>
   )
 }

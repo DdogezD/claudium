@@ -4,6 +4,7 @@ import type { KeybindingAction } from '../../keybindings/types.js'
 import { useKeybindings } from '../../keybindings/useKeybinding.js'
 import { useSetAppState } from '../../state/AppState.js'
 import { type OptionWithDescription, Select } from '../CustomSelect/select.js'
+import { ScreenHints } from '../design-system/DialogHints.js'
 
 export type FeedbackType = 'accept' | 'reject'
 
@@ -226,7 +227,25 @@ export function PermissionPrompt<T extends string>({
         onInputModeToggle={handleInputModeToggle}
       />
       <Box marginTop={1}>
-        <Text dimColor>Esc to cancel{showTabHint && ' · Tab to amend'}</Text>
+        <ScreenHints
+          hints={[
+            {
+              shortcut: 'Esc',
+              action: 'cancel',
+              kind: 'close',
+              onClick: handleCancel,
+            },
+            showTabHint && {
+              shortcut: 'Tab',
+              action: 'amend',
+              kind: 'action',
+              onClick:
+                focusedValue != null
+                  ? () => handleInputModeToggle(focusedValue)
+                  : undefined,
+            },
+          ]}
+        />
       </Box>
     </Box>
   )

@@ -12,11 +12,8 @@ import { Box, Text } from '../../../ink.js'
 import { useKeybinding } from '../../../keybindings/useKeybinding.js'
 import type { ToolPermissionContext } from '../../../Tool.js'
 import { getDirectoryCompletions } from '../../../utils/suggestions/directoryCompletion.js'
-import { ConfigurableShortcutHint } from '../../ConfigurableShortcutHint.js'
 import { Select } from '../../CustomSelect/select.js'
-import { Byline } from '../../design-system/Byline.js'
 import { Dialog } from '../../design-system/Dialog.js'
-import { KeyboardShortcutHint } from '../../design-system/KeyboardShortcutHint.js'
 import {
   PromptInputFooterSuggestions,
   type SuggestionItem,
@@ -244,24 +241,47 @@ export function AddWorkspaceDirectory({
         onCancel={onCancel}
         color="permission"
         isCancelActive={false}
-        inputGuide={
+        hints={
           directoryPath
             ? undefined
-            : exitState =>
-                exitState.pending ? (
-                  <Text>Press {exitState.keyName} again to exit</Text>
-                ) : (
-                  <Byline>
-                    <KeyboardShortcutHint shortcut="Tab" action="complete" />
-                    <KeyboardShortcutHint shortcut="Enter" action="add" />
-                    <ConfigurableShortcutHint
-                      action="confirm:no"
-                      context="Settings"
-                      fallback="Esc"
-                      description="cancel"
-                    />
-                  </Byline>
-                )
+            : [
+                {
+                  shortcut: 'Tab',
+                  action: 'complete',
+                  kind: 'action',
+                  onClick: () => {
+                    const suggestion = suggestions[selectedSuggestion]
+                    if (suggestion) {
+                      applySuggestion(suggestion)
+                    }
+                  },
+                },
+                {
+                  shortcut: 'Enter',
+                  action: 'add',
+                  kind: 'action',
+                  onClick: () => {
+                    if (suggestions.length > 0) {
+                      const suggestion = suggestions[selectedSuggestion]
+                      if (suggestion) {
+                        void handleSubmit(suggestion.id + '/')
+                      }
+                    } else {
+                      void handleSubmit(directoryInput)
+                    }
+                  },
+                },
+                {
+                  keybinding: {
+                    action: 'confirm:no',
+                    context: 'Settings',
+                    fallback: 'Esc',
+                  },
+                  action: 'cancel',
+                  kind: 'close',
+                  onClick: onCancel,
+                },
+              ]
         }
       >
         {directoryPath ? (

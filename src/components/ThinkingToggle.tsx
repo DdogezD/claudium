@@ -4,10 +4,8 @@ import { PRODUCT_NAME } from '../constants/product.js'
 import { useExitOnCtrlCDWithKeybindings } from 'src/hooks/useExitOnCtrlCDWithKeybindings.js'
 import { Box, Text } from '../ink.js'
 import { useKeybinding } from '../keybindings/useKeybinding.js'
-import { ConfigurableShortcutHint } from './ConfigurableShortcutHint.js'
 import { Select } from './CustomSelect/index.js'
-import { Byline } from './design-system/Byline.js'
-import { KeyboardShortcutHint } from './design-system/KeyboardShortcutHint.js'
+import { DialogHints } from './design-system/DialogHints.js'
 import { Pane } from './design-system/Pane.js'
 
 export type Props = {
@@ -41,29 +39,28 @@ export function ThinkingToggle({
     },
   ]
 
+  const handleCancel = () => {
+    if (confirmationPending !== null) {
+      setConfirmationPending(null)
+    } else {
+      onCancel?.()
+    }
+  }
+
   // Use configurable keybinding for ESC to cancel/go back
-  useKeybinding(
-    'confirm:no',
-    () => {
-      if (confirmationPending !== null) {
-        setConfirmationPending(null)
-      } else {
-        onCancel?.()
-      }
-    },
-    { context: 'Confirmation' },
-  )
+  useKeybinding('confirm:no', handleCancel, { context: 'Confirmation' })
+
+  const handleConfirmPending = () => {
+    if (confirmationPending !== null) {
+      onSelect(confirmationPending)
+    }
+  }
 
   // Use configurable keybinding for Enter to confirm in confirmation mode
-  useKeybinding(
-    'confirm:yes',
-    () => {
-      if (confirmationPending !== null) {
-        onSelect(confirmationPending)
-      }
-    },
-    { context: 'Confirmation', isActive: confirmationPending !== null },
-  )
+  useKeybinding('confirm:yes', handleConfirmPending, {
+    context: 'Confirmation',
+    isActive: confirmationPending !== null,
+  })
 
   function handleSelectChange(value: string): void {
     const selected = value === 'true'
@@ -106,31 +103,29 @@ export function ThinkingToggle({
           </Box>
         )}
       </Box>
-      <Text dimColor italic>
-        {exitState.pending ? (
-          <>Press {exitState.keyName} again to exit</>
-        ) : confirmationPending !== null ? (
-          <Byline>
-            <KeyboardShortcutHint shortcut="Enter" action="confirm" />
-            <ConfigurableShortcutHint
-              action="confirm:no"
-              context="Confirmation"
-              fallback="Esc"
-              description="cancel"
-            />
-          </Byline>
-        ) : (
-          <Byline>
-            <KeyboardShortcutHint shortcut="Enter" action="confirm" />
-            <ConfigurableShortcutHint
-              action="confirm:no"
-              context="Confirmation"
-              fallback="Esc"
-              description="exit"
-            />
-          </Byline>
-        )}
-      </Text>
+      <DialogHints
+        italic
+        exitState={exitState}
+        hints={[
+          {
+            shortcut: 'Enter',
+            action: 'confirm',
+            kind: 'action',
+            onClick:
+              confirmationPending !== null ? handleConfirmPending : undefined,
+          },
+          {
+            keybinding: {
+              action: 'confirm:no',
+              context: 'Confirmation',
+              fallback: 'Esc',
+            },
+            action: confirmationPending !== null ? 'cancel' : 'exit',
+            kind: confirmationPending !== null ? 'close' : 'exit',
+            onClick: handleCancel,
+          },
+        ]}
+      />
     </Pane>
   )
 }

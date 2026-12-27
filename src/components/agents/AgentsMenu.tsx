@@ -279,7 +279,21 @@ export function AgentsMenu({ tools, onExit }: Props): React.ReactNode {
               }
             />
           </Dialog>
-          <AgentNavigationFooter instructions="Press Enter or Esc to go back" />
+          <AgentNavigationFooter
+            hints={[
+              {
+                shortcut: 'Enter/Esc',
+                action: 'go back',
+                kind: 'back',
+                onClick: () =>
+                  setModeState({
+                    mode: 'agent-menu',
+                    agent: agentToDisplay,
+                    previousMode: modeState.previousMode,
+                  }),
+              },
+            ]}
+          />
         </>
       )
     }
@@ -327,7 +341,22 @@ export function AgentsMenu({ tools, onExit }: Props): React.ReactNode {
               />
             </Box>
           </Dialog>
-          <AgentNavigationFooter instructions="Press ↑↓ to navigate, Enter to select, Esc to cancel" />
+          <AgentNavigationFooter
+            hints={[
+              { shortcut: '↑/↓', action: 'navigate', kind: 'navigate' },
+              { shortcut: 'Enter', action: 'select', kind: 'action' },
+              {
+                shortcut: 'Esc',
+                action: 'cancel',
+                kind: 'close',
+                onClick: () => {
+                  if ('previousMode' in modeState) {
+                    setModeState(modeState.previousMode)
+                  }
+                },
+              },
+            ]}
+          />
         </>
       )
     }

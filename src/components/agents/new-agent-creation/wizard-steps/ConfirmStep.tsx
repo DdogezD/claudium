@@ -8,9 +8,7 @@ import { getMemoryScopeDisplay } from '../../../../tools/AgentTool/agentMemory.j
 import type { AgentDefinition } from '../../../../tools/AgentTool/loadAgentsDir.js'
 import { truncateToWidth } from '../../../../utils/format.js'
 import { getAgentModelDisplay } from '../../../../utils/model/agent.js'
-import { ConfigurableShortcutHint } from '../../../ConfigurableShortcutHint.js'
-import { Byline } from '../../../design-system/Byline.js'
-import { KeyboardShortcutHint } from '../../../design-system/KeyboardShortcutHint.js'
+import { ScreenHints } from '../../../design-system/DialogHints.js'
 import { useWizard } from '../../../wizard/index.js'
 import { WizardDialogLayout } from '../../../wizard/WizardDialogLayout.js'
 import { getNewRelativeAgentFilePath } from '../../agentFileUtils.js'
@@ -72,16 +70,32 @@ export function ConfirmStep({
     <WizardDialogLayout
       subtitle="Confirm and save"
       footerText={
-        <Byline>
-          <KeyboardShortcutHint shortcut="s/Enter" action="save" />
-          <KeyboardShortcutHint shortcut="e" action="edit in your editor" />
-          <ConfigurableShortcutHint
-            action="confirm:no"
-            context="Confirmation"
-            fallback="Esc"
-            description="cancel"
-          />
-        </Byline>
+        <ScreenHints
+          hints={[
+            {
+              shortcut: 's/Enter',
+              action: 'save',
+              kind: 'action',
+              onClick: onSave,
+            },
+            {
+              shortcut: 'e',
+              action: 'edit in your editor',
+              kind: 'action',
+              onClick: onSaveAndEdit,
+            },
+            {
+              keybinding: {
+                action: 'confirm:no',
+                context: 'Confirmation',
+                fallback: 'Esc',
+              },
+              action: 'cancel',
+              kind: 'close',
+              onClick: goBack,
+            },
+          ]}
+        />
       }
     >
       <Box

@@ -6,10 +6,8 @@ import {
   type AgentMemoryScope,
   loadAgentMemoryPrompt,
 } from '../../../../tools/AgentTool/agentMemory.js'
-import { ConfigurableShortcutHint } from '../../../ConfigurableShortcutHint.js'
 import { Select } from '../../../CustomSelect/select.js'
-import { Byline } from '../../../design-system/Byline.js'
-import { KeyboardShortcutHint } from '../../../design-system/KeyboardShortcutHint.js'
+import { ScreenHints } from '../../../design-system/DialogHints.js'
 import { useWizard } from '../../../wizard/index.js'
 import { WizardDialogLayout } from '../../../wizard/WizardDialogLayout.js'
 import type { AgentWizardData } from '../types.js'
@@ -77,16 +75,22 @@ export function MemoryStep(): ReactNode {
     <WizardDialogLayout
       subtitle="Configure agent memory"
       footerText={
-        <Byline>
-          <KeyboardShortcutHint shortcut="↑↓" action="navigate" />
-          <KeyboardShortcutHint shortcut="Enter" action="select" />
-          <ConfigurableShortcutHint
-            action="confirm:no"
-            context="Confirmation"
-            fallback="Esc"
-            description="go back"
-          />
-        </Byline>
+        <ScreenHints
+          hints={[
+            { shortcut: '↑↓', action: 'navigate', kind: 'navigate' },
+            { shortcut: 'Enter', action: 'select', kind: 'action' },
+            {
+              keybinding: {
+                action: 'confirm:no',
+                context: 'Confirmation',
+                fallback: 'Esc',
+              },
+              action: 'go back',
+              kind: 'back',
+              onClick: goBack,
+            },
+          ]}
+        />
       }
     >
       <Box>

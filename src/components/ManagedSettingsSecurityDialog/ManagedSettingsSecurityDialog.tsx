@@ -4,6 +4,7 @@ import { Box, Text } from '../../ink.js'
 import { useKeybinding } from '../../keybindings/useKeybinding.js'
 import type { SettingsJson } from '../../utils/settings/types.js'
 import { Select } from '../CustomSelect/index.js'
+import { ScreenHints } from '../design-system/DialogHints.js'
 import { PermissionDialog } from '../permissions/PermissionDialog.js'
 import {
   extractDangerousSettings,
@@ -75,13 +76,23 @@ export function ManagedSettingsSecurityDialog({
           onCancel={() => onChange('exit')}
         />
 
-        <Text dimColor>
-          {exitState.pending ? (
-            <>Press {exitState.keyName} again to exit</>
-          ) : (
-            <>Enter to confirm · Esc to exit</>
-          )}
-        </Text>
+        <ScreenHints
+          exitState={exitState}
+          hints={[
+            {
+              shortcut: 'Enter',
+              action: 'confirm',
+              kind: 'action',
+              onClick: () => onChange('accept'),
+            },
+            {
+              shortcut: 'Esc',
+              action: 'exit',
+              kind: 'close',
+              onClick: () => onChange('exit'),
+            },
+          ]}
+        />
       </Box>
     </PermissionDialog>
   )

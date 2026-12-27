@@ -15,9 +15,7 @@ import { useRegisterOverlay } from '../context/overlayContext.js'
 import { collectContextData } from '../commands/context/context-noninteractive.js'
 import type { ContextData } from '../utils/analyzeContext.js'
 import { errorMessage } from '../utils/errors.js'
-import { Byline } from './design-system/Byline.js'
 import { Dialog } from './design-system/Dialog.js'
-import { KeyboardShortcutHint } from './design-system/KeyboardShortcutHint.js'
 import { Spinner } from './Spinner.js'
 import { ContextVisualization } from './ContextVisualization.js'
 
@@ -156,19 +154,17 @@ export function ContextMenuView({
         title="Context Usage"
         onCancel={handleClose}
         color="permission"
-        inputGuide={exitState =>
-          exitState.pending ? (
-            <Text>Press {exitState.keyName} again to exit</Text>
-          ) : (
-            <Byline>
-              <KeyboardShortcutHint
-                shortcut="Esc"
-                action="close"
-                onClick={handleClose}
-              />
-            </Byline>
-          )
-        }
+        // This view owns its ScrollBox (and arrow/g/G/paging keys below), so
+        // skip Dialog's scroll wrapper to keep the ref in this component.
+        scrollable={false}
+        hints={[
+          {
+            shortcut: 'Esc',
+            action: 'close',
+            kind: 'close',
+            onClick: handleClose,
+          },
+        ]}
       >
         {/* Outside the fullscreen modal the terminal scrollback reaches the
             whole report, so only cap the height when the modal clips it. */}

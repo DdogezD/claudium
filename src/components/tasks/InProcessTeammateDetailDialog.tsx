@@ -9,9 +9,7 @@ import type { InProcessTeammateTaskState } from '../../tasks/InProcessTeammateTa
 import { getTools } from '../../tools.js'
 import { formatNumber, truncateToWidth } from '../../utils/format.js'
 import { toInkColor } from '../../utils/ink.js'
-import { Byline } from '../design-system/Byline.js'
 import { Dialog } from '../design-system/Dialog.js'
-import { KeyboardShortcutHint } from '../design-system/KeyboardShortcutHint.js'
 import { renderToolActivity } from './renderToolActivity.js'
 import { describeTeammateActivity } from './taskStatusUtils.js'
 
@@ -128,40 +126,34 @@ export function InProcessTeammateDetailDialog({
         subtitle={subtitle}
         onCancel={onDone}
         color="background"
-        inputGuide={exitState =>
-          exitState.pending ? (
-            <Text>Press {exitState.keyName} again to exit</Text>
-          ) : (
-            <Byline>
-              {onBack && (
-                <KeyboardShortcutHint
-                  shortcut="←"
-                  action="go back"
-                  onClick={onBack}
-                />
-              )}
-              <KeyboardShortcutHint
-                shortcut="Esc/Enter/Space"
-                action="close"
-                onClick={onDone}
-              />
-              {teammate.status === 'running' && onKill && (
-                <KeyboardShortcutHint
-                  shortcut="x"
-                  action="stop"
-                  onClick={onKill}
-                />
-              )}
-              {teammate.status === 'running' && onForeground && (
-                <KeyboardShortcutHint
-                  shortcut="f"
-                  action="foreground"
-                  onClick={onForeground}
-                />
-              )}
-            </Byline>
-          )
-        }
+        hints={[
+          onBack && {
+            shortcut: '←',
+            action: 'go back',
+            kind: 'back',
+            onClick: onBack,
+          },
+          {
+            shortcut: 'Esc/Enter/Space',
+            action: 'close',
+            kind: 'close',
+            onClick: onDone,
+          },
+          teammate.status === 'running' &&
+            onKill && {
+              shortcut: 'x',
+              action: 'stop',
+              kind: 'action',
+              onClick: onKill,
+            },
+          teammate.status === 'running' &&
+            onForeground && {
+              shortcut: 'f',
+              action: 'foreground',
+              kind: 'action',
+              onClick: onForeground,
+            },
+        ]}
       >
         {/* Recent activities for running teammates */}
         {teammate.status === 'running' &&

@@ -8,11 +8,8 @@ import { filterToolsByServer } from '../../services/mcp/utils.js'
 import { useAppState } from '../../state/AppState.js'
 import type { Tool } from '../../Tool.js'
 import { plural } from '../../utils/stringUtils.js'
-import { ConfigurableShortcutHint } from '../ConfigurableShortcutHint.js'
 import { Select } from '../CustomSelect/index.js'
-import { Byline } from '../design-system/Byline.js'
 import { Dialog } from '../design-system/Dialog.js'
-import { KeyboardShortcutHint } from '../design-system/KeyboardShortcutHint.js'
 import type { ServerInfo } from './types.js'
 
 type Props = {
@@ -67,22 +64,20 @@ export function MCPToolListView({
       title={`Tools for ${server.name}`}
       subtitle={`${serverTools.length} ${plural(serverTools.length, 'tool')}`}
       onCancel={onBack}
-      inputGuide={exitState =>
-        exitState.pending ? (
-          <Text>Press {exitState.keyName} again to exit</Text>
-        ) : (
-          <Byline>
-            <KeyboardShortcutHint shortcut="↑↓" action="navigate" />
-            <KeyboardShortcutHint shortcut="Enter" action="select" />
-            <ConfigurableShortcutHint
-              action="confirm:no"
-              context="Confirmation"
-              fallback="Esc"
-              description="back"
-            />
-          </Byline>
-        )
-      }
+      hints={[
+        { shortcut: '↑↓', action: 'navigate', kind: 'navigate' },
+        { shortcut: 'Enter', action: 'select', kind: 'action' },
+        {
+          keybinding: {
+            action: 'confirm:no',
+            context: 'Confirmation',
+            fallback: 'Esc',
+          },
+          action: 'back',
+          kind: 'back',
+          onClick: onBack,
+        },
+      ]}
     >
       {serverTools.length === 0 ? (
         <Text dimColor>No tools available</Text>

@@ -1,8 +1,7 @@
 import figures from 'figures'
 import * as React from 'react'
 import { useCallback, useEffect, useState } from 'react'
-import { ConfigurableShortcutHint } from '../../components/ConfigurableShortcutHint.js'
-import { Byline } from '../../components/design-system/Byline.js'
+import { DialogHints } from '../../components/design-system/DialogHints.js'
 import { Pane } from '../../components/design-system/Pane.js'
 import { Tab, Tabs } from '../../components/design-system/Tabs.js'
 import { useExitOnCtrlCDWithKeybindings } from '../../hooks/useExitOnCtrlCDWithKeybindings.js'
@@ -463,14 +462,12 @@ function ErrorsTabContent({
     pluginScopes,
   )
 
+  const handleBack = useCallback(() => {
+    setViewState({ type: 'menu' })
+  }, [])
+
   // Handle escape to exit the plugin menu
-  useKeybinding(
-    'confirm:no',
-    () => {
-      setViewState({ type: 'menu' })
-    },
-    { context: 'Confirmation' },
-  )
+  useKeybinding('confirm:no', handleBack, { context: 'Confirmation' })
 
   const handleSelect = () => {
     const row = rows[selectedIndex]
@@ -566,16 +563,22 @@ function ErrorsTabContent({
         <Box marginLeft={1}>
           <Text dimColor>No plugin errors</Text>
         </Box>
-        <Box marginTop={1}>
-          <Text dimColor italic>
-            <ConfigurableShortcutHint
-              action="confirm:no"
-              context="Confirmation"
-              fallback="Esc"
-              description="back"
-            />
-          </Text>
-        </Box>
+        <DialogHints
+          marginTop={1}
+          italic
+          hints={[
+            {
+              keybinding: {
+                action: 'confirm:no',
+                context: 'Confirmation',
+                fallback: 'Esc',
+              },
+              action: 'back',
+              kind: 'back',
+              onClick: handleBack,
+            },
+          ]}
+        />
       </Box>
     )
   }
@@ -613,32 +616,42 @@ function ErrorsTabContent({
         </Box>
       )}
 
-      <Box marginTop={1}>
-        <Text dimColor italic>
-          <Byline>
-            <ConfigurableShortcutHint
-              action="select:previous"
-              context="Select"
-              fallback="↑"
-              description="navigate"
-            />
-            {hasAction && (
-              <ConfigurableShortcutHint
-                action="select:accept"
-                context="Select"
-                fallback="Enter"
-                description="resolve"
-              />
-            )}
-            <ConfigurableShortcutHint
-              action="confirm:no"
-              context="Confirmation"
-              fallback="Esc"
-              description="back"
-            />
-          </Byline>
-        </Text>
-      </Box>
+      <DialogHints
+        marginTop={1}
+        italic
+        hints={[
+          {
+            keybinding: {
+              action: 'select:previous',
+              context: 'Select',
+              fallback: '↑',
+            },
+            action: 'navigate',
+            kind: 'navigate',
+            onClick: () => setSelectedIndex(prev => Math.max(0, prev - 1)),
+          },
+          hasAction && {
+            keybinding: {
+              action: 'select:accept',
+              context: 'Select',
+              fallback: 'Enter',
+            },
+            action: 'resolve',
+            kind: 'action',
+            onClick: handleSelect,
+          },
+          {
+            keybinding: {
+              action: 'confirm:no',
+              context: 'Confirmation',
+              fallback: 'Esc',
+            },
+            action: 'back',
+            kind: 'back',
+            onClick: handleBack,
+          },
+        ]}
+      />
     </Box>
   )
 }

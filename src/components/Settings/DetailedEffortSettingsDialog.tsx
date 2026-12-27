@@ -2,6 +2,7 @@ import figures from 'figures'
 import React, { useCallback, useState } from 'react'
 import { Box, type Key, Text, useInput, useTerminalFocus } from '../../ink.js'
 import { useKeybinding } from '../../keybindings/useKeybinding.js'
+import { DialogHints } from '../design-system/DialogHints.js'
 import TextInput from '../TextInput.js'
 
 export type DetailedEffortChanges = {
@@ -115,11 +116,31 @@ export function DetailedEffortSettingsDialog({
         )
       })}
       {error && <Text color="error">Save failed: {error}</Text>}
-      <Box marginTop={1}>
-        <Text dimColor>
-          ↑/↓ switch fields · {focusedField < FIELDS.length - 1 ? 'Enter next field' : 'Enter save'} · Esc cancel
-        </Text>
-      </Box>
+      <DialogHints
+        marginTop={1}
+        hints={[
+          { shortcut: '↑/↓', action: 'switch fields', kind: 'navigate' },
+          focusedField < FIELDS.length - 1
+            ? {
+                shortcut: 'Enter',
+                action: 'next field',
+                kind: 'action',
+                onClick: advanceOrSubmit,
+              }
+            : {
+                shortcut: 'Enter',
+                action: 'save',
+                kind: 'action',
+                onClick: advanceOrSubmit,
+              },
+          {
+            shortcut: 'Esc',
+            action: 'cancel',
+            kind: 'close',
+            onClick: onCancel,
+          },
+        ]}
+      />
     </Box>
   )
 }

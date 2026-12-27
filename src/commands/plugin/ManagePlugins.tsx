@@ -4,8 +4,7 @@ import * as fs from 'fs/promises';
 import * as path from 'path';
 import * as React from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ConfigurableShortcutHint } from '../../components/ConfigurableShortcutHint.js';
-import { Byline } from '../../components/design-system/Byline.js';
+import { DialogHints } from '../../components/design-system/DialogHints.js';
 import { MCPRemoteServerMenu } from '../../components/mcp/MCPRemoteServerMenu.js';
 import { MCPStdioServerMenu } from '../../components/mcp/MCPStdioServerMenu.js';
 import { MCPToolDetailView } from '../../components/mcp/MCPToolDetailView.js';
@@ -1422,122 +1421,162 @@ export function ManagePlugins({
     return menuItems;
   }, [viewState, selectedPlugin, selectedPluginHasMcpb, pluginStates]);
 
+  const handleDetailsPrevious = () => {
+    if (detailsMenuIndex > 0) {
+      setDetailsMenuIndex(detailsMenuIndex - 1);
+    }
+  };
+
+  const handleDetailsSelect = () => {
+    if (detailsMenuItems[detailsMenuIndex]) {
+      detailsMenuItems[detailsMenuIndex]!.action();
+    }
+  };
+
   // Plugin-details navigation
   useKeybindings({
-    'select:previous': () => {
-      if (detailsMenuIndex > 0) {
-        setDetailsMenuIndex(detailsMenuIndex - 1);
-      }
-    },
+    'select:previous': handleDetailsPrevious,
     'select:next': () => {
       if (detailsMenuIndex < detailsMenuItems.length - 1) {
         setDetailsMenuIndex(detailsMenuIndex + 1);
       }
     },
-    'select:accept': () => {
-      if (detailsMenuItems[detailsMenuIndex]) {
-        detailsMenuItems[detailsMenuIndex]!.action();
-      }
-    }
+    'select:accept': handleDetailsSelect
   }, {
     context: 'Select',
     isActive: viewState === 'plugin-details' && !!selectedPlugin
   });
 
+  const handleFailedPluginRemove = () => {
+    if (typeof viewState === 'object' && viewState.type === 'failed-plugin-details') {
+      void (async () => {
+        setIsProcessing(true);
+        setProcessError(null);
+        const pluginId_7 = viewState.plugin.id;
+        const pluginScope_1 = viewState.plugin.scope;
+        // Pass scope to uninstallPluginOp so it can find the correct V2
+        // installation record and clean up on-disk files. Fall back to
+        // default scope if not installable (e.g. 'managed', though that
+        // case is guarded by isActive below). deleteDataDir=false: this
+        // is a recovery path for a plugin that failed to load — it may
+        // be reinstallable, so don't nuke ${CLAUDE_PLUGIN_DATA} silently.
+        // The normal uninstall path prompts; this one preserves.
+        const result_2 = isInstallableScope(pluginScope_1) ? await uninstallPluginOp(pluginId_7, pluginScope_1, false) : await uninstallPluginOp(pluginId_7, 'user', false);
+        let success = result_2.success;
+        if (!success) {
+          // Plugin was never installed (only in enabledPlugins settings).
+          // Remove directly from all editable settings sources.
+          const editableSources = ['userSettings' as const, 'projectSettings' as const, 'localSettings' as const];
+          for (const source of editableSources) {
+            const settings = getSettingsForSource(source);
+            if (settings?.enabledPlugins?.[pluginId_7] !== undefined) {
+              updateSettingsForSource(source, {
+                enabledPlugins: {
+                  ...settings.enabledPlugins,
+                  [pluginId_7]: undefined
+                }
+              });
+              success = true;
+            }
+          }
+          // Clear memoized caches so next loadAllPlugins() picks up settings changes
+          clearAllCaches();
+        }
+        if (success) {
+          if (onManageComplete) {
+            await onManageComplete();
+          }
+          setIsProcessing(false);
+          // Return to list (don't setResult — that closes the whole dialog)
+          setViewState('plugin-list');
+        } else {
+          setIsProcessing(false);
+          setProcessError(result_2.message);
+        }
+      })();
+    }
+  };
+
   // Failed-plugin-details: only "Uninstall" option, handle Enter
   useKeybindings({
-    'select:accept': () => {
-      if (typeof viewState === 'object' && viewState.type === 'failed-plugin-details') {
-        void (async () => {
-          setIsProcessing(true);
-          setProcessError(null);
-          const pluginId_7 = viewState.plugin.id;
-          const pluginScope_1 = viewState.plugin.scope;
-          // Pass scope to uninstallPluginOp so it can find the correct V2
-          // installation record and clean up on-disk files. Fall back to
-          // default scope if not installable (e.g. 'managed', though that
-          // case is guarded by isActive below). deleteDataDir=false: this
-          // is a recovery path for a plugin that failed to load — it may
-          // be reinstallable, so don't nuke ${CLAUDE_PLUGIN_DATA} silently.
-          // The normal uninstall path prompts; this one preserves.
-          const result_2 = isInstallableScope(pluginScope_1) ? await uninstallPluginOp(pluginId_7, pluginScope_1, false) : await uninstallPluginOp(pluginId_7, 'user', false);
-          let success = result_2.success;
-          if (!success) {
-            // Plugin was never installed (only in enabledPlugins settings).
-            // Remove directly from all editable settings sources.
-            const editableSources = ['userSettings' as const, 'projectSettings' as const, 'localSettings' as const];
-            for (const source of editableSources) {
-              const settings = getSettingsForSource(source);
-              if (settings?.enabledPlugins?.[pluginId_7] !== undefined) {
-                updateSettingsForSource(source, {
-                  enabledPlugins: {
-                    ...settings.enabledPlugins,
-                    [pluginId_7]: undefined
-                  }
-                });
-                success = true;
-              }
-            }
-            // Clear memoized caches so next loadAllPlugins() picks up settings changes
-            clearAllCaches();
-          }
-          if (success) {
-            if (onManageComplete) {
-              await onManageComplete();
-            }
-            setIsProcessing(false);
-            // Return to list (don't setResult — that closes the whole dialog)
-            setViewState('plugin-list');
-          } else {
-            setIsProcessing(false);
-            setProcessError(result_2.message);
-          }
-        })();
-      }
-    }
+    'select:accept': handleFailedPluginRemove
   }, {
     context: 'Select',
     isActive: typeof viewState === 'object' && viewState.type === 'failed-plugin-details' && viewState.plugin.scope !== 'managed'
   });
 
+  const handleConfirmProjectDisable = () => {
+    if (!selectedPlugin) return;
+    setIsProcessing(true);
+    setProcessError(null);
+    const pluginId_8 = `${selectedPlugin.plugin.name}@${selectedPlugin.marketplace}`;
+    // Write `false` directly — disablePluginOp's cross-scope guard would
+    // reject this (plugin isn't in localSettings yet; the override IS the
+    // point).
+    const {
+      error: error_2
+    } = updateSettingsForSource('localSettings', {
+      enabledPlugins: {
+        ...getSettingsForSource('localSettings')?.enabledPlugins,
+        [pluginId_8]: false
+      }
+    });
+    if (error_2) {
+      setIsProcessing(false);
+      setProcessError(`Failed to write settings: ${error_2.message}`);
+      return;
+    }
+    clearAllCaches();
+    setResult(`✓ Disabled ${selectedPlugin.plugin.name} in .claude/settings.local.json. Run /reload to apply.`);
+    if (onManageComplete) void onManageComplete();
+    setParentViewState({
+      type: 'menu'
+    });
+  };
+
+  const handleConfirmProjectCancel = () => {
+    setViewState('plugin-details');
+    setProcessError(null);
+  };
+
   // Confirm-project-uninstall: y/enter disables in settings.local.json, n/escape cancels
   useKeybindings({
-    'confirm:yes': () => {
-      if (!selectedPlugin) return;
-      setIsProcessing(true);
-      setProcessError(null);
-      const pluginId_8 = `${selectedPlugin.plugin.name}@${selectedPlugin.marketplace}`;
-      // Write `false` directly — disablePluginOp's cross-scope guard would
-      // reject this (plugin isn't in localSettings yet; the override IS the
-      // point).
-      const {
-        error: error_2
-      } = updateSettingsForSource('localSettings', {
-        enabledPlugins: {
-          ...getSettingsForSource('localSettings')?.enabledPlugins,
-          [pluginId_8]: false
-        }
-      });
-      if (error_2) {
-        setIsProcessing(false);
-        setProcessError(`Failed to write settings: ${error_2.message}`);
-        return;
-      }
-      clearAllCaches();
-      setResult(`✓ Disabled ${selectedPlugin.plugin.name} in .claude/settings.local.json. Run /reload to apply.`);
-      if (onManageComplete) void onManageComplete();
-      setParentViewState({
-        type: 'menu'
-      });
-    },
-    'confirm:no': () => {
-      setViewState('plugin-details');
-      setProcessError(null);
-    }
+    'confirm:yes': handleConfirmProjectDisable,
+    'confirm:no': handleConfirmProjectCancel
   }, {
     context: 'Confirmation',
     isActive: viewState === 'confirm-project-uninstall' && !!selectedPlugin && !isProcessing
   });
+
+  const handleDataCleanupUninstall = async (deleteDataDir: boolean) => {
+    if (!selectedPlugin) return;
+    const pluginId_9 = `${selectedPlugin.plugin.name}@${selectedPlugin.marketplace}`;
+    const pluginScope_2 = selectedPlugin.scope;
+    // Dialog is only reachable from the uninstall case (which guards on
+    // isBuiltin), but TS can't track that across viewState transitions.
+    if (!pluginScope_2 || pluginScope_2 === 'builtin' || !isInstallableScope(pluginScope_2)) return;
+    setIsProcessing(true);
+    setProcessError(null);
+    try {
+      const result_3 = await uninstallPluginOp(pluginId_9, pluginScope_2, deleteDataDir);
+      if (!result_3.success) throw new Error(result_3.message);
+      clearAllCaches();
+      const suffix = deleteDataDir ? '' : ' · data preserved';
+      setResult(`${figures.tick} ${result_3.message}${suffix}`);
+      if (onManageComplete) void onManageComplete();
+      setParentViewState({
+        type: 'menu'
+      });
+    } catch (e_0) {
+      setIsProcessing(false);
+      setProcessError(e_0 instanceof Error ? e_0.message : String(e_0));
+    }
+  };
+
+  const handleDataCleanupCancel = () => {
+    setViewState('plugin-details');
+    setProcessError(null);
+  };
 
   // Confirm-data-cleanup: y uninstalls + deletes data dir, n uninstalls + keeps,
   // esc cancels. Raw useInput because: (1) the Confirmation context maps
@@ -1548,37 +1587,12 @@ export function ManagePlugins({
   // actions (keep-data vs cancel), so this deliberately stays on raw useInput.
   // eslint-disable-next-line custom-rules/prefer-use-keybindings -- raw y/n/esc; Enter must not trigger destructive delete
   useInput((input, key) => {
-    if (!selectedPlugin) return;
-    const pluginId_9 = `${selectedPlugin.plugin.name}@${selectedPlugin.marketplace}`;
-    const pluginScope_2 = selectedPlugin.scope;
-    // Dialog is only reachable from the uninstall case (which guards on
-    // isBuiltin), but TS can't track that across viewState transitions.
-    if (!pluginScope_2 || pluginScope_2 === 'builtin' || !isInstallableScope(pluginScope_2)) return;
-    const doUninstall = async (deleteDataDir: boolean) => {
-      setIsProcessing(true);
-      setProcessError(null);
-      try {
-        const result_3 = await uninstallPluginOp(pluginId_9, pluginScope_2, deleteDataDir);
-        if (!result_3.success) throw new Error(result_3.message);
-        clearAllCaches();
-        const suffix = deleteDataDir ? '' : ' · data preserved';
-        setResult(`${figures.tick} ${result_3.message}${suffix}`);
-        if (onManageComplete) void onManageComplete();
-        setParentViewState({
-          type: 'menu'
-        });
-      } catch (e_0) {
-        setIsProcessing(false);
-        setProcessError(e_0 instanceof Error ? e_0.message : String(e_0));
-      }
-    };
     if (input === 'y' || input === 'Y') {
-      void doUninstall(true);
+      void handleDataCleanupUninstall(true);
     } else if (input === 'n' || input === 'N') {
-      void doUninstall(false);
+      void handleDataCleanupUninstall(false);
     } else if (key.escape) {
-      setViewState('plugin-details');
-      setProcessError(null);
+      handleDataCleanupCancel();
     }
   }, {
     isActive: typeof viewState === 'object' && viewState.type === 'confirm-data-cleanup' && !!selectedPlugin && !isProcessing
@@ -1625,7 +1639,18 @@ export function ManagePlugins({
         </Box>
         <Text>No plugins or MCP servers installed.</Text>
         <Box marginTop={1}>
-          <Text dimColor>Esc to go back</Text>
+          <DialogHints
+            hints={[{
+              keybinding: {
+                action: 'confirm:no',
+                context: 'Confirmation',
+                fallback: 'Esc'
+              },
+              action: 'go back',
+              kind: 'back',
+              onClick: handleBack
+            }]}
+          />
         </Box>
       </Box>;
   }
@@ -1751,10 +1776,28 @@ export function ManagePlugins({
           </Box>
         </Box>
 
-        <Byline>
-          <ConfigurableShortcutHint action="select:accept" context="Select" fallback="Enter" description="dismiss" />
-          <ConfigurableShortcutHint action="confirm:no" context="Confirmation" fallback="Esc" description="back" />
-        </Byline>
+        <DialogHints
+          dim={false}
+          hints={[{
+            keybinding: {
+              action: 'select:accept',
+              context: 'Select',
+              fallback: 'Enter'
+            },
+            action: 'dismiss',
+            kind: 'action',
+            onClick: handleFlaggedDismiss
+          }, {
+            keybinding: {
+              action: 'confirm:no',
+              context: 'Confirmation',
+              fallback: 'Esc'
+            },
+            action: 'back',
+            kind: 'back',
+            onClick: handleBack
+          }]}
+        />
       </Box>;
   }
 
@@ -1777,10 +1820,28 @@ export function ManagePlugins({
             <Text color="error">{processError}</Text>
           </Box>}
         <Box marginTop={1}>
-          {isProcessing ? <Text dimColor>Disabling…</Text> : <Byline>
-              <ConfigurableShortcutHint action="confirm:yes" context="Confirmation" fallback="y" description="disable" />
-              <ConfigurableShortcutHint action="confirm:no" context="Confirmation" fallback="Esc" description="cancel" />
-            </Byline>}
+          {isProcessing ? <Text dimColor>Disabling…</Text> : <DialogHints
+              dim={false}
+              hints={[{
+                keybinding: {
+                  action: 'confirm:yes',
+                  context: 'Confirmation',
+                  fallback: 'y'
+                },
+                action: 'disable',
+                kind: 'action',
+                onClick: handleConfirmProjectDisable
+              }, {
+                keybinding: {
+                  action: 'confirm:no',
+                  context: 'Confirmation',
+                  fallback: 'Esc'
+                },
+                action: 'cancel',
+                kind: 'close',
+                onClick: handleConfirmProjectCancel
+              }]}
+            />}
         </Box>
       </Box>;
   }
@@ -1802,10 +1863,29 @@ export function ManagePlugins({
             <Text color="error">{processError}</Text>
           </Box>}
         <Box marginTop={1}>
-          {isProcessing ? <Text dimColor>Uninstalling…</Text> : <Text>
-              <Text bold>y</Text> to delete · <Text bold>n</Text> to keep ·{' '}
-              <Text bold>esc</Text> to cancel
-            </Text>}
+          {isProcessing ? <Text dimColor>Uninstalling…</Text> : <DialogHints
+              dim={false}
+              hints={[{
+                shortcut: 'y',
+                action: 'delete',
+                kind: 'action',
+                onClick: () => {
+                  void handleDataCleanupUninstall(true);
+                }
+              }, {
+                shortcut: 'n',
+                action: 'keep',
+                kind: 'action',
+                onClick: () => {
+                  void handleDataCleanupUninstall(false);
+                }
+              }, {
+                shortcut: 'esc',
+                action: 'cancel',
+                kind: 'close',
+                onClick: handleDataCleanupCancel
+              }]}
+            />}
         </Box>
       </Box>;
   }
@@ -1901,13 +1981,37 @@ export function ManagePlugins({
           </Box>}
 
         <Box marginTop={1}>
-          <Text dimColor italic>
-            <Byline>
-              <ConfigurableShortcutHint action="select:previous" context="Select" fallback="↑" description="navigate" />
-              <ConfigurableShortcutHint action="select:accept" context="Select" fallback="Enter" description="select" />
-              <ConfigurableShortcutHint action="confirm:no" context="Confirmation" fallback="Esc" description="back" />
-            </Byline>
-          </Text>
+          <DialogHints
+            italic
+            hints={[{
+              keybinding: {
+                action: 'select:previous',
+                context: 'Select',
+                fallback: '↑'
+              },
+              action: 'navigate',
+              kind: 'navigate',
+              onClick: handleDetailsPrevious
+            }, {
+              keybinding: {
+                action: 'select:accept',
+                context: 'Select',
+                fallback: 'Enter'
+              },
+              action: 'select',
+              kind: 'action',
+              onClick: handleDetailsSelect
+            }, {
+              keybinding: {
+                action: 'confirm:no',
+                context: 'Confirmation',
+                fallback: 'Esc'
+              },
+              action: 'back',
+              kind: 'back',
+              onClick: handleBack
+            }]}
+          />
         </Box>
       </Box>;
   }
@@ -1938,12 +2042,31 @@ export function ManagePlugins({
         {processError && <Text color="error">{processError}</Text>}
 
         <Box marginTop={1}>
-          <Text dimColor italic>
-            <Byline>
-              {failedPlugin_0.scope !== 'managed' && <ConfigurableShortcutHint action="select:accept" context="Select" fallback="Enter" description="remove" />}
-              <ConfigurableShortcutHint action="confirm:no" context="Confirmation" fallback="Esc" description="back" />
-            </Byline>
-          </Text>
+          <DialogHints
+            italic
+            hints={[
+              failedPlugin_0.scope !== 'managed' && {
+                keybinding: {
+                  action: 'select:accept',
+                  context: 'Select',
+                  fallback: 'Enter'
+                },
+                action: 'remove',
+                kind: 'action',
+                onClick: handleFailedPluginRemove
+              },
+              {
+                keybinding: {
+                  action: 'confirm:no',
+                  context: 'Confirmation',
+                  fallback: 'Esc'
+                },
+                action: 'back',
+                kind: 'back',
+                onClick: handleBack
+              }
+            ]}
+          />
         </Box>
       </Box>;
   }
@@ -2195,14 +2318,41 @@ export function ManagePlugins({
 
       {/* Help text */}
       <Box marginTop={1} marginLeft={1}>
-        <Text dimColor italic>
-          <Byline>
-            <Text>type to search</Text>
-            <ConfigurableShortcutHint action="plugin:toggle" context="Plugin" fallback="Space" description="toggle" />
-            <ConfigurableShortcutHint action="select:accept" context="Select" fallback="Enter" description="details" />
-            <ConfigurableShortcutHint action="confirm:no" context="Confirmation" fallback="Esc" description="back" />
-          </Byline>
-        </Text>
+        <DialogHints
+          italic
+          hints={[{
+            shortcut: 'type',
+            action: 'search',
+            kind: 'action'
+          }, {
+            keybinding: {
+              action: 'plugin:toggle',
+              context: 'Plugin',
+              fallback: 'Space'
+            },
+            action: 'toggle',
+            kind: 'action',
+            onClick: handleToggle
+          }, {
+            keybinding: {
+              action: 'select:accept',
+              context: 'Select',
+              fallback: 'Enter'
+            },
+            action: 'details',
+            kind: 'action',
+            onClick: handleAccept
+          }, {
+            keybinding: {
+              action: 'confirm:no',
+              context: 'Confirmation',
+              fallback: 'Esc'
+            },
+            action: 'back',
+            kind: 'back',
+            onClick: handleBack
+          }]}
+        />
       </Box>
 
       {/* Reload disclaimer for plugin changes */}

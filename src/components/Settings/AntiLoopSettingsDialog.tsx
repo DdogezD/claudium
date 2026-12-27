@@ -2,6 +2,7 @@ import figures from 'figures'
 import React, { useCallback, useState } from 'react'
 import { Box, type Key, Text, useInput, useTerminalFocus } from '../../ink.js'
 import { useKeybinding } from '../../keybindings/useKeybinding.js'
+import { DialogHints } from '../design-system/DialogHints.js'
 import TextInput from '../TextInput.js'
 import { ANTI_LOOP_DEFAULTS } from '../../services/antiLoop/config.js'
 import type { AntiLoopConfig } from '../../services/antiLoop/types.js'
@@ -83,6 +84,22 @@ export function AntiLoopSettingsDialog({ initial, onComplete, onCancel }: Props)
       return <Box key={label} flexDirection="row" gap={1}><Text>{active ? figures.pointer : ' '}</Text><Box flexDirection="column"><Text dimColor={!active}>{label}</Text><TextInput value={values[field]} onChange={value => { setValues(previous => ({ ...previous, [field]: value })); setChanged(previous => ({ ...previous, [field]: true })); setError(null) }} onSubmit={advanceOrSubmit} focus={active} showCursor={active} columns={36} cursorOffset={offsets[offsetIndex]} onChangeCursorOffset={offset => setOffsets(previous => previous.map((old, i) => i === offsetIndex ? offset : old))} /></Box></Box>
     })}
     {error && <Text color="error">Save failed: {error}</Text>}
-    <Text dimColor>↑/↓ switch fields · Enter next field/save · Esc cancel</Text>
+    <DialogHints
+      hints={[
+        { shortcut: '↑/↓', action: 'switch fields', kind: 'navigate' },
+        {
+          shortcut: 'Enter',
+          action: 'next field/save',
+          kind: 'action',
+          onClick: advanceOrSubmit,
+        },
+        {
+          shortcut: 'Esc',
+          action: 'cancel',
+          kind: 'close',
+          onClick: onCancel,
+        },
+      ]}
+    />
   </Box>
 }

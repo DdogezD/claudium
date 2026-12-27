@@ -2,6 +2,7 @@ import figures from 'figures'
 import React, { useCallback, useState } from 'react'
 import { Box, type Key, Text, useInput, useTerminalFocus } from '../../ink.js'
 import { useKeybinding } from '../../keybindings/useKeybinding.js'
+import { DialogHints, type HintEntry } from '../design-system/DialogHints.js'
 import TextInput from '../TextInput.js'
 
 type Props = {
@@ -123,17 +124,49 @@ export function ModelProfileDialog({
   const enabledFocused = showEnabled && focusedField === -1
   const onLastField = focusedField === lastField
 
-  let footerHint: string
+  const footerHints: HintEntry[] = []
   if (lastField === -1) {
     // Only the toggle is visible (disabled)
-    footerHint = 'space to toggle · enter to confirm'
+    footerHints.push(
+      { shortcut: 'space', action: 'toggle', kind: 'action' },
+      {
+        shortcut: 'enter',
+        action: 'confirm',
+        kind: 'action',
+        onClick: handleSubmit,
+      },
+    )
   } else if (enabledFocused) {
-    footerHint = 'space to toggle · enter to next'
+    footerHints.push(
+      { shortcut: 'space', action: 'toggle', kind: 'action' },
+      {
+        shortcut: 'enter',
+        action: 'next',
+        kind: 'action',
+        onClick: () => setFocusedField(0),
+      },
+    )
   } else if (onLastField) {
-    footerHint = 'enter to confirm'
+    footerHints.push({
+      shortcut: 'enter',
+      action: 'confirm',
+      kind: 'action',
+      onClick: handleSubmit,
+    })
   } else {
-    footerHint = 'enter to edit field'
+    footerHints.push({
+      shortcut: 'enter',
+      action: 'edit field',
+      kind: 'action',
+      onClick: advanceOrSubmit,
+    })
   }
+  footerHints.push({
+    shortcut: 'Esc',
+    action: 'cancel',
+    kind: 'close',
+    onClick: onCancel,
+  })
 
   return (
     <Box flexDirection="column" gap={1}>
@@ -213,9 +246,7 @@ export function ModelProfileDialog({
         )
       })}
 
-      <Box marginTop={1}>
-        <Text dimColor>{footerHint} · Esc to cancel</Text>
-      </Box>
+      <DialogHints marginTop={1} hints={footerHints} />
     </Box>
   )
 }

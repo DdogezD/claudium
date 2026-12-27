@@ -45,16 +45,14 @@ import {
   subscribeGoalChanges,
 } from '../../services/goal/goalState.js'
 import { useSyncExternalStore } from 'react'
-import type { ExitState } from '../../hooks/useExitOnCtrlCDWithKeybindings.js'
 import type { KeyboardEvent } from '../../ink/events/keyboard-event.js'
 import { Box, Text } from '../../ink.js'
 import { useHintAction } from '../../keybindings/useHintAction.js'
 import { useKeybindings } from '../../keybindings/useKeybinding.js'
 import { useShortcutDisplay } from '../../keybindings/useShortcutDisplay.js'
 import { count } from '../../utils/array.js'
-import { Byline } from '../design-system/Byline.js'
 import { Dialog } from '../design-system/Dialog.js'
-import { KeyboardShortcutHint } from '../design-system/KeyboardShortcutHint.js'
+import type { HintEntry } from '../design-system/DialogHints.js'
 import { AsyncAgentDetailDialog } from './AsyncAgentDetailDialog.js'
 import { BackgroundTask as BackgroundTaskComponent } from './BackgroundTask.js'
 import { MemoryConsolidationDetailDialog } from './MemoryConsolidationDetailDialog.js'
@@ -633,58 +631,58 @@ export function TasksDialog({
     index => <Text key={`separator-${index}`}> · </Text>,
   )
 
-  const actions = [
-    <KeyboardShortcutHint key="upDown" shortcut="↑/↓" action="select" />,
-    <KeyboardShortcutHint
-      key="enter"
-      shortcut="Enter"
-      action="view"
-      onClick={openSelected}
-    />,
+  const hints: HintEntry[] = [
+    { shortcut: '↑/↓', action: 'select', kind: 'navigate' },
+    {
+      shortcut: 'Enter',
+      action: 'view',
+      kind: 'action',
+      onClick: openSelected,
+    },
     ...(currentSelection?.type === 'in_process_teammate' &&
     currentSelection.status === 'running'
       ? [
-          <KeyboardShortcutHint
-            key="foreground"
-            shortcut="f"
-            action="foreground"
-            onClick={foregroundSelected}
-          />,
+          {
+            shortcut: 'f',
+            action: 'foreground',
+            kind: 'action' as const,
+            onClick: foregroundSelected,
+          },
         ]
       : []),
     ...(currentSelection?.type === 'goal' &&
     currentSelection.status === 'paused'
       ? [
-          <KeyboardShortcutHint
-            key="goal-resume"
-            shortcut="r"
-            action="resume"
-            onClick={resumeSelectedGoal}
-          />,
+          {
+            shortcut: 'r',
+            action: 'resume',
+            kind: 'action' as const,
+            onClick: resumeSelectedGoal,
+          },
         ]
       : []),
     ...(currentSelection?.type === 'goal' &&
     currentSelection.status !== 'paused' &&
     currentSelection.kind !== 'plan'
       ? [
-          <KeyboardShortcutHint
-            key="goal-edit"
-            shortcut="e"
-            action="edit goal"
-            onClick={editSelectedGoal}
-          />,
+          {
+            shortcut: 'e',
+            action: 'edit goal',
+            kind: 'action' as const,
+            onClick: editSelectedGoal,
+          },
         ]
       : []),
     ...(currentSelection?.type === 'goal' &&
     currentSelection.status !== 'paused' &&
     goalStopConfirm
       ? [
-          <KeyboardShortcutHint
-            key="goal-confirm"
-            shortcut="x"
-            action="confirm stop"
-            onClick={stopSelected}
-          />,
+          {
+            shortcut: 'x',
+            action: 'confirm stop',
+            kind: 'action' as const,
+            onClick: stopSelected,
+          },
         ]
       : []),
     ...(((currentSelection?.type === 'local_bash' ||
@@ -698,38 +696,31 @@ export function TasksDialog({
       currentSelection.status !== 'paused' &&
       !goalStopConfirm)
       ? [
-          <KeyboardShortcutHint
-            key="kill"
-            shortcut="x"
-            action="stop"
-            onClick={stopSelected}
-          />,
+          {
+            shortcut: 'x',
+            action: 'stop',
+            kind: 'action' as const,
+            onClick: stopSelected,
+          },
         ]
       : []),
     ...(agentTasks.some(t => t.status === 'running')
       ? [
-          <KeyboardShortcutHint
-            key="kill-all"
-            shortcut={killAgentsShortcut}
-            action="stop all agents"
-            onClick={killAllAgentsShortcutAction}
-          />,
+          {
+            shortcut: killAgentsShortcut,
+            action: 'stop all agents',
+            kind: 'action' as const,
+            onClick: killAllAgentsShortcutAction,
+          },
         ]
       : []),
-    <KeyboardShortcutHint
-      key="esc"
-      shortcut="←/Esc"
-      action="close"
-      onClick={handleCancel}
-    />,
+    {
+      shortcut: '←/Esc',
+      action: 'close',
+      kind: 'close',
+      onClick: handleCancel,
+    },
   ]
-
-  function renderInputGuide(exitState: ExitState): React.ReactNode {
-    if (exitState.pending) {
-      return <Text>Press {exitState.keyName} again to exit</Text>
-    }
-    return <Byline>{actions}</Byline>
-  }
 
   return (
     <Box
@@ -743,7 +734,7 @@ export function TasksDialog({
         subtitle={<>{subtitle}</>}
         onCancel={handleCancel}
         color="background"
-        inputGuide={renderInputGuide}
+        hints={hints}
       >
         {allSelectableItems.length === 0 ? (
           <Text dimColor>No tasks or goals</Text>

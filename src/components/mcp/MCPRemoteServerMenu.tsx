@@ -19,9 +19,8 @@ import { openBrowser } from '../../utils/browser.js';
 import { errorMessage } from '../../utils/errors.js';
 import { logMCPDebug } from '../../utils/log.js';
 import { capitalize } from '../../utils/stringUtils.js';
-import { ConfigurableShortcutHint } from '../ConfigurableShortcutHint.js';
 import { Select } from '../CustomSelect/index.js';
-import { Byline } from '../design-system/Byline.js';
+import { DialogHints } from '../design-system/DialogHints.js';
 import { KeyboardShortcutHint } from '../design-system/KeyboardShortcutHint.js';
 import { Spinner } from '../Spinner.js';
 import TextInput from '../TextInput.js';
@@ -140,31 +139,34 @@ export function MCPRemoteServerMenu({
   }, [server.name, server.config, server.scope, setAppState, onComplete]);
 
   // Escape to cancel authentication flow
-  useKeybinding('confirm:no', () => {
+  const handleCancelAuthentication = React.useCallback(() => {
     authAbortControllerRef.current?.abort();
     authAbortControllerRef.current = null;
     setIsAuthenticating(false);
     setAuthorizationUrl(null);
-  }, {
+  }, []);
+  useKeybinding('confirm:no', handleCancelAuthentication, {
     context: 'Confirmation',
     isActive: isAuthenticating
   });
 
   // Escape to cancel Claude AI authentication
-  useKeybinding('confirm:no', () => {
+  const handleCancelClaudeAIAuth = React.useCallback(() => {
     setIsClaudeAIAuthenticating(false);
     setClaudeAIAuthUrl(null);
-  }, {
+  }, []);
+  useKeybinding('confirm:no', handleCancelClaudeAIAuth, {
     context: 'Confirmation',
     isActive: isClaudeAIAuthenticating
   });
 
   // Escape to cancel Claude AI clear auth
-  useKeybinding('confirm:no', () => {
+  const handleCancelClaudeAIClearAuth = React.useCallback(() => {
     setIsClaudeAIClearingAuth(false);
     setClaudeAIClearAuthUrl(null);
     setClaudeAIClearAuthBrowserOpened(false);
-  }, {
+  }, []);
+  useKeybinding('confirm:no', handleCancelClaudeAIClearAuth, {
     context: 'Confirmation',
     isActive: isClaudeAIClearingAuth
   });
@@ -386,9 +388,15 @@ export function MCPRemoteServerMenu({
           <Text color="permission">
             Press <Text bold>Enter</Text> after authenticating in your browser.
           </Text>
-          <Text dimColor italic>
-            <ConfigurableShortcutHint action="confirm:no" context="Confirmation" fallback="Esc" description="back" />
-          </Text>
+          <DialogHints
+            italic
+            hints={[{
+              keybinding: { action: 'confirm:no', context: 'Confirmation', fallback: 'Esc' },
+              action: 'back',
+              kind: 'back',
+              onClick: handleCancelClaudeAIAuth
+            }]}
+          />
         </Box>
       </Box>;
   }
@@ -416,9 +424,15 @@ export function MCPRemoteServerMenu({
               <Text color="permission">
                 Press <Text bold>Enter</Text> when done.
               </Text>
-              <Text dimColor italic>
-                <ConfigurableShortcutHint action="confirm:no" context="Confirmation" fallback="Esc" description="back" />
-              </Text>
+              <DialogHints
+                italic
+                hints={[{
+                  keybinding: { action: 'confirm:no', context: 'Confirmation', fallback: 'Esc' },
+                  action: 'back',
+                  kind: 'back',
+                  onClick: handleCancelClaudeAIClearAuth
+                }]}
+              />
             </Box>
           </> : <>
             <Text>
@@ -429,9 +443,15 @@ export function MCPRemoteServerMenu({
               <Text color="permission">
                 Press <Text bold>Enter</Text> to open the browser.
               </Text>
-              <Text dimColor italic>
-                <ConfigurableShortcutHint action="confirm:no" context="Confirmation" fallback="Esc" description="back" />
-              </Text>
+              <DialogHints
+                italic
+                hints={[{
+                  keybinding: { action: 'confirm:no', context: 'Confirmation', fallback: 'Esc' },
+                  action: 'back',
+                  kind: 'back',
+                  onClick: handleCancelClaudeAIClearAuth
+                }]}
+              />
             </Box>
           </>}
       </Box>;
@@ -607,13 +627,20 @@ export function MCPRemoteServerMenu({
       </Box>
 
       <Box marginTop={1}>
-        <Text dimColor italic>
-          {exitState.pending ? <>Press {exitState.keyName} again to exit</> : <Byline>
-              <KeyboardShortcutHint shortcut="↑↓" action="navigate" />
-              <KeyboardShortcutHint shortcut="Enter" action="select" />
-              <ConfigurableShortcutHint action="confirm:no" context="Confirmation" fallback="Esc" description="back" />
-            </Byline>}
-        </Text>
+        <DialogHints
+          italic
+          exitState={exitState}
+          hints={[
+            { shortcut: '↑↓', action: 'navigate', kind: 'navigate' },
+            { shortcut: 'Enter', action: 'select', kind: 'action' },
+            {
+              keybinding: { action: 'confirm:no', context: 'Confirmation', fallback: 'Esc' },
+              action: 'back',
+              kind: 'back',
+              onClick: onCancel
+            }
+          ]}
+        />
       </Box>
     </Box>;
 }

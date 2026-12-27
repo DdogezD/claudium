@@ -2,9 +2,7 @@ import React, { type ReactNode, useCallback, useState } from 'react'
 import { Box, Text } from '../../../../ink.js'
 import { useKeybinding } from '../../../../keybindings/useKeybinding.js'
 import { editPromptInEditor } from '../../../../utils/promptEditor.js'
-import { ConfigurableShortcutHint } from '../../../ConfigurableShortcutHint.js'
-import { Byline } from '../../../design-system/Byline.js'
-import { KeyboardShortcutHint } from '../../../design-system/KeyboardShortcutHint.js'
+import { ScreenHints } from '../../../design-system/DialogHints.js'
 import TextInput from '../../../TextInput.js'
 import { useWizard } from '../../../wizard/index.js'
 import { WizardDialogLayout } from '../../../wizard/WizardDialogLayout.js'
@@ -50,22 +48,43 @@ export function PromptStep(): ReactNode {
     <WizardDialogLayout
       subtitle="System prompt"
       footerText={
-        <Byline>
-          <KeyboardShortcutHint shortcut="Type" action="enter text" />
-          <KeyboardShortcutHint shortcut="Enter" action="continue" />
-          <ConfigurableShortcutHint
-            action="chat:externalEditor"
-            context="Chat"
-            fallback="ctrl+g"
-            description="open in editor"
-          />
-          <ConfigurableShortcutHint
-            action="confirm:no"
-            context="Settings"
-            fallback="Esc"
-            description="go back"
-          />
-        </Byline>
+        <ScreenHints
+          hints={[
+            {
+              shortcut: 'Type',
+              action: 'enter text',
+              kind: 'action',
+            },
+            {
+              shortcut: 'Enter',
+              action: 'continue',
+              kind: 'action',
+              onClick: handleSubmit,
+            },
+            {
+              keybinding: {
+                action: 'chat:externalEditor',
+                context: 'Chat',
+                fallback: 'ctrl+g',
+              },
+              action: 'open in editor',
+              kind: 'action',
+              onClick: () => {
+                void handleExternalEditor()
+              },
+            },
+            {
+              keybinding: {
+                action: 'confirm:no',
+                context: 'Settings',
+                fallback: 'Esc',
+              },
+              action: 'go back',
+              kind: 'back',
+              onClick: goBack,
+            },
+          ]}
+        />
       }
     >
       <Box flexDirection="column">

@@ -2,6 +2,7 @@ import figures from 'figures'
 import React, { useCallback, useState } from 'react'
 import { Box, type Key, Text, useInput, useTerminalFocus } from '../../ink.js'
 import { useKeybinding } from '../../keybindings/useKeybinding.js'
+import { DialogHints } from '../design-system/DialogHints.js'
 import TextInput from '../TextInput.js'
 import { ANTI_REPETITION_DEFAULTS } from '../../services/antiRepetition/config.js'
 import type { AntiRepetitionConfig } from '../../services/antiRepetition/types.js'
@@ -101,6 +102,23 @@ export function AntiRepetitionSettingsDialog({ initial, onComplete, onCancel }: 
       </Box>
     })}
     {error && <Text color="error">Save failed: {error}</Text>}
-    <Text dimColor>↑/↓ switch fields · ←/→/Space toggle · Enter {focusedField < FIELDS.length - 1 ? 'next field' : 'save'} · Esc cancel</Text>
+    <DialogHints
+      hints={[
+        { shortcut: '↑/↓', action: 'switch fields', kind: 'navigate' },
+        { shortcut: '←/→/Space', action: 'toggle', kind: 'action' },
+        {
+          shortcut: 'Enter',
+          action: focusedField < FIELDS.length - 1 ? 'next field' : 'save',
+          kind: 'action',
+          onClick: advanceOrSubmit,
+        },
+        {
+          shortcut: 'Esc',
+          action: 'cancel',
+          kind: 'close',
+          onClick: onCancel,
+        },
+      ]}
+    />
   </Box>
 }

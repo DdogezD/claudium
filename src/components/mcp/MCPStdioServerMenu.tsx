@@ -9,10 +9,8 @@ import { describeMcpConfigFilePath, filterMcpPromptsByServer } from '../../servi
 import { useAppState } from '../../state/AppState.js';
 import { errorMessage } from '../../utils/errors.js';
 import { capitalize } from '../../utils/stringUtils.js';
-import { ConfigurableShortcutHint } from '../ConfigurableShortcutHint.js';
 import { Select } from '../CustomSelect/index.js';
-import { Byline } from '../design-system/Byline.js';
-import { KeyboardShortcutHint } from '../design-system/KeyboardShortcutHint.js';
+import { DialogHints } from '../design-system/DialogHints.js';
 import { Spinner } from '../Spinner.js';
 import { CapabilitiesSection } from './CapabilitiesSection.js';
 import type { StdioServerInfo } from './types.js';
@@ -164,13 +162,20 @@ export function MCPStdioServerMenu({
       </Box>
 
       <Box marginTop={1}>
-        <Text dimColor italic>
-          {exitState.pending ? <>Press {exitState.keyName} again to exit</> : <Byline>
-              <KeyboardShortcutHint shortcut="↑↓" action="navigate" />
-              <KeyboardShortcutHint shortcut="Enter" action="select" />
-              <ConfigurableShortcutHint action="confirm:no" context="Confirmation" fallback="Esc" description="back" />
-            </Byline>}
-        </Text>
+        <DialogHints
+          italic
+          exitState={exitState}
+          hints={[
+            { shortcut: '↑↓', action: 'navigate', kind: 'navigate' },
+            { shortcut: 'Enter', action: 'select', kind: 'action' },
+            {
+              keybinding: { action: 'confirm:no', context: 'Confirmation', fallback: 'Esc' },
+              action: 'back',
+              kind: 'back',
+              onClick: onCancel
+            }
+          ]}
+        />
       </Box>
     </Box>;
 }

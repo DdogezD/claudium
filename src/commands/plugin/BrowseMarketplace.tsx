@@ -1,8 +1,7 @@
 import figures from 'figures';
 import * as React from 'react';
 import { useEffect, useState } from 'react';
-import { ConfigurableShortcutHint } from '../../components/ConfigurableShortcutHint.js';
-import { Byline } from '../../components/design-system/Byline.js';
+import { DialogHints } from '../../components/design-system/DialogHints.js';
 import { Box, Text } from '../../ink.js';
 import { useKeybinding, useKeybindings } from '../../keybindings/useKeybinding.js';
 import type { LoadedPlugin } from '../../types/plugin.js';
@@ -385,6 +384,15 @@ export function BrowseMarketplace({
     }
   }, [error, setResult]);
 
+  // Select marketplace in marketplace-list
+  const handleMarketplaceSelect = () => {
+    const marketplace_2 = marketplaces[selectedIndex];
+    if (marketplace_2) {
+      setSelectedMarketplace(marketplace_2.name);
+      setViewState('plugin-list');
+    }
+  };
+
   // Marketplace-list navigation
   useKeybindings({
     'select:previous': () => {
@@ -397,17 +405,34 @@ export function BrowseMarketplace({
         setSelectedIndex(selectedIndex + 1);
       }
     },
-    'select:accept': () => {
-      const marketplace_2 = marketplaces[selectedIndex];
-      if (marketplace_2) {
-        setSelectedMarketplace(marketplace_2.name);
-        setViewState('plugin-list');
-      }
-    }
+    'select:accept': handleMarketplaceSelect
   }, {
     context: 'Select',
     isActive: viewState === 'marketplace-list'
   });
+
+  // Select a plugin or the install button in plugin-list
+  const handlePluginSelect = () => {
+    if (selectedIndex === availablePlugins.length && selectedForInstall.size > 0) {
+      void installSelectedPlugins();
+    } else if (selectedIndex < availablePlugins.length) {
+      const plugin_3 = availablePlugins[selectedIndex];
+      if (plugin_3) {
+        if (plugin_3.isInstalled) {
+          setParentViewState({
+            type: 'manage-plugins',
+            targetPlugin: plugin_3.entry.name,
+            targetMarketplace: plugin_3.marketplaceName
+          });
+        } else {
+          setSelectedPlugin(plugin_3);
+          setViewState('plugin-details');
+          setDetailsMenuIndex(0);
+          setInstallError(null);
+        }
+      }
+    }
+  };
 
   // Plugin-list navigation
   useKeybindings({
@@ -421,51 +446,33 @@ export function BrowseMarketplace({
         pagination.handleSelectionChange(selectedIndex + 1, setSelectedIndex);
       }
     },
-    'select:accept': () => {
-      if (selectedIndex === availablePlugins.length && selectedForInstall.size > 0) {
-        void installSelectedPlugins();
-      } else if (selectedIndex < availablePlugins.length) {
-        const plugin_3 = availablePlugins[selectedIndex];
-        if (plugin_3) {
-          if (plugin_3.isInstalled) {
-            setParentViewState({
-              type: 'manage-plugins',
-              targetPlugin: plugin_3.entry.name,
-              targetMarketplace: plugin_3.marketplaceName
-            });
-          } else {
-            setSelectedPlugin(plugin_3);
-            setViewState('plugin-details');
-            setDetailsMenuIndex(0);
-            setInstallError(null);
-          }
-        }
-      }
-    }
+    'select:accept': handlePluginSelect
   }, {
     context: 'Select',
     isActive: viewState === 'plugin-list'
   });
-  useKeybindings({
-    'plugin:toggle': () => {
-      if (selectedIndex < availablePlugins.length) {
-        const plugin_4 = availablePlugins[selectedIndex];
-        if (plugin_4 && !plugin_4.isInstalled) {
-          const newSelection = new Set(selectedForInstall);
-          if (newSelection.has(plugin_4.pluginId)) {
-            newSelection.delete(plugin_4.pluginId);
-          } else {
-            newSelection.add(plugin_4.pluginId);
-          }
-          setSelectedForInstall(newSelection);
+  const handlePluginToggle = () => {
+    if (selectedIndex < availablePlugins.length) {
+      const plugin_4 = availablePlugins[selectedIndex];
+      if (plugin_4 && !plugin_4.isInstalled) {
+        const newSelection = new Set(selectedForInstall);
+        if (newSelection.has(plugin_4.pluginId)) {
+          newSelection.delete(plugin_4.pluginId);
+        } else {
+          newSelection.add(plugin_4.pluginId);
         }
-      }
-    },
-    'plugin:install': () => {
-      if (selectedForInstall.size > 0) {
-        void installSelectedPlugins();
+        setSelectedForInstall(newSelection);
       }
     }
+  };
+  const handlePluginInstall = () => {
+    if (selectedForInstall.size > 0) {
+      void installSelectedPlugins();
+    }
+  };
+  useKeybindings({
+    'plugin:toggle': handlePluginToggle,
+    'plugin:install': handlePluginInstall
   }, {
     context: 'Plugin',
     isActive: viewState === 'plugin-list'
@@ -478,6 +485,26 @@ export function BrowseMarketplace({
     const githubRepo = extractGitHubRepo(selectedPlugin);
     return buildPluginDetailsMenuOptions(hasHomepage, githubRepo);
   }, [selectedPlugin]);
+  const handleDetailsSelect = () => {
+    if (!selectedPlugin) return;
+    const action = detailsMenuOptions[detailsMenuIndex]?.action;
+    const hasHomepage_0 = selectedPlugin.entry.homepage;
+    const githubRepo_0 = extractGitHubRepo(selectedPlugin);
+    if (action === 'install-user') {
+      void handleSinglePluginInstall(selectedPlugin, 'user');
+    } else if (action === 'install-project') {
+      void handleSinglePluginInstall(selectedPlugin, 'project');
+    } else if (action === 'install-local') {
+      void handleSinglePluginInstall(selectedPlugin, 'local');
+    } else if (action === 'homepage' && hasHomepage_0) {
+      void openBrowser(hasHomepage_0);
+    } else if (action === 'github' && githubRepo_0) {
+      void openBrowser(`https://github.com/${githubRepo_0}`);
+    } else if (action === 'back') {
+      setViewState('plugin-list');
+      setSelectedPlugin(null);
+    }
+  };
   useKeybindings({
     'select:previous': () => {
       if (detailsMenuIndex > 0) {
@@ -489,26 +516,7 @@ export function BrowseMarketplace({
         setDetailsMenuIndex(detailsMenuIndex + 1);
       }
     },
-    'select:accept': () => {
-      if (!selectedPlugin) return;
-      const action = detailsMenuOptions[detailsMenuIndex]?.action;
-      const hasHomepage_0 = selectedPlugin.entry.homepage;
-      const githubRepo_0 = extractGitHubRepo(selectedPlugin);
-      if (action === 'install-user') {
-        void handleSinglePluginInstall(selectedPlugin, 'user');
-      } else if (action === 'install-project') {
-        void handleSinglePluginInstall(selectedPlugin, 'project');
-      } else if (action === 'install-local') {
-        void handleSinglePluginInstall(selectedPlugin, 'local');
-      } else if (action === 'homepage' && hasHomepage_0) {
-        void openBrowser(hasHomepage_0);
-      } else if (action === 'github' && githubRepo_0) {
-        void openBrowser(`https://github.com/${githubRepo_0}`);
-      } else if (action === 'back') {
-        setViewState('plugin-list');
-        setSelectedPlugin(null);
-      }
-    }
+    'select:accept': handleDetailsSelect
   }, {
     context: 'Select',
     isActive: viewState === 'plugin-details' && !!selectedPlugin
@@ -564,9 +572,14 @@ export function BrowseMarketplace({
             Add a marketplace first using {"'Add marketplace'"}.
           </Text>
           <Box marginTop={1} paddingLeft={1}>
-            <Text dimColor>
-              <ConfigurableShortcutHint action="confirm:no" context="Confirmation" fallback="Esc" description="go back" />
-            </Text>
+            <DialogHints hints={[
+              {
+                keybinding: { action: 'confirm:no', context: 'Confirmation', fallback: 'Esc' },
+                action: 'go back',
+                kind: 'back',
+                onClick: handleBack
+              }
+            ]} />
           </Box>
         </Box>;
     }
@@ -600,12 +613,23 @@ export function BrowseMarketplace({
           </Box>)}
 
         <Box marginTop={1}>
-          <Text dimColor italic>
-            <Byline>
-              <ConfigurableShortcutHint action="select:accept" context="Select" fallback="Enter" description="select" />
-              <ConfigurableShortcutHint action="confirm:no" context="Confirmation" fallback="Esc" description="go back" />
-            </Byline>
-          </Text>
+          <DialogHints
+            italic
+            hints={[
+              {
+                keybinding: { action: 'select:accept', context: 'Select', fallback: 'Enter' },
+                action: 'select',
+                kind: 'action',
+                onClick: handleMarketplaceSelect
+              },
+              {
+                keybinding: { action: 'confirm:no', context: 'Confirmation', fallback: 'Esc' },
+                action: 'go back',
+                kind: 'back',
+                onClick: handleBack
+              }
+            ]}
+          />
         </Box>
       </Box>;
   }
@@ -688,12 +712,20 @@ export function BrowseMarketplace({
         </Box>
 
         <Box marginTop={1} paddingLeft={1}>
-          <Text dimColor>
-            <Byline>
-              <ConfigurableShortcutHint action="select:accept" context="Select" fallback="Enter" description="select" />
-              <ConfigurableShortcutHint action="confirm:no" context="Confirmation" fallback="Esc" description="back" />
-            </Byline>
-          </Text>
+          <DialogHints hints={[
+            {
+              keybinding: { action: 'select:accept', context: 'Select', fallback: 'Enter' },
+              action: 'select',
+              kind: 'action',
+              onClick: handleDetailsSelect
+            },
+            {
+              keybinding: { action: 'confirm:no', context: 'Confirmation', fallback: 'Esc' },
+              action: 'back',
+              kind: 'back',
+              onClick: handleBack
+            }
+          ]} />
         </Box>
       </Box>;
   }
@@ -709,9 +741,15 @@ export function BrowseMarketplace({
           All plugins from this marketplace are already installed.
         </Text>
         <Box marginLeft={3}>
-          <Text dimColor italic>
-            <ConfigurableShortcutHint action="confirm:no" context="Confirmation" fallback="Esc" description="go back" />
-          </Text>
+          <DialogHints
+            italic
+            hints={[{
+              keybinding: { action: 'confirm:no', context: 'Confirmation', fallback: 'Esc' },
+              action: 'go back',
+              kind: 'back',
+              onClick: handleBack
+            }]}
+          />
         </Box>
       </Box>;
   }
@@ -769,6 +807,12 @@ export function BrowseMarketplace({
           </Text>
         </Box>}
 
-      <PluginSelectionKeyHint hasSelection={selectedForInstall.size > 0} />
+      <PluginSelectionKeyHint
+        hasSelection={selectedForInstall.size > 0}
+        onInstall={handlePluginInstall}
+        onToggle={handlePluginToggle}
+        onDetails={handlePluginSelect}
+        onBack={handleBack}
+      />
     </Box>;
 }

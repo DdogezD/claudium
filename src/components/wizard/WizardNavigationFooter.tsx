@@ -1,23 +1,19 @@
 import React, { type ReactNode } from 'react';
 import { useExitOnCtrlCDWithKeybindings } from '../../hooks/useExitOnCtrlCDWithKeybindings.js';
 import { Box, Text } from '../../ink.js';
-import { ConfigurableShortcutHint } from '../ConfigurableShortcutHint.js';
-import { Byline } from '../design-system/Byline.js';
-import { KeyboardShortcutHint } from '../design-system/KeyboardShortcutHint.js';
+import { ScreenHints } from '../design-system/DialogHints.js';
 type Props = {
   instructions?: ReactNode;
 };
 export function WizardNavigationFooter({
-  instructions = <Byline>
-      <KeyboardShortcutHint shortcut="↑↓" action="navigate" />
-      <KeyboardShortcutHint shortcut="Enter" action="select" />
-      <ConfigurableShortcutHint action="confirm:no" context="Confirmation" fallback="Esc" description="go back" />
-    </Byline>
+  instructions = <ScreenHints hints={[
+      { shortcut: '↑↓', action: 'navigate', kind: 'navigate' },
+      { shortcut: 'Enter', action: 'select', kind: 'action' },
+      { keybinding: { action: 'confirm:no', context: 'Confirmation', fallback: 'Esc' }, action: 'go back', kind: 'back' }
+    ]} />
 }: Props): ReactNode {
   const exitState = useExitOnCtrlCDWithKeybindings();
   return <Box marginLeft={2} marginTop={1}>
-      <Text dimColor>
-        {exitState.pending ? `Press ${exitState.keyName} again to exit` : instructions}
-      </Text>
+      {exitState.pending ? <Text dimColor>Press {exitState.keyName} again to exit</Text> : instructions}
     </Box>;
 }

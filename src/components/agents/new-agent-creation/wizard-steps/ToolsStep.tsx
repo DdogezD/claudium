@@ -1,8 +1,6 @@
 import React, { type ReactNode } from 'react'
 import type { Tools } from '../../../../Tool.js'
-import { ConfigurableShortcutHint } from '../../../ConfigurableShortcutHint.js'
-import { Byline } from '../../../design-system/Byline.js'
-import { KeyboardShortcutHint } from '../../../design-system/KeyboardShortcutHint.js'
+import { ScreenHints } from '../../../design-system/DialogHints.js'
 import { useWizard } from '../../../wizard/index.js'
 import { WizardDialogLayout } from '../../../wizard/WizardDialogLayout.js'
 import { ToolSelector } from '../../ToolSelector.js'
@@ -29,16 +27,22 @@ export function ToolsStep({ tools }: Props): ReactNode {
     <WizardDialogLayout
       subtitle="Select tools"
       footerText={
-        <Byline>
-          <KeyboardShortcutHint shortcut="Enter" action="toggle selection" />
-          <KeyboardShortcutHint shortcut="↑↓" action="navigate" />
-          <ConfigurableShortcutHint
-            action="confirm:no"
-            context="Confirmation"
-            fallback="Esc"
-            description="go back"
-          />
-        </Byline>
+        <ScreenHints
+          hints={[
+            { shortcut: '↑↓', action: 'navigate', kind: 'navigate' },
+            { shortcut: 'Enter', action: 'toggle selection', kind: 'action' },
+            {
+              keybinding: {
+                action: 'confirm:no',
+                context: 'Confirmation',
+                fallback: 'Esc',
+              },
+              action: 'go back',
+              kind: 'back',
+              onClick: goBack,
+            },
+          ]}
+        />
       }
     >
       <ToolSelector

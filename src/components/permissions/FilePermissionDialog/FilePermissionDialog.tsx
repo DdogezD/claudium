@@ -9,6 +9,7 @@ import { getFsImplementation, safeResolvePath } from '../../../utils/fsOperation
 import { expandPath } from '../../../utils/path.js';
 import type { CompletionType } from '../../../utils/unaryLogging.js';
 import { Select } from '../../CustomSelect/index.js';
+import { ScreenHints } from '../../design-system/DialogHints.js';
 import { ShowInIDEPrompt } from '../../ShowInIDEPrompt.js';
 import { usePermissionRequestLogging } from '../hooks.js';
 import { PermissionDialog } from '../PermissionDialog.js';
@@ -194,10 +195,22 @@ export function FilePermissionDialog<T extends ToolInput = ToolInput>({
         </Box>
       </PermissionDialog>
       <Box paddingX={1} marginTop={1}>
-        <Text dimColor>
-          Esc to cancel
-          {(focusedOption === 'yes' && !yesInputMode || focusedOption === 'no' && !noInputMode) && ' · Tab to amend'}
-        </Text>
+        <ScreenHints
+          hints={[
+            {
+              shortcut: 'Esc',
+              action: 'cancel',
+              kind: 'close',
+              onClick: () => onChange({ type: 'reject' }),
+            },
+            (focusedOption === 'yes' && !yesInputMode || focusedOption === 'no' && !noInputMode) && {
+              shortcut: 'Tab',
+              action: 'amend',
+              kind: 'action',
+              onClick: () => handleInputModeToggle(focusedOption),
+            },
+          ]}
+        />
       </Box>
     </>;
 }

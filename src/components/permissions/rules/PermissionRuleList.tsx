@@ -34,6 +34,7 @@ import {
 } from '../../../utils/permissions/permissions.js'
 import type { UnreachableRule } from '../../../utils/permissions/shadowedRuleDetection.js'
 import { jsonStringify } from '../../../utils/slowOperations.js'
+import { ScreenHints } from '../../design-system/DialogHints.js'
 import { Pane } from '../../design-system/Pane.js'
 import {
   Tab,
@@ -100,11 +101,17 @@ function RuleDetails({
 
   const footer = (
     <Box marginLeft={3}>
-      {exitState.pending ? (
-        <Text dimColor>Press {exitState.keyName} again to exit</Text>
-      ) : (
-        <Text dimColor>Esc to cancel</Text>
-      )}
+      <ScreenHints
+        exitState={exitState}
+        hints={[
+          {
+            shortcut: 'Esc',
+            action: 'cancel',
+            kind: 'close',
+            onClick: onCancel,
+          },
+        ]}
+      />
     </Box>
   )
 
@@ -774,24 +781,117 @@ export function PermissionRuleList({
           </Tab>
         </Tabs>
         <Box marginTop={1} paddingLeft={1}>
-          <Text dimColor>
-            {exitState.pending ? (
-              <>Press {exitState.keyName} again to exit</>
-            ) : headerFocused ? (
-              <>←/→ tab switch · ↓ return · Esc cancel</>
-            ) : isSearchMode ? (
-              <>Type to filter · Enter/↓ select · ↑ tabs · Esc clear</>
-            ) : hasDenials && defaultTab === 'recent' ? (
-              <>
-                Enter approve · r retry · ↑↓ navigate · ←/→ switch · Esc cancel
-              </>
-            ) : (
-              <>
-                ↑↓ navigate · Enter select · Type to search · ←/→ switch · Esc
-                cancel
-              </>
-            )}
-          </Text>
+          <ScreenHints
+            exitState={exitState}
+            hints={
+              headerFocused
+                ? [
+                    {
+                      shortcut: '←/→ tab',
+                      action: 'switch',
+                      kind: 'navigate',
+                    },
+                    {
+                      shortcut: '↓',
+                      action: 'return',
+                      kind: 'navigate',
+                    },
+                    {
+                      shortcut: 'Esc',
+                      action: 'cancel',
+                      kind: 'close',
+                      onClick: handleRulesCancel,
+                    },
+                  ]
+                : isSearchMode
+                  ? [
+                      {
+                        shortcut: 'Type',
+                        action: 'filter',
+                        kind: 'action',
+                      },
+                      {
+                        shortcut: 'Enter/↓',
+                        action: 'select',
+                        kind: 'action',
+                      },
+                      {
+                        shortcut: '↑',
+                        action: 'tabs',
+                        kind: 'action',
+                      },
+                      {
+                        shortcut: 'Esc',
+                        action: 'clear',
+                        kind: 'close',
+                        onClick: () => {
+                          if (searchQuery.length > 0) {
+                            setSearchQuery('')
+                          } else {
+                            setIsSearchMode(false)
+                          }
+                        },
+                      },
+                    ]
+                  : hasDenials && defaultTab === 'recent'
+                    ? [
+                        {
+                          shortcut: 'Enter',
+                          action: 'approve',
+                          kind: 'action',
+                        },
+                        {
+                          shortcut: 'r',
+                          action: 'retry',
+                          kind: 'action',
+                        },
+                        {
+                          shortcut: '↑↓',
+                          action: 'navigate',
+                          kind: 'navigate',
+                        },
+                        {
+                          shortcut: '←/→',
+                          action: 'switch',
+                          kind: 'navigate',
+                        },
+                        {
+                          shortcut: 'Esc',
+                          action: 'cancel',
+                          kind: 'close',
+                          onClick: handleRulesCancel,
+                        },
+                      ]
+                    : [
+                        {
+                          shortcut: '↑↓',
+                          action: 'navigate',
+                          kind: 'navigate',
+                        },
+                        {
+                          shortcut: 'Enter',
+                          action: 'select',
+                          kind: 'action',
+                        },
+                        {
+                          shortcut: 'Type',
+                          action: 'search',
+                          kind: 'action',
+                        },
+                        {
+                          shortcut: '←/→',
+                          action: 'switch',
+                          kind: 'navigate',
+                        },
+                        {
+                          shortcut: 'Esc',
+                          action: 'cancel',
+                          kind: 'close',
+                          onClick: handleRulesCancel,
+                        },
+                      ]
+            }
+          />
         </Box>
       </Pane>
     </Box>

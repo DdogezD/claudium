@@ -9,8 +9,8 @@ import { useKeybindings } from '../../keybindings/useKeybinding.js'
 import { useShortcutDisplay } from '../../keybindings/useShortcutDisplay.js'
 import type { Message } from '../../types/message.js'
 import { plural } from '../../utils/stringUtils.js'
-import { Byline } from '../design-system/Byline.js'
 import { Dialog } from '../design-system/Dialog.js'
+import type { HintEntry } from '../design-system/DialogHints.js'
 import { DiffDetailView } from './DiffDetailView.js'
 import { DiffFileList } from './DiffFileList.js'
 
@@ -231,36 +231,64 @@ export function DiffDialog({ messages, onDone }: Props): React.ReactNode {
   )
 
   // Handle cancel/dismiss - in detail mode goes back, in list mode dismisses
+  function handleDismiss(): void {
+    onDone('Diff dialog dismissed', { display: 'system' })
+  }
   function handleCancel(): void {
     if (viewMode === 'detail') {
       setViewMode('list')
     } else {
-      onDone('Diff dialog dismissed', { display: 'system' })
+      handleDismiss()
     }
   }
+
+  const hints: HintEntry[] =
+    viewMode === 'list'
+      ? [
+          sources.length > 1 && {
+            shortcut: '←/→',
+            action: 'source',
+            kind: 'navigate',
+          },
+          { shortcut: '↑/↓', action: 'select', kind: 'navigate' },
+          {
+            shortcut: 'Enter',
+            action: 'view',
+            kind: 'action',
+            onClick: () => {
+              if (selectedFile) {
+                setViewMode('detail')
+              }
+            },
+          },
+          {
+            shortcut: dismissShortcut,
+            action: 'close',
+            kind: 'close',
+            onClick: handleDismiss,
+          },
+        ]
+      : [
+          {
+            shortcut: '←',
+            action: 'back',
+            kind: 'back',
+            onClick: () => setViewMode('list'),
+          },
+          {
+            shortcut: dismissShortcut,
+            action: 'close',
+            kind: 'close',
+            onClick: handleCancel,
+          },
+        ]
 
   return (
     <Dialog
       title={title}
       onCancel={handleCancel}
       color="background"
-      inputGuide={exitState =>
-        exitState.pending ? (
-          <Text>Press {exitState.keyName} again to exit</Text>
-        ) : viewMode === 'list' ? (
-          <Byline>
-            {sources.length > 1 && <Text>←/→ source</Text>}
-            <Text>↑/↓ select</Text>
-            <Text>Enter view</Text>
-            <Text>{dismissShortcut} close</Text>
-          </Byline>
-        ) : (
-          <Byline>
-            <Text>← back</Text>
-            <Text>{dismissShortcut} close</Text>
-          </Byline>
-        )
-      }
+      hints={hints}
     >
       {sourceSelector}
       {subtitle}

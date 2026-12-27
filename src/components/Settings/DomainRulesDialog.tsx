@@ -4,6 +4,7 @@ import { Box, Text, useInput, useTerminalFocus } from '../../ink.js'
 import { useTerminalSize } from '../../hooks/useTerminalSize.js'
 import { useKeybinding } from '../../keybindings/useKeybinding.js'
 import { parseRuleEntry } from '../../tools/WebSearchTool/matchPattern.js'
+import { DialogHints } from '../design-system/DialogHints.js'
 import TextInput from '../TextInput.js'
 
 // Raw settings-shaped lists, as read from settings.json.
@@ -268,6 +269,41 @@ export function DomainRulesDialog({
     }))
   }
 
+  function deleteCurrentRow(): void {
+    if (!currentRow) return
+    if (currentRow.type === 'entry') {
+      setRules(prev => ({
+        ...prev,
+        [group.key]: entries.filter((_, i) => i !== currentRow.index),
+      }))
+      setSelectedRow(prev => clampRow(prev, -1))
+    } else if (currentRow.type === 'exception') {
+      setSearchExceptions(prev =>
+        prev.filter((_, i) => i !== currentRow.index),
+      )
+      setSelectedRow(prev => clampRow(prev, -1))
+    }
+  }
+
+  function enterCurrentRow(): void {
+    if (!currentRow) return
+    if (currentRow.type === 'entry') {
+      startEdit('rules', currentRow.index)
+    } else if (currentRow.type === 'add') {
+      startEdit('rules', null)
+    } else if (currentRow.type === 'exception') {
+      startEdit('exceptions', currentRow.index)
+    } else if (currentRow.type === 'addException') {
+      startEdit('exceptions', null)
+    } else if (currentRow.type === 'done') {
+      onComplete({
+        search: { mode: modes.websearch, rules: rules.websearch, exceptions: searchExceptions },
+        fetch: { mode: modes.webfetch, rules: rules.webfetch },
+        sandbox: { rules: rules.sandbox },
+      })
+    }
+  }
+
   useInput((input, key) => {
     if (!isTerminalFocused) return
 
@@ -297,32 +333,9 @@ export function DomainRulesDialog({
       input === 'd' &&
       (currentRow?.type === 'entry' || currentRow?.type === 'exception')
     ) {
-      if (currentRow.type === 'entry') {
-        setRules(prev => ({
-          ...prev,
-          [group.key]: entries.filter((_, i) => i !== currentRow.index),
-        }))
-      } else {
-        setSearchExceptions(prev => prev.filter((_, i) => i !== currentRow.index))
-      }
-      setSelectedRow(prev => clampRow(prev, -1))
+      deleteCurrentRow()
     } else if (key.return) {
-      if (!currentRow) return
-      if (currentRow.type === 'entry') {
-        startEdit('rules', currentRow.index)
-      } else if (currentRow.type === 'add') {
-        startEdit('rules', null)
-      } else if (currentRow.type === 'exception') {
-        startEdit('exceptions', currentRow.index)
-      } else if (currentRow.type === 'addException') {
-        startEdit('exceptions', null)
-      } else if (currentRow.type === 'done') {
-        onComplete({
-          search: { mode: modes.websearch, rules: rules.websearch, exceptions: searchExceptions },
-          fetch: { mode: modes.webfetch, rules: rules.webfetch },
-          sandbox: { rules: rules.sandbox },
-        })
-      }
+      enterCurrentRow()
     }
   })
 
@@ -469,13 +482,59 @@ export function DomainRulesDialog({
           </Text>
         )}
       </Box>
-      <Text dimColor>
-        {editing
-          ? 'enter to save rule · Esc to cancel edit'
-          : group.modeLabel
-            ? '↑/↓ navigate · ←/→ group · tab mode · enter edit · d delete · Esc cancel'
-            : '↑/↓ navigate · ←/→ group · enter edit · d delete · Esc cancel'}
-      </Text>
+      {editing ? (
+        <DialogHints
+          hints={[
+            {
+              shortcut: 'Enter',
+              action: 'save rule',
+              kind: 'action',
+              onClick: commitEdit,
+            },
+            {
+              shortcut: 'Esc',
+              action: 'cancel edit',
+              kind: 'close',
+              onClick: () => setEditing(null),
+            },
+          ]}
+        />
+      ) : (
+        <DialogHints
+          hints={[
+            { shortcut: '↑/↓', action: 'navigate', kind: 'navigate' },
+            { shortcut: '←/→', action: 'group', kind: 'navigate' },
+            ...(group.modeLabel
+              ? [
+                  {
+                    shortcut: 'tab',
+                    action: 'mode',
+                    kind: 'action' as const,
+                    onClick: toggleMode,
+                  },
+                ]
+              : []),
+            {
+              shortcut: 'enter',
+              action: 'edit',
+              kind: 'action',
+              onClick: enterCurrentRow,
+            },
+            {
+              shortcut: 'd',
+              action: 'delete',
+              kind: 'action',
+              onClick: deleteCurrentRow,
+            },
+            {
+              shortcut: 'Esc',
+              action: 'cancel',
+              kind: 'close',
+              onClick: onCancel,
+            },
+          ]}
+        />
+      )}
     </Box>
   )
 }

@@ -7,9 +7,7 @@ import { AuthenticationCancelledError, performMCPOAuthFlow } from '../../service
 import { capitalize } from '../../utils/stringUtils.js';
 import { ConfigurableShortcutHint } from '../ConfigurableShortcutHint.js';
 import { Select } from '../CustomSelect/index.js';
-import { Byline } from '../design-system/Byline.js';
 import { Dialog } from '../design-system/Dialog.js';
-import { KeyboardShortcutHint } from '../design-system/KeyboardShortcutHint.js';
 import { Spinner } from '../Spinner.js';
 import type { AgentMcpServerInfo } from './types.js';
 type Props = {
@@ -115,11 +113,20 @@ export function MCPAgentServerMenu({
     label: 'Back',
     value: 'back'
   });
-  return <Dialog title={`${capitalizedServerName} MCP Server`} subtitle="agent-only" onCancel={onCancel} inputGuide={exitState => exitState.pending ? <Text>Press {exitState.keyName} again to exit</Text> : <Byline>
-            <KeyboardShortcutHint shortcut="↑↓" action="navigate" />
-            <KeyboardShortcutHint shortcut="Enter" action="confirm" />
-            <ConfigurableShortcutHint action="confirm:no" context="Confirmation" fallback="Esc" description="go back" />
-          </Byline>}>
+  return <Dialog title={`${capitalizedServerName} MCP Server`} subtitle="agent-only" onCancel={onCancel} hints={[
+            { shortcut: '↑↓', action: 'navigate', kind: 'navigate' },
+            { shortcut: 'Enter', action: 'confirm', kind: 'action' },
+            {
+              keybinding: {
+                action: 'confirm:no',
+                context: 'Confirmation',
+                fallback: 'Esc'
+              },
+              action: 'go back',
+              kind: 'back',
+              onClick: onCancel
+            }
+          ]}>
       <Box flexDirection="column" gap={0}>
         <Box>
           <Text bold>Type: </Text>

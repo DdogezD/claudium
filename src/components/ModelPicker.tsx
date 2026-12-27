@@ -26,10 +26,8 @@ import {
   getSettingsForSource,
   updateSettingsForSource,
 } from '../utils/settings/settings.js'
-import { ConfigurableShortcutHint } from './ConfigurableShortcutHint.js'
 import { Select } from './CustomSelect/index.js'
-import { Byline } from './design-system/Byline.js'
-import { KeyboardShortcutHint } from './design-system/KeyboardShortcutHint.js'
+import { DialogHints } from './design-system/DialogHints.js'
 import { Pane } from './design-system/Pane.js'
 import { effortLevelToSymbol } from './EffortIndicator.js'
 
@@ -166,6 +164,10 @@ export function ModelPicker({
     { context: 'ModelPicker' },
   )
 
+  const handleCancel = useCallback(() => {
+    onCancel?.()
+  }, [onCancel])
+
   function handleSelect(value: string): void {
     if (!skipSettingsWrite) {
       // Prior comes from userSettings on disk — NOT merged settings (which
@@ -225,7 +227,7 @@ export function ModelPicker({
               options={selectOptions}
               onChange={handleSelect}
               onFocus={handleFocus}
-              onCancel={onCancel ?? (() => {})}
+              onCancel={handleCancel}
               visibleOptionCount={visibleCount}
             />
           </Box>
@@ -254,21 +256,33 @@ export function ModelPicker({
       </Box>
 
       {isStandaloneCommand && (
-        <Text dimColor italic>
-          {exitState.pending ? (
-            <>Press {exitState.keyName} again to exit</>
-          ) : (
-            <Byline>
-              <KeyboardShortcutHint shortcut="Enter" action="confirm" />
-              <ConfigurableShortcutHint
-                action="select:cancel"
-                context="Select"
-                fallback="Esc"
-                description="exit"
-              />
-            </Byline>
-          )}
-        </Text>
+        <DialogHints
+          italic
+          exitState={exitState}
+          hints={[
+            {
+              shortcut: 'Enter',
+              action: 'confirm',
+              kind: 'action',
+              onClick: () => {
+                const value = focusedValue ?? initialFocusValue
+                if (value !== undefined) {
+                  handleSelect(value)
+                }
+              },
+            },
+            {
+              keybinding: {
+                action: 'select:cancel',
+                context: 'Select',
+                fallback: 'Esc',
+              },
+              action: 'exit',
+              kind: 'exit',
+              onClick: handleCancel,
+            },
+          ]}
+        />
       )}
     </Box>
   )

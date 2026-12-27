@@ -32,6 +32,7 @@ import {
 } from '../utils/stats.js'
 import { resolveThemeSetting } from '../utils/systemTheme.js'
 import { getTheme, themeColorToAnsi } from '../utils/theme.js'
+import { ScreenHints } from './design-system/DialogHints.js'
 import { Pane } from './design-system/Pane.js'
 import { Tab, Tabs, useTabHeaderFocus } from './design-system/Tabs.js'
 import { Spinner } from './Spinner.js'
@@ -247,10 +248,31 @@ function StatsContent({
         </Tabs>
       </Box>
       <Box paddingLeft={2}>
-        <Text dimColor>
-          Esc to cancel · r to cycle dates · ctrl+s to copy
-          {copyStatus ? ` · ${copyStatus}` : ''}
-        </Text>
+        <ScreenHints
+          hints={[
+            {
+              shortcut: 'Esc',
+              action: 'cancel',
+              kind: 'close',
+              onClick: handleClose,
+            },
+            {
+              shortcut: 'r',
+              action: 'cycle dates',
+              kind: 'action',
+              onClick: () => setDateRange(getNextDateRange(dateRange)),
+            },
+            {
+              shortcut: 'ctrl+s',
+              action: 'copy',
+              kind: 'action',
+              onClick: () => {
+                void handleScreenshot(displayStats, activeTab, setCopyStatus)
+              },
+            },
+          ]}
+        />
+        {copyStatus && <Text dimColor> · {copyStatus}</Text>}
       </Box>
     </Pane>
   )

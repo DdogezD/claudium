@@ -8,7 +8,6 @@ import { stringWidth } from '../../ink/stringWidth.js'
 // eslint-disable-next-line custom-rules/prefer-use-keybindings -- raw j/k/arrow dialog navigation
 import { Box, Text, useInput } from '../../ink.js'
 import { useKeybindings } from '../../keybindings/useKeybinding.js'
-import { useShortcutDisplay } from '../../keybindings/useShortcutDisplay.js'
 import { type AppState, useSetAppState } from '../../state/AppState.js'
 import { getEmptyToolPermissionContext } from '../../Tool.js'
 import { AGENT_COLOR_TO_THEME_COLOR } from '../../tools/AgentTool/agentColorManager.js'
@@ -60,6 +59,7 @@ import {
   writeToMailbox,
 } from '../../utils/teammateMailbox.js'
 import { Dialog } from '../design-system/Dialog.js'
+import { ScreenHints } from '../design-system/DialogHints.js'
 import ThemedText from '../design-system/ThemedText.js'
 
 type Props = {
@@ -136,6 +136,144 @@ export function TeamsDialog({ initialTeams, onDone }: Props): React.ReactNode {
     { context: 'Confirmation' },
   )
 
+  // Handle Enter to drill down or view output
+  const handleView = (): void => {
+    if (dialogLevel.type === 'teammateList' && teammateStatuses[selectedIndex]) {
+      setDialogLevel({
+        type: 'teammateDetail',
+        teamName: dialogLevel.teamName,
+        memberName: teammateStatuses[selectedIndex].name,
+      })
+    } else if (dialogLevel.type === 'teammateDetail' && currentTeammate) {
+      // View output - switch to tmux pane
+      void viewTeammateOutput(
+        currentTeammate.tmuxPaneId,
+        currentTeammate.backendType,
+      )
+      onDone()
+    }
+  }
+
+  // Handle 'k' to kill teammate
+  const handleKill = (): void => {
+    if (dialogLevel.type === 'teammateList' && teammateStatuses[selectedIndex]) {
+      void killTeammate(
+        teammateStatuses[selectedIndex].tmuxPaneId,
+        teammateStatuses[selectedIndex].backendType,
+        dialogLevel.teamName,
+        teammateStatuses[selectedIndex].agentId,
+        teammateStatuses[selectedIndex].name,
+        setAppState,
+      ).then(() => {
+        setRefreshKey(k => k + 1)
+        // Adjust selection if needed
+        setSelectedIndex(prev =>
+          Math.max(0, Math.min(prev, teammateStatuses.length - 2)),
+        )
+      })
+    } else if (dialogLevel.type === 'teammateDetail' && currentTeammate) {
+      void killTeammate(
+        currentTeammate.tmuxPaneId,
+        currentTeammate.backendType,
+        dialogLevel.teamName,
+        currentTeammate.agentId,
+        currentTeammate.name,
+        setAppState,
+      )
+      goBackToList()
+    }
+  }
+
+  // Handle 's' for shutdown of selected teammate
+  const handleShutdown = (): void => {
+    if (dialogLevel.type === 'teammateList' && teammateStatuses[selectedIndex]) {
+      const teammate = teammateStatuses[selectedIndex]
+      void sendShutdownRequestToMailbox(
+        teammate.name,
+        dialogLevel.teamName,
+        'Graceful shutdown requested by team lead',
+      )
+    } else if (dialogLevel.type === 'teammateDetail' && currentTeammate) {
+      void sendShutdownRequestToMailbox(
+        currentTeammate.name,
+        dialogLevel.teamName,
+        'Graceful shutdown requested by team lead',
+      )
+      goBackToList()
+    }
+  }
+
+  // Handle 'h' to hide/show individual teammate (only for backends that support it)
+  const handleToggleHide = (): void => {
+    const backend = getCachedBackend()
+    const teammate =
+      dialogLevel.type === 'teammateList'
+        ? teammateStatuses[selectedIndex]
+        : dialogLevel.type === 'teammateDetail'
+          ? currentTeammate
+          : null
+
+    if (teammate && backend?.supportsHideShow) {
+      void toggleTeammateVisibility(teammate, dialogLevel.teamName).then(
+        () => {
+          // Force refresh of teammate statuses
+          setRefreshKey(k => k + 1)
+        },
+      )
+      if (dialogLevel.type === 'teammateDetail') {
+        goBackToList()
+      }
+    }
+  }
+
+  // Handle 'H' to hide/show all teammates (only for backends that support it)
+  const handleToggleHideAll = (): void => {
+    if (dialogLevel.type !== 'teammateList') return
+    const backend = getCachedBackend()
+    if (backend?.supportsHideShow && teammateStatuses.length > 0) {
+      // If any are visible, hide all. Otherwise, show all.
+      const anyVisible = teammateStatuses.some(t => !t.isHidden)
+      void Promise.all(
+        teammateStatuses.map(t =>
+          anyVisible
+            ? hideTeammate(t, dialogLevel.teamName)
+            : showTeammate(t, dialogLevel.teamName),
+        ),
+      ).then(() => {
+        // Force refresh of teammate statuses
+        setRefreshKey(k => k + 1)
+      })
+    }
+  }
+
+  // Handle 'p' to prune (kill) all idle teammates
+  const handlePruneIdle = (): void => {
+    if (dialogLevel.type !== 'teammateList') return
+    const idleTeammates = teammateStatuses.filter(t => t.status === 'idle')
+    if (idleTeammates.length > 0) {
+      void Promise.all(
+        idleTeammates.map(t =>
+          killTeammate(
+            t.tmuxPaneId,
+            t.backendType,
+            dialogLevel.teamName,
+            t.agentId,
+            t.name,
+            setAppState,
+          ),
+        ),
+      ).then(() => {
+        setRefreshKey(k => k + 1)
+        setSelectedIndex(prev =>
+          Math.max(
+            0,
+            Math.min(prev, teammateStatuses.length - idleTeammates.length - 1),
+          ),
+        )
+      })
+    }
+  }
+
   useInput((input, key) => {
     // Handle left arrow to go back
     if (key.leftArrow) {
@@ -156,157 +294,28 @@ export function TeamsDialog({ initialTeams, onDone }: Props): React.ReactNode {
       return
     }
 
-    // Handle Enter to drill down or view output
     if (key.return) {
-      if (
-        dialogLevel.type === 'teammateList' &&
-        teammateStatuses[selectedIndex]
-      ) {
-        setDialogLevel({
-          type: 'teammateDetail',
-          teamName: dialogLevel.teamName,
-          memberName: teammateStatuses[selectedIndex].name,
-        })
-      } else if (dialogLevel.type === 'teammateDetail' && currentTeammate) {
-        // View output - switch to tmux pane
-        void viewTeammateOutput(
-          currentTeammate.tmuxPaneId,
-          currentTeammate.backendType,
-        )
-        onDone()
-      }
+      handleView()
       return
     }
-
-    // Handle 'k' to kill teammate
     if (input === 'k') {
-      if (
-        dialogLevel.type === 'teammateList' &&
-        teammateStatuses[selectedIndex]
-      ) {
-        void killTeammate(
-          teammateStatuses[selectedIndex].tmuxPaneId,
-          teammateStatuses[selectedIndex].backendType,
-          dialogLevel.teamName,
-          teammateStatuses[selectedIndex].agentId,
-          teammateStatuses[selectedIndex].name,
-          setAppState,
-        ).then(() => {
-          setRefreshKey(k => k + 1)
-          // Adjust selection if needed
-          setSelectedIndex(prev =>
-            Math.max(0, Math.min(prev, teammateStatuses.length - 2)),
-          )
-        })
-      } else if (dialogLevel.type === 'teammateDetail' && currentTeammate) {
-        void killTeammate(
-          currentTeammate.tmuxPaneId,
-          currentTeammate.backendType,
-          dialogLevel.teamName,
-          currentTeammate.agentId,
-          currentTeammate.name,
-          setAppState,
-        )
-        goBackToList()
-      }
+      handleKill()
       return
     }
-
-    // Handle 's' for shutdown of selected teammate
     if (input === 's') {
-      if (
-        dialogLevel.type === 'teammateList' &&
-        teammateStatuses[selectedIndex]
-      ) {
-        const teammate = teammateStatuses[selectedIndex]
-        void sendShutdownRequestToMailbox(
-          teammate.name,
-          dialogLevel.teamName,
-          'Graceful shutdown requested by team lead',
-        )
-      } else if (dialogLevel.type === 'teammateDetail' && currentTeammate) {
-        void sendShutdownRequestToMailbox(
-          currentTeammate.name,
-          dialogLevel.teamName,
-          'Graceful shutdown requested by team lead',
-        )
-        goBackToList()
-      }
+      handleShutdown()
       return
     }
-
-    // Handle 'h' to hide/show individual teammate (only for backends that support it)
     if (input === 'h') {
-      const backend = getCachedBackend()
-      const teammate =
-        dialogLevel.type === 'teammateList'
-          ? teammateStatuses[selectedIndex]
-          : dialogLevel.type === 'teammateDetail'
-            ? currentTeammate
-            : null
-
-      if (teammate && backend?.supportsHideShow) {
-        void toggleTeammateVisibility(teammate, dialogLevel.teamName).then(
-          () => {
-            // Force refresh of teammate statuses
-            setRefreshKey(k => k + 1)
-          },
-        )
-        if (dialogLevel.type === 'teammateDetail') {
-          goBackToList()
-        }
-      }
+      handleToggleHide()
       return
     }
-
-    // Handle 'H' to hide/show all teammates (only for backends that support it)
-    if (input === 'H' && dialogLevel.type === 'teammateList') {
-      const backend = getCachedBackend()
-      if (backend?.supportsHideShow && teammateStatuses.length > 0) {
-        // If any are visible, hide all. Otherwise, show all.
-        const anyVisible = teammateStatuses.some(t => !t.isHidden)
-        void Promise.all(
-          teammateStatuses.map(t =>
-            anyVisible
-              ? hideTeammate(t, dialogLevel.teamName)
-              : showTeammate(t, dialogLevel.teamName),
-          ),
-        ).then(() => {
-          // Force refresh of teammate statuses
-          setRefreshKey(k => k + 1)
-        })
-      }
+    if (input === 'H') {
+      handleToggleHideAll()
       return
     }
-
-    // Handle 'p' to prune (kill) all idle teammates
-    if (input === 'p' && dialogLevel.type === 'teammateList') {
-      const idleTeammates = teammateStatuses.filter(t => t.status === 'idle')
-      if (idleTeammates.length > 0) {
-        void Promise.all(
-          idleTeammates.map(t =>
-            killTeammate(
-              t.tmuxPaneId,
-              t.backendType,
-              dialogLevel.teamName,
-              t.agentId,
-              t.name,
-              setAppState,
-            ),
-          ),
-        ).then(() => {
-          setRefreshKey(k => k + 1)
-          setSelectedIndex(prev =>
-            Math.max(
-              0,
-              Math.min(
-                prev,
-                teammateStatuses.length - idleTeammates.length - 1,
-              ),
-            ),
-          )
-        })
-      }
+    if (input === 'p') {
+      handlePruneIdle()
       return
     }
 
@@ -328,6 +337,13 @@ export function TeamsDialog({ initialTeams, onDone }: Props): React.ReactNode {
         teammates={teammateStatuses}
         selectedIndex={selectedIndex}
         onCancel={onDone}
+        onView={handleView}
+        onKill={handleKill}
+        onShutdown={handleShutdown}
+        onPruneIdle={handlePruneIdle}
+        onToggleHide={handleToggleHide}
+        onToggleHideAll={handleToggleHideAll}
+        onCycleMode={handleCycleMode}
       />
     )
   }
@@ -338,6 +354,10 @@ export function TeamsDialog({ initialTeams, onDone }: Props): React.ReactNode {
         teammate={currentTeammate}
         teamName={dialogLevel.teamName}
         onCancel={goBackToList}
+        onKill={handleKill}
+        onShutdown={handleShutdown}
+        onToggleHide={handleToggleHide}
+        onCycleMode={handleCycleMode}
       />
     )
   }
@@ -350,6 +370,13 @@ type TeamDetailViewProps = {
   teammates: TeammateStatus[]
   selectedIndex: number
   onCancel: () => void
+  onView: () => void
+  onKill: () => void
+  onShutdown: () => void
+  onPruneIdle: () => void
+  onToggleHide: () => void
+  onToggleHideAll: () => void
+  onCycleMode: () => void
 }
 
 function TeamDetailView({
@@ -357,16 +384,17 @@ function TeamDetailView({
   teammates,
   selectedIndex,
   onCancel,
+  onView,
+  onKill,
+  onShutdown,
+  onPruneIdle,
+  onToggleHide,
+  onToggleHideAll,
+  onCycleMode,
 }: TeamDetailViewProps): React.ReactNode {
   const subtitle = `${teammates.length} ${teammates.length === 1 ? 'teammate' : 'teammates'}`
   // Check if the backend supports hide/show
   const supportsHideShow = getCachedBackend()?.supportsHideShow ?? false
-  // Get the display text for the cycle mode shortcut
-  const cycleModeShortcut = useShortcutDisplay(
-    'confirm:cycleMode',
-    'Confirmation',
-    'shift+tab',
-  )
 
   return (
     <>
@@ -392,13 +420,66 @@ function TeamDetailView({
         )}
       </Dialog>
       <Box marginLeft={1}>
-        <Text dimColor>
-          {figures.arrowUp}/{figures.arrowDown} select · Enter view · k kill · s
-          shutdown · p prune idle
-          {supportsHideShow && ' · h hide/show · H hide/show all'}
-          {' · '}
-          {cycleModeShortcut} sync cycle modes for all · Esc close
-        </Text>
+        <ScreenHints
+          hints={[
+            {
+              shortcut: `${figures.arrowUp}/${figures.arrowDown}`,
+              action: 'select',
+              kind: 'navigate',
+            },
+            {
+              shortcut: 'Enter',
+              action: 'view',
+              kind: 'action',
+              onClick: onView,
+            },
+            { shortcut: 'k', action: 'kill', kind: 'action', onClick: onKill },
+            {
+              shortcut: 's',
+              action: 'shutdown',
+              kind: 'action',
+              onClick: onShutdown,
+            },
+            {
+              shortcut: 'p',
+              action: 'prune idle',
+              kind: 'action',
+              onClick: onPruneIdle,
+            },
+            supportsHideShow && {
+              shortcut: 'h',
+              action: 'hide/show',
+              kind: 'action',
+              onClick: onToggleHide,
+            },
+            supportsHideShow && {
+              shortcut: 'H',
+              action: 'hide/show all',
+              kind: 'action',
+              onClick: onToggleHideAll,
+            },
+            {
+              keybinding: {
+                action: 'confirm:cycleMode',
+                context: 'Confirmation',
+                fallback: 'shift+tab',
+              },
+              action: 'sync cycle modes for all',
+              kind: 'action',
+              onClick: onCycleMode,
+            },
+            {
+              keybinding: {
+                action: 'confirm:no',
+                context: 'Confirmation',
+                fallback: 'Esc',
+              },
+              action: 'close',
+              kind: 'close',
+              onClick: onCancel,
+            },
+          ]}
+        />
       </Box>
     </>
   )
@@ -440,20 +521,22 @@ type TeammateDetailViewProps = {
   teammate: TeammateStatus
   teamName: string
   onCancel: () => void
+  onKill: () => void
+  onShutdown: () => void
+  onToggleHide: () => void
+  onCycleMode: () => void
 }
 
 function TeammateDetailView({
   teammate,
   teamName,
   onCancel,
+  onKill,
+  onShutdown,
+  onToggleHide,
+  onCycleMode,
 }: TeammateDetailViewProps): React.ReactNode {
   const [promptExpanded, setPromptExpanded] = useState(false)
-  // Get the display text for the cycle mode shortcut
-  const cycleModeShortcut = useShortcutDisplay(
-    'confirm:cycleMode',
-    'Confirmation',
-    'shift+tab',
-  )
   const themeColor = teammate.color
     ? AGENT_COLOR_TO_THEME_COLOR[
         teammate.color as keyof typeof AGENT_COLOR_TO_THEME_COLOR
@@ -559,12 +642,49 @@ function TeammateDetailView({
         )}
       </Dialog>
       <Box marginLeft={1}>
-        <Text dimColor>
-          {figures.arrowLeft} back · Esc close · k kill · s shutdown
-          {getCachedBackend()?.supportsHideShow && ' · h hide/show'}
-          {' · '}
-          {cycleModeShortcut} cycle mode
-        </Text>
+        <ScreenHints
+          hints={[
+            {
+              shortcut: figures.arrowLeft,
+              action: 'back',
+              kind: 'back',
+              onClick: onCancel,
+            },
+            { shortcut: 'k', action: 'kill', kind: 'action', onClick: onKill },
+            {
+              shortcut: 's',
+              action: 'shutdown',
+              kind: 'action',
+              onClick: onShutdown,
+            },
+            getCachedBackend()?.supportsHideShow && {
+              shortcut: 'h',
+              action: 'hide/show',
+              kind: 'action',
+              onClick: onToggleHide,
+            },
+            {
+              keybinding: {
+                action: 'confirm:cycleMode',
+                context: 'Confirmation',
+                fallback: 'shift+tab',
+              },
+              action: 'cycle mode',
+              kind: 'action',
+              onClick: onCycleMode,
+            },
+            {
+              keybinding: {
+                action: 'confirm:no',
+                context: 'Confirmation',
+                fallback: 'Esc',
+              },
+              action: 'close',
+              kind: 'close',
+              onClick: onCancel,
+            },
+          ]}
+        />
       </Box>
     </>
   )
