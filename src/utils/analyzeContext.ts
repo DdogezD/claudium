@@ -58,7 +58,7 @@ import type { SettingSource } from './settings/constants.js'
 import { jsonStringify } from './slowOperations.js'
 import { buildEffectiveSystemPrompt } from './systemPrompt.js'
 import type { Theme } from './theme.js'
-import { getCurrentUsage } from './tokens.js'
+import { getCurrentUsage, tokenCountForSubmittedContext } from './tokens.js'
 
 const RESERVED_CATEGORY_NAME = 'Autocompact buffer'
 const MANUAL_COMPACT_BUFFER_NAME = 'Compact buffer'
@@ -1046,19 +1046,17 @@ export async function analyzeContextUsage(
     })
   }
 
-  // The usage total the header reports: prefer the last API response's
-  // actual usage (same source as the footer's ctx indicator), falling back
-  // to the category estimate when no API response is available yet.
-  // Category estimates can drift from the API's own count (notably on
-  // proxies/tokenizers), so Free space and percentages must reconcile with
-  // this total or they can overflow the window and collapse to zero.
-  const apiUsage = getCurrentUsage(originalMessages ?? messages)
-  const totalFromAPI = apiUsage
-    ? apiUsage.input_tokens +
-      apiUsage.cache_creation_input_tokens +
-      apiUsage.cache_read_input_tokens
-    : null
-  const hasApiTotal = totalFromAPI !== null && totalFromAPI > 0
+  // The usage total the header reports: use the same submitted-context count
+  // as the footer's ctx indicator (last settled response baseline plus a
+  // rough estimate of messages added since), falling back to the category
+  // estimate when messages are empty. Category estimates can drift from the
+  // API's own count (notably on proxies/tokenizers), so Free space and
+  // percentages must reconcile with this total or they can overflow the
+  // window and collapse to zero.
+  const usageSource = originalMessages ?? messages
+  const apiUsage = getCurrentUsage(usageSource)
+  const submittedUsage = tokenCountForSubmittedContext(usageSource)
+  const hasSubmittedUsage = submittedUsage > 0
 
   const estimatedUsage = cats.reduce(
     (sum, cat) => sum + (cat.isDeferred ? 0 : cat.tokens),
@@ -1066,9 +1064,9 @@ export async function analyzeContextUsage(
   )
 
   // Proportionally reconcile the non-deferred category estimates with the
-  // API total so the legend, grid, and header all describe the same window.
-  if (hasApiTotal && estimatedUsage > 0) {
-    const scale = totalFromAPI / estimatedUsage
+  // reported total so the legend, grid, and header all describe the same window.
+  if (hasSubmittedUsage && estimatedUsage > 0) {
+    const scale = submittedUsage / estimatedUsage
     for (const cat of cats) {
       if (cat.isDeferred) continue
       cat.tokens = Math.round(cat.tokens * scale)
@@ -1119,9 +1117,9 @@ export async function analyzeContextUsage(
     color: 'promptBorder',
   })
 
-  // Total for display: the reconciled usage total — API-backed when we have
-  // one, otherwise the category estimate.
-  const finalTotalTokens = hasApiTotal ? totalFromAPI : actualUsage
+  // Total for display: the reconciled usage total — submitted-context when we
+  // have one, otherwise the category estimate.
+  const finalTotalTokens = hasSubmittedUsage ? submittedUsage : actualUsage
 
   // Pre-calculate grid based on model context window and terminal width
   // For narrow screens (< 80 cols), use 5x5 for 200k models, 5x5 for 1M+ models

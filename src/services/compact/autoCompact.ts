@@ -347,10 +347,20 @@ export function calculateTokenWarningState(
     ? autoCompactThreshold
     : getEffectiveContextWindowSize(model, querySource, contextWindowOverride)
 
-  // Measure the remaining percentage against the threshold, not the full window.
+  // Measure the remaining percentage against the full context window — the
+  // same denominator the /context dialog uses for Free space and category
+  // shares — so footer and dialog report one number for the same tokens.
+  // The distance to the threshold (not to the window edge) stays the
+  // numerator: it is the space actually available before auto-compaction.
+  const contextWindow = getContextWindowForModel(
+    model,
+    getSdkBetas(),
+    getContextType(querySource),
+    contextWindowOverride,
+  )
   const percentLeft = Math.max(
     0,
-    Math.round(((threshold - tokenUsage) / threshold) * 100),
+    Math.round(((threshold - tokenUsage) / contextWindow) * 100),
   )
 
   const warningThreshold = threshold - WARNING_LEAD_TOKENS

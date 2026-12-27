@@ -94,11 +94,11 @@ test('warns before automatic compaction and gives the live notice priority', asy
   })
   try {
     const theme = getTheme('dark')
-    expectColor(await frame.promise, '83K/262K (64% available)', theme.inactive)
+    expectColor(await frame.promise, '83K/262K (56% available)', theme.inactive)
 
     frame = Promise.withResolvers<string>()
     app.rerender(footer(store, 209_143))
-    expectColor(await frame.promise, '209K/262K (9% available)', theme.inactive)
+    expectColor(await frame.promise, '209K/262K (8% available)', theme.inactive)
 
     frame = Promise.withResolvers<string>()
     app.rerender(footer(store, 209_144))
