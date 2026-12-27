@@ -121,10 +121,21 @@ export function ContextStatus({
     >
       <Text wrap="truncate" inverse={hover && !!onOpen}>
         <Text dimColor>{contextSize}</Text>
+        {/*
+         * The separating space stays outside the colored span. Nesting it
+         * inside paints the space cell with the error background, which
+         * reads as a stray colored block after the token count.
+         */}
         {isShowingCompactMessage ? (
-          <Text color="error">{` ${AUTO_COMPACT_NOTICE}`}</Text>
+          <>
+            <Text>{' '}</Text>
+            <Text color="error">{AUTO_COMPACT_NOTICE}</Text>
+          </>
         ) : isAboveWarningThreshold && isProactiveAutoCompactEnabled() ? (
-          <Text color="error">{' (Auto-compaction will occur soon)'}</Text>
+          <>
+            <Text>{' '}</Text>
+            <Text color="error">{'(Auto-compaction will occur soon)'}</Text>
+          </>
         ) : displayUsage > 0 ? (
           <Text dimColor>{` (${lastStable.current.pct}% available)`}</Text>
         ) : null}

@@ -27,6 +27,15 @@ function expectColor(frame: string, text: string, color: string) {
   expect(cells.slice(start, start + text.length)).toEqual(expected)
 }
 
+function expectUncoloredGapBefore(frame: string, text: string) {
+  const cells = glyphs(frame)
+  const start = cells.map(cell => cell.text).join('').indexOf(text)
+  expect(start).toBeGreaterThan(0)
+  const gap = cells[start - 1]!
+  expect(gap.text).toBe(' ')
+  expect(gap.color).toEqual({ type: 'default' })
+}
+
 const NOTICE = '(Auto-compacting...)'
 const WARNING = '(Auto-compaction will occur soon)'
 const overrides = {
@@ -105,6 +114,7 @@ test('warns before automatic compaction and gives the live notice priority', asy
     const warning = await frame.promise
     expectColor(warning, '209K/262K', theme.inactive)
     expectColor(warning, WARNING, theme.error)
+    expectUncoloredGapBefore(warning, WARNING)
     expect(glyphs(warning).map(cell => cell.text).join('')).toContain(`209K/262K ${WARNING}`)
     expect(warning).not.toContain(NOTICE)
 
@@ -117,6 +127,7 @@ test('warns before automatic compaction and gives the live notice priority', asy
     const active = await frame.promise
     expectColor(active, '232K/262K', theme.inactive)
     expectColor(active, NOTICE, theme.error)
+    expectUncoloredGapBefore(active, NOTICE)
     expect(glyphs(active).map(cell => cell.text).join('')).toContain(`232K/262K ${NOTICE}`)
     expect(active).not.toContain(WARNING)
 
