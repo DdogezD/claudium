@@ -102,3 +102,31 @@ test.each(['inline', 'fullscreen'])('%s: Esc cancels validation and ignores late
     validate.mockRestore()
   }
 })
+
+test('non-TTY stdin does not crash validation (skips raw mode)', async () => {
+  const stdout = Object.assign(new PassThrough(), {
+    columns: 90, rows: 24, isTTY: false,
+  }) as unknown as NodeJS.WriteStream
+  const results: (string | undefined)[] = []
+  const store = createStore(getDefaultAppState())
+  const node = await call(result => { results.push(result) }, {} as never, 'test-pending')
+  const pending = Promise.withResolvers<{ valid: boolean }>()
+  const validate = spyOn(validation, 'validateModel').mockReturnValue(pending.promise)
+  const save = spyOn(profiles, 'saveModelProfiles').mockReturnValue({ error: null })
+  const app = renderSync(
+    <AppStoreContext.Provider value={store}>{node}</AppStoreContext.Provider>,
+    { stdout, patchConsole: false, exitOnCtrlC: false },
+  )
+  try {
+    await Bun.sleep(100)
+    pending.resolve({ valid: true })
+    await Bun.sleep(100)
+    expect(results).toHaveLength(1)
+    expect(results[0]).toContain('Set model to ')
+    expect(save).toHaveBeenCalledTimes(1)
+  } finally {
+    app.unmount()
+    save.mockRestore()
+    validate.mockRestore()
+  }
+})
