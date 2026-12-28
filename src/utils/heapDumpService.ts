@@ -36,8 +36,7 @@ export type HeapDumpResult = {
 export type MemoryDiagnostics = {
   timestamp: string
   sessionId: string
-  trigger: 'manual' | 'auto-1.5GB'
-  dumpNumber: number // 1st, 2nd, etc. auto dump in this session (0 for manual)
+  trigger: 'manual'
   uptimeSeconds: number
   memoryUsage: {
     heapUsed: number
@@ -85,10 +84,7 @@ export type MemoryDiagnostics = {
  * Capture memory diagnostics.
  * This helps identify if the leak is in V8 heap (captured) or native memory (not captured).
  */
-export async function captureMemoryDiagnostics(
-  trigger: 'manual' | 'auto-1.5GB',
-  dumpNumber = 0,
-): Promise<MemoryDiagnostics> {
+export async function captureMemoryDiagnostics(): Promise<MemoryDiagnostics> {
   const usage = process.memoryUsage()
   const heapStats = getHeapStatistics()
   const resourceUsage = process.resourceUsage()
@@ -162,8 +158,7 @@ export async function captureMemoryDiagnostics(
   return {
     timestamp: new Date().toISOString(),
     sessionId: getSessionId(),
-    trigger,
-    dumpNumber,
+    trigger: 'manual',
     uptimeSeconds,
     memoryUsage: {
       heapUsed: usage.heapUsed,
@@ -218,16 +213,13 @@ export async function captureMemoryDiagnostics(
  * V8 heap snapshot serialization can crash for very large heaps. By writing
  * diagnostics first, we still get useful memory info even if the snapshot fails.
  */
-export async function performHeapDump(
-  trigger: 'manual' | 'auto-1.5GB' = 'manual',
-  dumpNumber = 0,
-): Promise<HeapDumpResult> {
+export async function performHeapDump(): Promise<HeapDumpResult> {
   try {
     const sessionId = getSessionId()
 
     // Capture diagnostics before any other async I/O —
     // the heap dump itself allocates memory and would skew the numbers.
-    const diagnostics = await captureMemoryDiagnostics(trigger, dumpNumber)
+    const diagnostics = await captureMemoryDiagnostics()
 
     const toGB = (bytes: number): string =>
       (bytes / 1024 / 1024 / 1024).toFixed(3)
@@ -240,9 +232,10 @@ export async function performHeapDump(
     const dumpDir = getDesktopPath()
     await getFsImplementation().mkdir(dumpDir)
 
-    const suffix = dumpNumber > 0 ? `-dump${dumpNumber}` : ''
-    const heapFilename = `${sessionId}${suffix}.heapsnapshot`
-    const diagFilename = `${sessionId}${suffix}-diagnostics.json`
+    // One-shot session heap dump; diagnostics first so an oversized heap
+    // snapshot that crashes still leaves usable memory data behind.
+    const heapFilename = `${sessionId}.heapsnapshot`
+    const diagFilename = `${sessionId}-diagnostics.json`
     const heapPath = join(dumpDir, heapFilename)
     const diagPath = join(dumpDir, diagFilename)
 
@@ -255,7 +248,6 @@ export async function performHeapDump(
     // Write heap snapshot (this can crash for very large heaps)
     await writeHeapSnapshot(heapPath)
     logForDebugging(`[HeapDump] Heap dump written to ${heapPath}`)
-
 
     return { success: true, heapPath, diagPath }
   } catch (err) {

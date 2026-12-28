@@ -40,7 +40,6 @@ import { formatTokenCount } from '../../utils/model/modelProfiles.js'
 import { tokenCountForSubmittedContext } from '../../utils/tokens.js'
 import { ConfigurableShortcutHint } from '../ConfigurableShortcutHint.js'
 // import { IdeStatusIndicator } from '../IdeStatusIndicator.js'; // stripped
-import { MemoryUsageIndicator } from '../MemoryUsageIndicator.js'
 import { SentryErrorBoundary } from '../SentryErrorBoundary.js'
 import { SandboxPromptFooterHint } from './SandboxPromptFooterHint.js'
 
@@ -359,7 +358,6 @@ function NotificationContent({
             </Text>
           </Box>
         )}
-      <MemoryUsageIndicator />
       <SandboxPromptFooterHint />
     </>
   )
