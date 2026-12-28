@@ -1,0 +1,296 @@
+// Slash commands and dialogs driven through the real CLI in a PTY.
+import { afterEach, expect, test } from "bun:test"
+import { existsSync, readFileSync } from "node:fs"
+import { join } from "node:path"
+import { sleep } from "./fakeApi"
+import { keys, packageVersion, setupTerminal, type TerminalSession } from "./harness"
+
+let active: TerminalSession | null = null
+
+afterEach(async () => {
+  if (active) {
+    await active.shutdown()
+    active = null
+  }
+})
+
+async function boot(options: Parameters<typeof setupTerminal>[0] = {}) {
+  const session = await setupTerminal(options)
+  active = session
+  await session.expectText("? for shortcuts", 25000)
+  await session.expectText("❯", 10000)
+  return session
+}
+
+// Esc closes the autocomplete dropdown (if open) without discarding the input,
+// so Enter reliably submits the typed command instead of accepting a suggestion.
+async function runCommand(s: TerminalSession, command: string) {
+  await s.write(command, 120)
+  await sleep(220)
+  await s.write(keys.escape, 80)
+  await s.write(keys.enter, 100)
+}
+
+test(
+  "autocomplete filters commands, changes the selected row and completes with Tab",
+  async () => {
+    const s = await boot()
+    await s.write("/he", 150)
+    const screen = await s.expectText("Show help and available commands", 8000)
+    expect(screen).toContain("/help")
+    expect(screen).toContain("/theme")
+    expect(screen).toContain("Change the theme")
+
+    const selected = async (fragment: string) => {
+      await s.expectText(fragment, 5000)
+      const row = s.findRow(fragment)
+      const cell = s.cellAttrs(row, s.lineText(row).indexOf(fragment))
+      expect(cell).not.toBeNull()
+      return cell!
+    }
+    const helpBefore = await selected("/help")
+    const themeBefore = await selected("/theme")
+    // The selected entry is highlighted (different foreground) from the others.
+    expect(helpBefore.fg).not.toBe(themeBefore.fg)
+
+    await s.write(keys.down, 150)
+    const helpAfter = await selected("/help")
+    const themeAfter = await selected("/theme")
+    expect(themeAfter.fg).toBe(helpBefore.fg)
+    expect(helpAfter.fg).toBe(themeBefore.fg)
+
+    await s.write(keys.tab, 150)
+    const completed = await s.snap()
+    expect(completed).toContain("/theme")
+    expect(completed).not.toContain("Show help and available commands")
+    await s.write(keys.escape, 120)
+    expect(s.proc.exitCode).toBeNull()
+  },
+  30000,
+)
+
+test(
+  "/help opens tabs, switches with Tab and closes with Esc",
+  async () => {
+    const s = await boot()
+    await runCommand(s, "/help")
+    const screen = await s.expectText(`Claudium v${packageVersion}`, 10000)
+    expect(screen).toContain("general")
+    expect(screen).toContain("commands")
+    expect(screen).toContain("Shortcuts")
+    expect(screen).toContain("For more help:")
+
+    await s.write(keys.tab, 150)
+    await s.expectText("Browse default commands:", 8000)
+    await s.write(keys.escape, 120)
+    await s.expectText("Help dialog dismissed", 8000)
+  },
+  30000,
+)
+
+test(
+  "/model shows the profile summary",
+  async () => {
+    const s = await boot()
+    await runCommand(s, "/model")
+    const screen = await s.expectText("Subagent model:", 10000)
+    expect(screen).toContain("Model:")
+    expect(screen).toContain("Advisor model:")
+    expect(screen).toContain("Run /model")
+  },
+  30000,
+)
+
+test(
+  "/model <id> validates against the API and switches the model",
+  async () => {
+    const s = await boot()
+    await runCommand(s, "/model other-valid")
+    await s.expectText("Set model to other-valid", 10000)
+    const validation = s.requests.find(
+      request => !request.body?.stream && request.body?.model === "other-valid",
+    )
+    expect(validation).toBeDefined()
+    expect(validation!.body.max_tokens).toBe(1)
+    expect(JSON.stringify(validation!.body.messages)).toContain("Hi")
+  },
+  30000,
+)
+
+test(
+  "/model <id> reports an unknown model from the API",
+  async () => {
+    const s = await boot()
+    await runCommand(s, "/model bad-model")
+    await s.expectText("Model 'bad-model' not found", 10000)
+    expect(s.proc.exitCode).toBeNull()
+  },
+  30000,
+)
+
+test(
+  "/model <id> validation shows progress and can be cancelled with Esc",
+  async () => {
+    const s = await boot()
+    await runCommand(s, "/model slow-model")
+    const screen = await s.expectText("Validating slow-model", 10000)
+    expect(screen).toContain("esc")
+    await s.waitForRequest(
+      request => !request.body?.stream && request.body?.model === "slow-model",
+      5000,
+    )
+    await s.write(keys.escape, 120)
+    await s.expectText("Model switch cancelled.", 8000)
+    const deadline = Date.now() + 5000
+    while (s.abortCounts.value === 0 && Date.now() < deadline) await sleep(50)
+    expect(s.abortCounts.value).toBeGreaterThan(0)
+    expect(s.proc.exitCode).toBeNull()
+  },
+  30000,
+)
+
+test(
+  "/model <id> respects the availableModels allowlist",
+  async () => {
+    const s = await boot({ settings: { availableModels: ["fixture-model"] } })
+    await runCommand(s, "/model not-allowed")
+    await s.expectText(
+      "Model 'not-allowed' is not available. Your organization restricts model selection.",
+      10000,
+    )
+    expect(s.proc.exitCode).toBeNull()
+  },
+  30000,
+)
+
+test(
+  "/config shows settings, filters and closes with Esc",
+  async () => {
+    const s = await boot()
+    await runCommand(s, "/config")
+    const screen = await s.expectText("Search settings", 10000)
+    expect(screen).toContain("Status")
+    expect(screen).toContain("Config")
+    expect(screen).toContain("Auto-compact")
+    await s.write(keys.escape, 120)
+    await s.expectText("Config dialog dismissed", 8000)
+  },
+  30000,
+)
+
+test(
+  "/skills lists user and bundled skills and filters as you type",
+  async () => {
+    const s = await boot({ skills: [{ name: "demo-skill", description: "Demo skill" }] })
+    await runCommand(s, "/skills")
+    const screen = await s.expectText("Filter: Type to search skills", 10000)
+    expect(screen).toContain("5 skills")
+    expect(screen).toContain("User skills")
+    expect(screen).toContain("demo-skill")
+    expect(screen).toContain("Bundled skills (built-in)")
+    expect(screen).toContain("batch")
+    expect(screen).toContain("debug")
+    expect(screen).toContain("simplify")
+    expect(screen).toContain("update-config")
+
+    await s.write("demo", 150)
+    const filtered = await s.expectText("Filter: demo", 8000)
+    expect(filtered).toContain("1 skill")
+    expect(filtered).toContain("demo-skill")
+    expect(filtered).not.toContain("update-config")
+
+    await s.write(keys.escape, 120)
+    await s.expectText("Skills dialog dismissed", 8000)
+  },
+  30000,
+)
+
+test(
+  "/tasks shows the empty state and closes with Esc",
+  async () => {
+    const s = await boot()
+    await runCommand(s, "/tasks")
+    const screen = await s.expectText("No tasks or goals", 10000)
+    expect(screen).toContain("Tasks")
+    await s.write(keys.escape, 120)
+    await s.expectText("Tasks dialog dismissed", 8000)
+  },
+  30000,
+)
+
+test(
+  "/export opens the dialog and cancels with Esc",
+  async () => {
+    const s = await boot()
+    await runCommand(s, "/export")
+    const screen = await s.expectText("Export Conversation", 10000)
+    expect(screen).toContain("Select export method:")
+    expect(screen).toContain("Copy to clipboard")
+    expect(screen).toContain("Save to file")
+    await s.write(keys.escape, 120)
+    await s.expectText("Export cancelled", 8000)
+  },
+  30000,
+)
+
+test(
+  "/export <file> writes the conversation to that file",
+  async () => {
+    const s = await boot()
+    // Give the initial render a moment to settle before typing the prompt.
+    await sleep(300)
+    await s.write("export marker")
+    await s.expectText("export marker", 5000)
+    await s.write(keys.enter)
+    await s.expectText("Reply: export marker", 20000)
+    await sleep(300)
+    await s.expectText("? for shortcuts", 10000)
+
+    await runCommand(s, "/export out.txt")
+    await s.expectText("Conversation exported to:", 15000)
+    const outPath = join(s.proj, "out.txt")
+    expect(existsSync(outPath)).toBe(true)
+    const exported = readFileSync(outPath, "utf8")
+    expect(exported).toContain("export marker")
+    expect(exported).toContain("Reply: export marker")
+  },
+  35000,
+)
+
+test(
+  "/theme picker cancels with Esc and applies a selection",
+  async () => {
+    const s = await boot()
+    await runCommand(s, "/theme")
+    const picker = await s.expectText("Dark mode", 10000)
+    expect(picker).toContain("Light mode")
+    await s.write(keys.escape, 120)
+    await s.expectText("Theme picker dismissed", 8000)
+
+    await runCommand(s, "/theme")
+    await s.expectText("Dark mode", 10000)
+    await s.write(keys.down, 120)
+    await s.write(keys.enter, 120)
+    await s.expectText("Theme set to light", 8000)
+    const config = JSON.parse(readFileSync(join(s.cfg, ".claude.json"), "utf8"))
+    expect(config.theme).toBe("light")
+  },
+  35000,
+)
+
+test(
+  "/status shows session details and closes with Esc",
+  async () => {
+    const s = await boot()
+    await runCommand(s, "/status")
+    const screen = await s.expectText("Version:", 10000)
+    expect(screen).toContain(packageVersion)
+    expect(screen).toContain("Session name:")
+    expect(screen).toContain("Session ID:")
+    expect(screen).toContain("Anthropic base URL:")
+    expect(screen).toContain("Setting sources:")
+    await s.write(keys.escape, 120)
+    await s.expectText("Status dialog dismissed", 8000)
+  },
+  30000,
+)
