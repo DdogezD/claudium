@@ -263,7 +263,9 @@ export function writeDiffToTerminal(
 
   // Buffer all writes into a single string to avoid multiple write calls
   let buffer = useSync ? BSU : ''
-  const imageCapable = (terminal.stdout as { isTTY?: boolean }).isTTY !== false
+  // Only a real TTY can render terminal graphics; pipes and files report
+  // `isTTY` as undefined, not false. Anything else gets plain spaces.
+  const imageCapable = (terminal.stdout as { isTTY?: boolean }).isTTY === true
 
   for (const patch of diff) {
     switch (patch.type) {

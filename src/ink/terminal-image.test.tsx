@@ -70,7 +70,7 @@ afterEach(() => {
   for (const key of ENV_KEYS) process.env[key] = savedEnv.get(key)
 })
 
-function mockStdout(options: { isTTY: boolean }): {
+function mockStdout(options: { isTTY: boolean | undefined }): {
   stdout: NodeJS.WriteStream
   writes: string[]
 } {
@@ -276,5 +276,14 @@ describe('writeDiffToTerminal image substitution', () => {
     const pipe = mockStdout({ isTTY: false })
     writeDiffToTerminal({ stdout: pipe.stdout, stderr: pipe.stdout }, diff, true)
     expect(pipe.writes.join('')).toBe('A  B')
+
+    // Pipes and files report `isTTY` as undefined, not false.
+    const unknown = mockStdout({ isTTY: undefined })
+    writeDiffToTerminal(
+      { stdout: unknown.stdout, stderr: unknown.stdout },
+      diff,
+      true,
+    )
+    expect(unknown.writes.join('')).toBe('A  B')
   })
 })
