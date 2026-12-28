@@ -12,6 +12,9 @@ import * as config from '../../utils/config.js'
 import { createAssistantMessage, createCompactBoundaryMessage } from '../../utils/messages.js'
 import { getTheme } from '../../utils/theme.js'
 import { ContextStatus, Notifications } from './Notifications.js'
+import instances from '../../ink/instances.js'
+import { AlternateScreen } from '../../ink/components/AlternateScreen.js'
+import { cellAt } from '../../ink/screen.js'
 
 function glyphs(output: string) {
   return new Parser().feed(output).flatMap(action => action.type === 'text'
@@ -227,3 +230,69 @@ test('confirms only a visible notice whose terminal write finishes while it is m
     app.unmount()
   }
 })
+
+test('hover highlights the whole context row as one uniform band', async () => {
+  const store = createStore(getDefaultAppState())
+  const response = createAssistantMessage({ content: 'Response.' })
+  response.message.model = 'test-model'
+  response.message.stop_reason = 'end_turn'
+  response.message.usage.input_tokens = 209_144
+  const element = <AppStoreContext.Provider value={store}>
+    <AlternateScreen mouseTracking={true}>
+      <Box flexDirection="column" alignItems="flex-start" width={120}>
+        <ContextStatus messages={[response]} onOpen={() => {}} />
+      </Box>
+    </AlternateScreen>
+  </AppStoreContext.Provider>
+  const stdout = Object.assign(
+    new Writable({ write(_chunk, _encoding, done) { done() } }),
+    { columns: 120, rows: 10, isTTY: true },
+  ) as NodeJS.WriteStream
+  const app = renderSync(element, {
+    stdout, patchConsole: false, exitOnCtrlC: false,
+  })
+  try {
+    await new Promise(resolve => setTimeout(resolve, 100))
+    const ink = instances.get(stdout) as unknown as {
+      setAltScreenActive(active: boolean, mouseTracking?: boolean): void
+      dispatchHover(col: number, row: number): void
+      frontFrame: { screen: Parameters<typeof cellAt>[0] }
+      stylePool: { get: (id: number) => Array<{ code: string }> }
+    }
+    ink.setAltScreenActive(true, true)
+    app.rerender(element)
+    await new Promise(resolve => setTimeout(resolve, 100))
+
+    const rowText = () => {
+      const screen = ink.frontFrame.screen
+      for (let y = 0; y < screen.height; y++) {
+        let line = ''
+        for (let x = 0; x < screen.width; x++) {
+          line += cellAt(screen, x, y)?.char ?? ' '
+        }
+        if (line.includes('209K/262K')) return { row: y, col: line.indexOf('209K/262K'), line }
+      }
+      throw new Error('context row not found')
+    }
+    const before = rowText()
+    expect(before.line).toContain(WARNING)
+    ink.dispatchHover(before.col + 2, before.row)
+    await new Promise(resolve => setTimeout(resolve, 120))
+
+    const after = rowText()
+    const end = after.line.indexOf(' · auto') + ' · auto'.length
+    const screen = ink.frontFrame.screen
+    const styles = (x: number) => ink.stylePool
+      .get(cellAt(screen, x, after.row)!.styleId)
+      .map(style => style.code)
+      .join('')
+    for (let x = after.col; x < end; x++) {
+      const code = styles(x)
+      expect(code).toContain('\x1b[48;2;153;153;153m')
+      expect(code).toContain('\x1b[38;2;0;0;0m')
+    }
+  } finally {
+    stdout.isTTY = false
+    app.unmount()
+  }
+}, 15_000)

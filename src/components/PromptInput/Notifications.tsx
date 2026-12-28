@@ -112,6 +112,14 @@ export function ContextStatus({
     [autoCompactNotice],
   )
 
+  // Hover paints one continuous gray band across the whole row. Relying on
+  // per-segment `inverse` swaps each segment's own foreground into its
+  // background (gray for the token count, red for the warning, default for
+  // the separator space), leaving visible color resets and mismatched blocks.
+  // Explicit theme colors keep every cell — including the space before the
+  // warning — on the same band in any terminal. In normal state the space
+  // stays uncolored so only the warning text itself is painted red.
+  const highlighted = hover && !!onOpen
   return (
     <Box
       ref={observeNoticePaint}
@@ -119,27 +127,30 @@ export function ContextStatus({
       onMouseEnter={onOpen ? () => setHover(true) : undefined}
       onMouseLeave={onOpen ? () => setHover(false) : undefined}
     >
-      <Text wrap="truncate" inverse={hover && !!onOpen}>
-        <Text dimColor>{contextSize}</Text>
-        {/*
-         * The separating space stays outside the colored span. Nesting it
-         * inside paints the space cell with the error background, which
-         * reads as a stray colored block after the token count.
-         */}
+      <Text
+        wrap="truncate"
+        backgroundColor={highlighted ? 'inactive' : undefined}
+        color={highlighted ? 'inverseText' : undefined}
+      >
+        <Text dimColor={!highlighted}>{contextSize}</Text>
         {isShowingCompactMessage ? (
           <>
             <Text>{' '}</Text>
-            <Text color="error">{AUTO_COMPACT_NOTICE}</Text>
+            <Text color={highlighted ? undefined : 'error'}>
+              {AUTO_COMPACT_NOTICE}
+            </Text>
           </>
         ) : isAboveWarningThreshold && isProactiveAutoCompactEnabled() ? (
           <>
             <Text>{' '}</Text>
-            <Text color="error">{'(Auto-compaction will occur soon)'}</Text>
+            <Text color={highlighted ? undefined : 'error'}>
+              {'(Auto-compaction will occur soon)'}
+            </Text>
           </>
         ) : displayUsage > 0 ? (
-          <Text dimColor>{` (${lastStable.current.pct}% available)`}</Text>
+          <Text dimColor={!highlighted}>{` (${lastStable.current.pct}% available)`}</Text>
         ) : null}
-        <Text dimColor>{` · ${effortValue ?? 'auto'}`}</Text>
+        <Text dimColor={!highlighted}>{` · ${effortValue ?? 'auto'}`}</Text>
       </Text>
     </Box>
   )
