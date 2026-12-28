@@ -197,7 +197,7 @@ let _createCount = 0
 let _prepareAt = 0
 // --- END ---
 
-// --- SCROLL PROFILING (bench/scroll-e2e.sh reads via getLastYogaMs) ---
+// --- SCROLL PROFILING (onFrame phases read these via getLastYogaMs/getLastCommitMs) ---
 // Set by onComputeLayout wrapper in ink.tsx; read by onRender for phases.
 let _lastYogaMs = 0
 let _lastCommitMs = 0

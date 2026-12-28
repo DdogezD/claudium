@@ -6370,9 +6370,10 @@ export function REPL({
                         ...result.attachments,
                         ...result.hookResults,
                       ]
-                      // Fullscreen 'from' keeps scrollback; 'up_to' must not
-                      // (old[0] unchanged + grown array means incremental
-                      // useLogMessages path, so boundary never persisted).
+                      // Fullscreen 'from' keeps pre-compact scrollback and
+                      // appends postCompact so useLogMessages detects the new
+                      // boundary; 'up_to' replaces the array (new first uuid)
+                      // so a full-array write persists the boundary.
                       // Find by uuid since old is raw REPL history and snipped
                       // entries can shift the projected messageIndex.
                       if (isFullscreenEnvEnabled() && direction === 'from') {
