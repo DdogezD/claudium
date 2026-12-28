@@ -133,8 +133,10 @@ function PreviewBoxBody({
         // Pad or truncate line to fit inner width (using visual width for unicode/emoji/CJK).
         // sliceAnsi handles ANSI escape codes correctly; stringWidth strips them before measuring.
         const lineWidth = stringWidth(line)
-        const displayLine =
-          lineWidth > innerWidth ? sliceAnsi(line, 0, innerWidth) : line
+        let displayLine = lineWidth > innerWidth ? sliceAnsi(line, 0, innerWidth) : line
+        if (stringWidth(displayLine) > innerWidth) {
+          displayLine = sliceAnsi(line, 0, innerWidth - 1)
+        }
         const padding = ' '.repeat(
           Math.max(0, innerWidth - stringWidth(displayLine)),
         )

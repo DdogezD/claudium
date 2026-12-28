@@ -468,17 +468,25 @@ export default class Output {
                 const from = x < clip.x1! ? clip.x1! - x : 0
                 const width = stringWidth(line)
                 const to = x + width > clip.x2! ? clip.x2! - x : width
-                let sliced = sliceAnsi(line, from, to)
-                // Wide chars (CJK, emoji) occupy 2 cells. When `to` lands
+                // When `from` lands inside a wide char (CJK, emoji),
+                // sliceAnsi skips the whole glyph. Pad its clipped half with
+                // spaces so the remaining glyphs stay in their columns.
+                const padLeft =
+                  from > 0 && from < width
+                    ? Math.max(0, stringWidth(sliceAnsi(line, 0, from)) - from)
+                    : 0
+                const end = Math.max(from, to - padLeft)
+                let sliced = sliceAnsi(line, from, end)
+                // Wide chars (CJK, emoji) occupy 2 cells. When `end` lands
                 // on the first cell of a wide char, sliceAnsi includes the
                 // entire glyph and the result overflows clip.x2 by one cell,
                 // writing a SpacerTail into the adjacent sibling. Re-slice
                 // one cell earlier; wide chars are exactly 2 cells, so a
                 // single retry always fits.
-                if (stringWidth(sliced) > to - from) {
-                  sliced = sliceAnsi(line, from, to - 1)
+                if (stringWidth(sliced) > end - from) {
+                  sliced = sliceAnsi(line, from, end - 1)
                 }
-                return sliced
+                return ' '.repeat(padLeft) + sliced
               })
 
               if (x < clip.x1!) {

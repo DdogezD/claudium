@@ -42,8 +42,8 @@ function embedTextInBorder(
   const textLength = stringWidth(text)
   const borderLength = borderLine.length
 
-  if (textLength >= borderLength - 2) {
-    return ['', text.substring(0, borderLength), '']
+  if (textLength > borderLength - 2) {
+    return [borderLine, '', '']
   }
 
   let position: number
