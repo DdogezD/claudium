@@ -4,6 +4,7 @@ import { getGlobalConfig, saveGlobalConfig } from '../utils/config.js'
 import { toError } from '../utils/errors.js'
 import { logError } from '../utils/log.js'
 import { applyConfigEnvironmentVariables } from '../utils/managedEnv.js'
+import { savePermissionMode } from '../utils/sessionStorage.js'
 import {
   permissionModeFromString,
   toExternalPermissionMode,
@@ -56,6 +57,16 @@ export function onChangeAppState({
   // in print.ts). The scattered callsites above need zero changes.
   const prevMode = oldState.toolPermissionContext.mode
   const newMode = newState.toolPermissionContext.mode
+  const prevPrePlanMode = oldState.toolPermissionContext.prePlanMode
+  const newPrePlanMode = newState.toolPermissionContext.prePlanMode
+  if (prevMode !== newMode || prevPrePlanMode !== newPrePlanMode) {
+    savePermissionMode(
+      newMode,
+      newMode === 'plan'
+        ? newPrePlanMode ?? prevPrePlanMode ?? 'default'
+        : undefined,
+    )
+  }
   if (prevMode !== newMode) {
     // CCR external_metadata must not receive internal-only mode names
     // (bubble, ungated auto). Externalize first — and skip

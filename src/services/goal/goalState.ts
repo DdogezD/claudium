@@ -12,6 +12,7 @@ import {
   onSessionSwitch,
 } from '../../bootstrap/state.js'
 import { createSignal } from '../../utils/signal.js'
+import { saveGoalState } from '../../utils/sessionStorage.js'
 
 export type GoalStatus = 'active' | 'completed' | 'paused'
 
@@ -107,7 +108,9 @@ export function setGoal(
     updatedAt: now,
     tokensAtStart: totalTokensSoFar(),
   }
-  goals.set(options?.sessionId ?? getSessionId(), goal)
+  const sessionId = options?.sessionId ?? getSessionId()
+  goals.set(sessionId, goal)
+  saveGoalState(goal, sessionId)
   goalChanged.emit()
   return goal
 }
@@ -116,7 +119,10 @@ export function clearGoal(
   sessionId: string = getSessionId(),
 ): boolean {
   const deleted = goals.delete(sessionId)
-  if (deleted) goalChanged.emit()
+  if (deleted) {
+    saveGoalState(null, sessionId)
+    goalChanged.emit()
+  }
   return deleted
 }
 
@@ -133,6 +139,7 @@ export function recordGoalCheck(
     updatedAt: Date.now(),
   }
   goals.set(sessionId, next)
+  saveGoalState(next, sessionId)
   goalChanged.emit()
   return next
 }
@@ -148,6 +155,7 @@ export function recordGoalContinuation(
     updatedAt: Date.now(),
   }
   goals.set(sessionId, next)
+  saveGoalState(next, sessionId)
   goalChanged.emit()
   return next
 }
@@ -164,6 +172,7 @@ export function setGoalLastReason(
     updatedAt: Date.now(),
   }
   goals.set(sessionId, next)
+  saveGoalState(next, sessionId)
   goalChanged.emit()
   return next
 }
@@ -181,6 +190,7 @@ export function completeGoal(
     updatedAt: Date.now(),
   }
   goals.set(sessionId, next)
+  saveGoalState(next, sessionId)
   goalChanged.emit()
   return next
 }
@@ -198,6 +208,7 @@ export function pauseGoal(
     updatedAt: Date.now(),
   }
   goals.set(sessionId, next)
+  saveGoalState(next, sessionId)
   goalChanged.emit()
   return next
 }
@@ -220,6 +231,21 @@ export function resumeGoal(
     updatedAt: Date.now(),
   }
   goals.set(sessionId, next)
+  saveGoalState(next, sessionId)
   goalChanged.emit()
   return next
+}
+
+/**
+ * Restore a persisted goal into the current process without writing it back.
+ * Completed goals are not revived; only active and paused goals survive a
+ * resume so a finished task does not restart its continuation loop.
+ */
+export function hydrateGoal(
+  sessionId: string = getSessionId(),
+  goal: GoalState | null | undefined,
+): void {
+  if (!goal || goal.status === 'completed') return
+  goals.set(sessionId, goal)
+  goalChanged.emit()
 }

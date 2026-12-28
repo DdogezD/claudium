@@ -2,7 +2,11 @@ import { feature } from 'bun:bundle'
 import { dirname } from 'path'
 import React from 'react'
 import { useTerminalSize } from 'src/hooks/useTerminalSize.js'
-import { getOriginalCwd, switchSession } from '../bootstrap/state.js'
+import {
+  getOriginalCwd,
+  handlePlanModeTransition,
+  switchSession,
+} from '../bootstrap/state.js'
 import type { Command } from '../commands.js'
 import { LogSelector } from '../components/LogSelector.js'
 import { Spinner } from '../components/Spinner.js'
@@ -15,7 +19,11 @@ import type {
   MCPServerConnection,
   ScopedMcpServerConfig,
 } from '../services/mcp/types.js'
-import { useAppState, useSetAppState } from '../state/AppState.js'
+import {
+  useAppState,
+  useAppStateStore,
+  useSetAppState,
+} from '../state/AppState.js'
 import type { Tool } from '../Tool.js'
 import type { AgentColorName } from '../tools/AgentTool/agentColorManager.js'
 import type { AgentDefinition } from '../tools/AgentTool/loadAgentsDir.js'
@@ -32,9 +40,11 @@ import { logError } from '../utils/log.js'
 import { createSystemMessage } from '../utils/messages.js'
 import {
   computeStandaloneAgentContext,
+  resolveRestoredPermissionContext,
   restoreAgentFromSession,
   restoreWorktreeForResume,
 } from '../utils/sessionRestore.js'
+import { hydrateGoal } from '../services/goal/goalState.js'
 import {
   adoptResumedSessionFile,
   enrichLogs,
@@ -44,6 +54,7 @@ import {
   recordContentReplacement,
   resetSessionFilePointer,
   restoreSessionMetadata,
+  savePermissionMode,
   type SessionLogResult,
 } from '../utils/sessionStorage.js'
 import type { ThinkingConfig } from '../utils/thinking.js'
@@ -81,6 +92,9 @@ type Props = {
   filterByPr?: boolean | number | string
   thinkingConfig: ThinkingConfig
   onTurnComplete?: (messages: Message[]) => void | Promise<void>
+  // True when the user passed an explicit CLI permission mode flag, which
+  // overrides any mode recorded in a resumed transcript.
+  permissionModeOverride?: boolean
 }
 
 export function ResumeConversation({
@@ -102,10 +116,12 @@ export function ResumeConversation({
   filterByPr,
   thinkingConfig,
   onTurnComplete,
+  permissionModeOverride = false,
 }: Props): React.ReactNode {
   const { rows } = useTerminalSize()
   const agentDefinitions = useAppState(s => s.agentDefinitions)
   const setAppState = useSetAppState()
+  const store = useAppStateStore()
   const [logs, setLogs] = React.useState<LogOption[]>([])
   const [loading, setLoading] = React.useState(true)
   const [resuming, setResuming] = React.useState(false)
@@ -269,13 +285,47 @@ export function ResumeConversation({
       void updateSessionName(result.agentName)
 
       restoreSessionMetadata(
-        forkSession ? { ...result, worktreeSession: undefined } : result,
+        forkSession
+          ? {
+              ...result,
+              worktreeSession: undefined,
+              goalState: undefined,
+              permissionMode: undefined,
+              prePlanMode: undefined,
+              planSlug: undefined,
+            }
+          : result,
+      )
+      const currentPermissionContext = store.getState().toolPermissionContext
+      const restoredPermissionContext = forkSession
+        ? currentPermissionContext
+        : resolveRestoredPermissionContext(currentPermissionContext, result, {
+            permissionModeOverride,
+          })
+      if (restoredPermissionContext.mode !== currentPermissionContext.mode) {
+        handlePlanModeTransition(
+          currentPermissionContext.mode,
+          restoredPermissionContext.mode,
+        )
+      }
+      if (restoredPermissionContext !== currentPermissionContext) {
+        setAppState(prev => ({
+          ...prev,
+          toolPermissionContext: restoredPermissionContext,
+        }))
+      }
+      savePermissionMode(
+        restoredPermissionContext.mode,
+        restoredPermissionContext.mode === 'plan'
+          ? restoredPermissionContext.prePlanMode ?? 'default'
+          : undefined,
       )
 
       if (!forkSession) {
         restoreWorktreeForResume(result.worktreeSession)
         if (result.sessionId) {
           adoptResumedSessionFile()
+          hydrateGoal(asSessionId(result.sessionId), result.goalState)
         }
       }
 
@@ -324,6 +374,7 @@ export function ResumeConversation({
         taskListId={taskListId}
         thinkingConfig={thinkingConfig}
         onTurnComplete={onTurnComplete}
+        permissionModeOverride={permissionModeOverride}
       />
     )
   }

@@ -32,6 +32,7 @@ import {
   clearSessionMetadata,
   getAgentTranscriptPath,
   resetSessionFilePointer,
+  savePermissionMode,
   saveWorktreeState,
 } from '../../utils/sessionStorage.js'
 import {
@@ -212,6 +213,15 @@ export async function clearConversation({
   const worktreeSession = getCurrentWorktreeSession()
   if (worktreeSession) {
     saveWorktreeState(worktreeSession)
+  }
+  const permissionContext = getAppState?.().toolPermissionContext
+  if (permissionContext) {
+    savePermissionMode(
+      permissionContext.mode,
+      permissionContext.mode === 'plan'
+        ? permissionContext.prePlanMode ?? 'default'
+        : undefined,
+    )
   }
 
   // Execute SessionStart hooks after clearing

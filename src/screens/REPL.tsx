@@ -68,6 +68,7 @@ import {
   getOriginalCwd,
   getProjectRoot,
   getSessionId,
+  handlePlanModeTransition,
   switchSession,
   setUsageStateForRestore,
   getTurnHookDurationMs,
@@ -363,9 +364,11 @@ import {
   getCurrentSessionTitle,
   isEphemeralToolProgress,
   isLoggableMessage,
+  savePermissionMode,
   saveWorktreeState,
   getAgentTranscript,
 } from '../utils/sessionStorage.js'
+import { hydrateGoal } from '../services/goal/goalState.js'
 import { deserializeMessages } from '../utils/conversationRecovery.js'
 import {
   extractReadFilesFromMessages,
@@ -398,6 +401,7 @@ import { recordAttributionSnapshot } from '../utils/sessionStorage.js'
 import {
   computeStandaloneAgentContext,
   restoreAgentFromSession,
+  resolveRestoredPermissionContext,
   restoreSessionStateFromLog,
   restoreWorktreeForResume,
   exitRestoredWorktree,
@@ -857,6 +861,9 @@ export type Props = {
   taskListId?: string
   // Thinking configuration to use when thinking is enabled
   thinkingConfig: ThinkingConfig
+  // True when the user passed an explicit CLI permission mode flag, which
+  // overrides any mode recorded in a resumed transcript.
+  permissionModeOverride?: boolean
 }
 export type Screen = 'prompt' | 'transcript'
 export function REPL({
@@ -882,6 +889,7 @@ export function REPL({
   disableSlashCommands = false,
   taskListId,
   thinkingConfig,
+  permissionModeOverride = false,
 }: Props): React.ReactNode {
   const isRemoteSession = false
 
@@ -2254,7 +2262,43 @@ export function REPL({
         // a session without an agent name would inherit the previous session's
         // cached name and write it to the wrong transcript on first message.
         clearSessionMetadata()
-        restoreSessionMetadata(log)
+        restoreSessionMetadata(
+          entrypoint === 'fork'
+            ? {
+                ...log,
+                worktreeSession: undefined,
+                goalState: undefined,
+                permissionMode: undefined,
+                prePlanMode: undefined,
+                planSlug: undefined,
+              }
+            : log,
+        )
+        const currentPermissionContext = store.getState().toolPermissionContext
+        const restoredPermissionContext =
+          entrypoint === 'fork'
+            ? currentPermissionContext
+            : resolveRestoredPermissionContext(currentPermissionContext, log, {
+                permissionModeOverride,
+              })
+        if (restoredPermissionContext.mode !== currentPermissionContext.mode) {
+          handlePlanModeTransition(
+            currentPermissionContext.mode,
+            restoredPermissionContext.mode,
+          )
+        }
+        if (restoredPermissionContext !== currentPermissionContext) {
+          setAppState(prev => ({
+            ...prev,
+            toolPermissionContext: restoredPermissionContext,
+          }))
+        }
+        savePermissionMode(
+          restoredPermissionContext.mode,
+          restoredPermissionContext.mode === 'plan'
+            ? restoredPermissionContext.prePlanMode ?? 'default'
+            : undefined,
+        )
         // Resumed sessions shouldn't re-title from mid-conversation context
         // (same reasoning as the useRef seed), and the previous session's
         // Haiku title shouldn't carry over.
@@ -2275,6 +2319,7 @@ export function REPL({
           exitRestoredWorktree()
           restoreWorktreeForResume(log.worktreeSession)
           adoptResumedSessionFile()
+          hydrateGoal(asSessionId(sessionId), log.goalState)
         } else {
           // Fork: same re-persist as /clear (conversation.ts). The clear
           // above wiped currentSessionWorktree, forkLog doesn't carry it,
@@ -2282,8 +2327,6 @@ export function REPL({
           const ws = getCurrentWorktreeSession()
           if (ws) saveWorktreeState(ws)
         }
-
-        // Persist the current mode so future resumes know what mode this session was in
 
         // Restore target session's usage from the data we read earlier
         if (targetSessionCosts) {
@@ -2322,7 +2365,7 @@ export function REPL({
         throw error
       }
     },
-    [resetLoadingState, setAppState],
+    [permissionModeOverride, resetLoadingState, setAppState, store],
   )
 
   // Lazy init: useRef(createX()) would call createX on every render and

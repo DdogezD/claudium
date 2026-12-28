@@ -468,6 +468,10 @@ export async function loadConversationForResume(
   tag?: string
   mode?: 'coordinator' | 'normal'
   worktreeSession?: PersistedWorktreeSession | null
+  goalState?: import('../services/goal/goalState.js').GoalState | null
+  permissionMode?: import('../types/permissions.js').PermissionMode
+  prePlanMode?: import('../types/permissions.js').PermissionMode
+  planSlug?: string
   prNumber?: number
   prUrl?: string
   prRepository?: string
@@ -565,6 +569,10 @@ export async function loadConversationForResume(
       tag: log?.tag,
       mode: log?.mode,
       worktreeSession: log?.worktreeSession,
+      goalState: log?.goalState,
+      permissionMode: log?.permissionMode,
+      prePlanMode: log?.prePlanMode,
+      planSlug: log?.planSlug,
       prNumber: log?.prNumber,
       prUrl: log?.prUrl,
       prRepository: log?.prRepository,

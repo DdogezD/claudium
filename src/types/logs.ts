@@ -1,6 +1,8 @@
 import type { UUID } from 'crypto'
 import type { FileHistorySnapshot } from 'src/utils/fileHistory.js'
 import type { ContentReplacementRecord } from 'src/utils/toolResultStorage.js'
+import type { GoalState } from 'src/services/goal/goalState.js'
+import type { PermissionMode } from './permissions.js'
 import type { AgentId } from './ids.js'
 import type { Message } from './message.js'
 import type { QueueOperationMessage } from './messageQueueTypes.js'
@@ -49,6 +51,10 @@ export type LogOption = {
   prRepository?: string // Repository in "owner/repo" format
   mode?: 'coordinator' | 'normal' // Session mode for coordinator/normal detection
   worktreeSession?: PersistedWorktreeSession | null // Worktree state at session end (null = exited, undefined = never entered)
+  goalState?: GoalState | null // Session goal at session end (null = cleared, undefined = never set)
+  permissionMode?: PermissionMode // Permission mode at session end
+  prePlanMode?: PermissionMode // Mode to restore when leaving plan mode
+  planSlug?: string // Plan file slug at session end (used to recover the plan on resume)
   contentReplacements?: ContentReplacementRecord[] // Replacement decisions for resume reconstruction
 }
 
@@ -138,6 +144,25 @@ export type ModeEntry = {
   type: 'mode'
   sessionId: UUID
   mode: 'coordinator' | 'normal'
+}
+
+export type GoalStateEntry = {
+  type: 'goal-state'
+  sessionId: UUID
+  goal: GoalState | null
+}
+
+export type PermissionModeEntry = {
+  type: 'permission-mode'
+  sessionId: UUID
+  mode: PermissionMode
+  prePlanMode?: PermissionMode
+}
+
+export type PlanSlugEntry = {
+  type: 'plan-slug'
+  sessionId: UUID
+  slug: string
 }
 
 /**
@@ -305,6 +330,9 @@ export type Entry =
   | QueueOperationMessage
   | ModeEntry
   | WorktreeStateEntry
+  | GoalStateEntry
+  | PermissionModeEntry
+  | PlanSlugEntry
   | ContentReplacementEntry
   | ContextCollapseCommitEntry
   | ContextCollapseSnapshotEntry

@@ -165,6 +165,7 @@ import {
   recordAttributionSnapshot,
   saveAgentSetting,
   saveAiGeneratedTitle,
+  savePermissionMode,
   restoreSessionMetadata,
 } from 'src/utils/sessionStorage.js'
 import { incrementPromptCount } from 'src/utils/commitAttribution.js'
@@ -224,6 +225,7 @@ import { modelSupportsAdaptiveThinking } from 'src/utils/thinking.js'
 import { modelSupportsAutoMode } from 'src/utils/betas.js'
 import {
   getSessionId,
+  handlePlanModeTransition,
   setMainLoopModelOverride,
   setMainThreadAgentType,
   switchSession,
@@ -247,9 +249,11 @@ import {
   fileHistoryGetDiffStats,
 } from 'src/utils/fileHistory.js'
 import {
+  resolveRestoredPermissionContext,
   restoreAgentFromSession,
   restoreSessionStateFromLog,
 } from 'src/utils/sessionRestore.js'
+import { hydrateGoal } from 'src/services/goal/goalState.js'
 import { SandboxManager } from 'src/utils/sandbox/sandbox-adapter.js'
 import {
   headlessProfilerStartTurn,
@@ -414,6 +418,7 @@ export async function runHeadless(
     rewindFiles: string | undefined
     agent: string | undefined
     workload: string | undefined
+    permissionModeOverride?: boolean
     setupTrigger?: 'init' | 'maintenance' | undefined
     sessionStartHooksPromise?: ReturnType<typeof processSessionStartHooks>
     setSDKStatus?: (status: SDKStatus) => void
@@ -558,12 +563,13 @@ export async function runHeadless(
     messages: initialMessages,
     turnInterruptionState,
     agentSetting: resumedAgentSetting,
-  } = await loadInitialMessages(setAppState, {
+  } = await loadInitialMessages(getAppState, setAppState, {
     continue: options.continue,
     resume: options.resume,
     resumeSessionAt: options.resumeSessionAt,
     forkSession: options.forkSession,
     outputFormat: options.outputFormat,
+    permissionModeOverride: options.permissionModeOverride,
     sessionStartHooksPromise: options.sessionStartHooksPromise,
     restoredWorkerState: structuredIO.restoredWorkerState,
   })
@@ -3942,6 +3948,7 @@ type LoadInitialMessagesResult = {
 }
 
 async function loadInitialMessages(
+  getAppState: () => AppState,
   setAppState: (f: (prev: AppState) => AppState) => void,
   options: {
     continue: boolean | undefined
@@ -3949,6 +3956,7 @@ async function loadInitialMessages(
     resumeSessionAt: string | undefined
     forkSession: boolean | undefined
     outputFormat: string | undefined
+    permissionModeOverride?: boolean
     sessionStartHooksPromise?: ReturnType<typeof processSessionStartHooks>
     restoredWorkerState: Promise<SessionExternalMetadata | null>
   },
@@ -3980,9 +3988,43 @@ async function loadInitialMessages(
         // Restore session metadata so it's re-appended on exit via reAppendSessionMetadata
         restoreSessionMetadata(
           options.forkSession
-            ? { ...result, worktreeSession: undefined }
+            ? {
+                ...result,
+                worktreeSession: undefined,
+                goalState: undefined,
+                permissionMode: undefined,
+                prePlanMode: undefined,
+                planSlug: undefined,
+              }
             : result,
         )
+        const currentPermissionContext = getAppState().toolPermissionContext
+        const restoredPermissionContext = options.forkSession
+          ? currentPermissionContext
+          : resolveRestoredPermissionContext(currentPermissionContext, result, {
+              permissionModeOverride: options.permissionModeOverride,
+            })
+        if (restoredPermissionContext.mode !== currentPermissionContext.mode) {
+          handlePlanModeTransition(
+            currentPermissionContext.mode,
+            restoredPermissionContext.mode,
+          )
+        }
+        if (restoredPermissionContext !== currentPermissionContext) {
+          setAppState(prev => ({
+            ...prev,
+            toolPermissionContext: restoredPermissionContext,
+          }))
+        }
+        savePermissionMode(
+          restoredPermissionContext.mode,
+          restoredPermissionContext.mode === 'plan'
+            ? restoredPermissionContext.prePlanMode ?? 'default'
+            : undefined,
+        )
+        if (!options.forkSession) {
+          hydrateGoal(result.sessionId ?? getSessionId(), result.goalState)
+        }
 
         return {
           messages: result.messages,
@@ -4074,9 +4116,43 @@ async function loadInitialMessages(
       // Restore session metadata so it's re-appended on exit via reAppendSessionMetadata
       restoreSessionMetadata(
         options.forkSession
-          ? { ...result, worktreeSession: undefined }
+          ? {
+              ...result,
+              worktreeSession: undefined,
+              goalState: undefined,
+              permissionMode: undefined,
+              prePlanMode: undefined,
+              planSlug: undefined,
+            }
           : result,
       )
+      const currentPermissionContext = getAppState().toolPermissionContext
+      const restoredPermissionContext = options.forkSession
+        ? currentPermissionContext
+        : resolveRestoredPermissionContext(currentPermissionContext, result, {
+            permissionModeOverride: options.permissionModeOverride,
+          })
+      if (restoredPermissionContext.mode !== currentPermissionContext.mode) {
+        handlePlanModeTransition(
+          currentPermissionContext.mode,
+          restoredPermissionContext.mode,
+        )
+      }
+      if (restoredPermissionContext !== currentPermissionContext) {
+        setAppState(prev => ({
+          ...prev,
+          toolPermissionContext: restoredPermissionContext,
+        }))
+      }
+      savePermissionMode(
+        restoredPermissionContext.mode,
+        restoredPermissionContext.mode === 'plan'
+          ? restoredPermissionContext.prePlanMode ?? 'default'
+          : undefined,
+      )
+      if (!options.forkSession) {
+        hydrateGoal(result.sessionId ?? getSessionId(), result.goalState)
+      }
 
       return {
         messages: result.messages,

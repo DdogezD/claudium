@@ -31,6 +31,8 @@ import {
 import { builtInCommandNames } from '../commands.js'
 import { COMMAND_NAME_TAG } from '../constants/xml.js'
 import { REPL_TOOL_NAME } from '../tools/REPLTool/constants.js'
+import type { GoalState } from '../services/goal/goalState.js'
+import type { PermissionMode } from '../types/permissions.js'
 import {
   type AgentId,
   asAgentId,
@@ -91,6 +93,18 @@ import { validateUuid } from './uuid.js'
 // Cache MACRO.VERSION at module level to work around bun --define bug in async contexts
 // See: https://github.com/oven-sh/bun/issues/26168
 const VERSION = typeof MACRO !== 'undefined' ? MACRO.VERSION : 'unknown'
+
+function shouldSkipTranscriptPersistence(): boolean {
+  const allowTestPersistence = isEnvTruthy(
+    process.env.TEST_ENABLE_SESSION_PERSISTENCE,
+  )
+  return (
+    (getNodeEnv() === 'test' && !allowTestPersistence) ||
+    getSettings_DEPRECATED()?.cleanupPeriodDays === 0 ||
+    isSessionPersistenceDisabled() ||
+    isEnvTruthy(process.env.CLAUDE_CODE_SKIP_PROMPT_HISTORY)
+  )
+}
 
 type MessageRetractionEntry = {
   type: 'message_retraction'
@@ -448,7 +462,11 @@ class Project {
   // object = currently in worktree. reAppendSessionMetadata writes null so
   // --resume knows the session exited (vs. crashed while inside).
   currentSessionWorktree: PersistedWorktreeSession | null | undefined
+  currentSessionGoal: GoalState | null | undefined
+  currentSessionPermissionMode: PermissionMode | undefined
+  currentSessionPrePlanMode: PermissionMode | undefined
   currentSessionPrNumber: number | undefined
+  currentSessionPlanSlug: string | undefined
   currentSessionPrUrl: string | undefined
   currentSessionPrRepository: string | undefined
 
@@ -783,6 +801,32 @@ class Project {
         sessionId,
       })
     }
+    if (this.currentSessionGoal !== undefined) {
+      appendEntryToFile(this.sessionFile, {
+        type: 'goal-state',
+        goal: this.currentSessionGoal,
+        sessionId,
+      })
+    }
+    if (this.currentSessionPermissionMode !== undefined) {
+      appendEntryToFile(this.sessionFile, {
+        type: 'permission-mode',
+        mode: this.currentSessionPermissionMode,
+        ...(this.currentSessionPrePlanMode !== undefined
+          ? { prePlanMode: this.currentSessionPrePlanMode }
+          : {}),
+        sessionId,
+      })
+    }
+    const planSlug =
+      getPlanSlugCache().get(sessionId) ?? this.currentSessionPlanSlug
+    if (planSlug) {
+      appendEntryToFile(this.sessionFile, {
+        type: 'plan-slug',
+        slug: planSlug,
+        sessionId,
+      })
+    }
     if (
       this.currentSessionPrNumber !== undefined &&
       this.currentSessionPrUrl &&
@@ -914,15 +958,7 @@ class Project {
    * test sessions don't pollute the user's --resume list.
    */
   private shouldSkipPersistence(): boolean {
-    const allowTestPersistence = isEnvTruthy(
-      process.env.TEST_ENABLE_SESSION_PERSISTENCE,
-    )
-    return (
-      (getNodeEnv() === 'test' && !allowTestPersistence) ||
-      getSettings_DEPRECATED()?.cleanupPeriodDays === 0 ||
-      isSessionPersistenceDisabled() ||
-      isEnvTruthy(process.env.CLAUDE_CODE_SKIP_PROMPT_HISTORY)
-    )
+    return shouldSkipTranscriptPersistence()
   }
 
   /**
@@ -1154,6 +1190,12 @@ class Project {
       // Mode entries can always be appended
       void this.enqueueWrite(sessionFile, entry)
     } else if (entry.type === 'worktree-state') {
+      void this.enqueueWrite(sessionFile, entry)
+    } else if (entry.type === 'goal-state') {
+      void this.enqueueWrite(sessionFile, entry)
+    } else if (entry.type === 'permission-mode') {
+      void this.enqueueWrite(sessionFile, entry)
+    } else if (entry.type === 'plan-slug') {
       void this.enqueueWrite(sessionFile, entry)
     } else if (entry.type === 'content-replacement') {
       // Content replacement records can always be appended. Subagent records
@@ -2043,6 +2085,10 @@ export async function loadTranscriptFromFile(
       leafUuids,
       contentReplacements,
       worktreeStates,
+      goalStates,
+      permissionModes,
+      prePlanModes,
+      planSlugs,
     } = await loadTranscriptFile(filePath)
 
     if (messages.size === 0) {
@@ -2088,6 +2134,10 @@ export async function loadTranscriptFromFile(
       worktreeSession: worktreeStates.has(sessionId)
         ? worktreeStates.get(sessionId)
         : undefined,
+      goalState: goalStates.get(sessionId),
+      permissionMode: permissionModes.get(sessionId),
+      prePlanMode: prePlanModes.get(sessionId),
+      planSlug: planSlugs.get(sessionId),
     }
   }
 
@@ -2486,6 +2536,10 @@ export function restoreSessionMetadata(meta: {
   agentSetting?: string
   mode?: 'coordinator' | 'normal'
   worktreeSession?: PersistedWorktreeSession | null
+  goalState?: GoalState | null
+  permissionMode?: PermissionMode
+  prePlanMode?: PermissionMode
+  planSlug?: string
   prNumber?: number
   prUrl?: string
   prRepository?: string
@@ -2501,6 +2555,16 @@ export function restoreSessionMetadata(meta: {
   if (meta.mode) project.currentSessionMode = meta.mode
   if (meta.worktreeSession !== undefined)
     project.currentSessionWorktree = meta.worktreeSession
+  if (meta.goalState !== undefined)
+    project.currentSessionGoal = meta.goalState
+  if (meta.permissionMode !== undefined) {
+    project.currentSessionPermissionMode = meta.permissionMode
+    project.currentSessionPrePlanMode = meta.prePlanMode
+  }
+  if (meta.planSlug !== undefined) {
+    project.currentSessionPlanSlug = meta.planSlug
+    getPlanSlugCache().set(getSessionId(), meta.planSlug)
+  }
   if (meta.prNumber !== undefined)
     project.currentSessionPrNumber = meta.prNumber
   if (meta.prUrl) project.currentSessionPrUrl = meta.prUrl
@@ -2522,6 +2586,10 @@ export function clearSessionMetadata(): void {
   project.currentSessionAgentSetting = undefined
   project.currentSessionMode = undefined
   project.currentSessionWorktree = undefined
+  project.currentSessionGoal = undefined
+  project.currentSessionPermissionMode = undefined
+  project.currentSessionPrePlanMode = undefined
+  project.currentSessionPlanSlug = undefined
   project.currentSessionPrNumber = undefined
   project.currentSessionPrUrl = undefined
   project.currentSessionPrRepository = undefined
@@ -2638,6 +2706,86 @@ export function saveWorktreeState(
 }
 
 /**
+ * Cache the session permission mode and persist it for --resume. `plan` mode
+ * and the mode to return to on exit (prePlanMode) survive crashes, exits and
+ * resumes. Cache-only when the session file has not been materialized yet.
+ */
+export function savePermissionMode(
+  mode: PermissionMode,
+  prePlanMode?: PermissionMode,
+): void {
+  const project = getProject()
+  const normalizedPrePlanMode = mode === 'plan' ? prePlanMode : undefined
+  if (
+    project.currentSessionPermissionMode === mode &&
+    project.currentSessionPrePlanMode === normalizedPrePlanMode
+  ) {
+    return
+  }
+  project.currentSessionPermissionMode = mode
+  project.currentSessionPrePlanMode = normalizedPrePlanMode
+  if (project.sessionFile && !shouldSkipTranscriptPersistence()) {
+    appendEntryToFile(project.sessionFile, {
+      type: 'permission-mode',
+      mode,
+      ...(normalizedPrePlanMode !== undefined
+        ? { prePlanMode: normalizedPrePlanMode }
+        : {}),
+      sessionId: getSessionId() as UUID,
+    })
+  }
+}
+
+/**
+ * Cache the plan slug for the current session and persist it so a resume can
+ * recover the plan even when the session crashed before another message.
+ */
+export function savePlanSlug(
+  slug: string,
+  sessionId: string = getSessionId(),
+): void {
+  if (sessionId !== getSessionId()) return
+  const project = getProject()
+  if (
+    project.currentSessionPlanSlug === slug &&
+    getPlanSlugCache().get(sessionId) === slug
+  ) {
+    return
+  }
+  project.currentSessionPlanSlug = slug
+  if (project.sessionFile && !shouldSkipTranscriptPersistence()) {
+    appendEntryToFile(project.sessionFile, {
+      type: 'plan-slug',
+      slug,
+      sessionId: getSessionId() as UUID,
+    })
+  }
+}
+
+/**
+ * Cache the session goal state and persist it for --resume. Active, paused
+ * and completed goals are all written so the transcript reflects the latest
+ * status; null records that the goal was cleared. Cache-only when the
+ * session file has not been materialized yet (reAppendSessionMetadata
+ * writes it on the first message).
+ */
+export function saveGoalState(
+  goal: GoalState | null,
+  sessionId: string = getSessionId(),
+): void {
+  if (sessionId !== getSessionId()) return
+  const project = getProject()
+  project.currentSessionGoal = goal
+  if (project.sessionFile && !shouldSkipTranscriptPersistence()) {
+    appendEntryToFile(project.sessionFile, {
+      type: 'goal-state',
+      goal,
+      sessionId: getSessionId() as UUID,
+    })
+  }
+}
+
+/**
  * Extracts the session ID from a log.
  * For lite logs, uses the sessionId field directly.
  * For full logs, extracts from the first message.
@@ -2690,6 +2838,10 @@ export async function loadFullLog(log: LogOption): Promise<LogOption> {
       prRepositories,
       modes,
       worktreeStates,
+      goalStates,
+      permissionModes,
+      prePlanModes,
+      planSlugs,
       fileHistorySnapshots,
       attributionSnapshots,
       contentReplacements,
@@ -2736,6 +2888,14 @@ export async function loadFullLog(log: LogOption): Promise<LogOption> {
         sessionId && worktreeStates.has(sessionId)
           ? worktreeStates.get(sessionId)
           : log.worktreeSession,
+      goalState: sessionId ? goalStates.get(sessionId) : log.goalState,
+      permissionMode: sessionId
+        ? permissionModes.get(sessionId)
+        : log.permissionMode,
+      prePlanMode: sessionId
+        ? prePlanModes.get(sessionId)
+        : log.prePlanMode,
+      planSlug: sessionId ? planSlugs.get(sessionId) : log.planSlug,
       prNumber: sessionId ? prNumbers.get(sessionId) : log.prNumber,
       prUrl: sessionId ? prUrls.get(sessionId) : log.prUrl,
       prRepository: sessionId
@@ -2837,6 +2997,9 @@ const METADATA_TYPE_MARKERS = [
   '"type":"agent-setting"',
   '"type":"mode"',
   '"type":"worktree-state"',
+  '"type":"goal-state"',
+  '"type":"permission-mode"',
+  '"type":"plan-slug"',
   '"type":"pr-link"',
   '"type":"message_retraction"',
 ]
@@ -3203,6 +3366,10 @@ export async function loadTranscriptFile(
   prRepositories: Map<UUID, string>
   modes: Map<UUID, string>
   worktreeStates: Map<UUID, PersistedWorktreeSession | null>
+  goalStates: Map<UUID, GoalState | null>
+  permissionModes: Map<UUID, PermissionMode>
+  prePlanModes: Map<UUID, PermissionMode>
+  planSlugs: Map<UUID, string>
   fileHistorySnapshots: Map<UUID, FileHistorySnapshotMessage>
   attributionSnapshots: Map<UUID, AttributionSnapshotMessage>
   contentReplacements: Map<UUID, ContentReplacementRecord[]>
@@ -3223,6 +3390,10 @@ export async function loadTranscriptFile(
   const prRepositories = new Map<UUID, string>()
   const modes = new Map<UUID, string>()
   const worktreeStates = new Map<UUID, PersistedWorktreeSession | null>()
+  const goalStates = new Map<UUID, GoalState | null>()
+  const permissionModes = new Map<UUID, PermissionMode>()
+  const prePlanModes = new Map<UUID, PermissionMode>()
+  const planSlugs = new Map<UUID, string>()
   const fileHistorySnapshots = new Map<UUID, FileHistorySnapshotMessage>()
   const attributionSnapshots = new Map<UUID, AttributionSnapshotMessage>()
   const contentReplacements = new Map<UUID, ContentReplacementRecord[]>()
@@ -3326,6 +3497,17 @@ export async function loadTranscriptFile(
           modes.set(entry.sessionId, entry.mode)
         } else if (entry.type === 'worktree-state' && entry.sessionId) {
           worktreeStates.set(entry.sessionId, entry.worktreeSession)
+        } else if (entry.type === 'goal-state' && entry.sessionId) {
+          goalStates.set(entry.sessionId, entry.goal)
+        } else if (entry.type === 'permission-mode' && entry.sessionId) {
+          permissionModes.set(entry.sessionId, entry.mode)
+          if (entry.mode === 'plan' && entry.prePlanMode !== undefined) {
+            prePlanModes.set(entry.sessionId, entry.prePlanMode)
+          } else {
+            prePlanModes.delete(entry.sessionId)
+          }
+        } else if (entry.type === 'plan-slug' && entry.sessionId) {
+          planSlugs.set(entry.sessionId, entry.slug)
         } else if (entry.type === 'pr-link' && entry.sessionId) {
           prNumbers.set(entry.sessionId, entry.prNumber)
           prUrls.set(entry.sessionId, entry.prUrl)
@@ -3399,6 +3581,17 @@ export async function loadTranscriptFile(
         modes.set(entry.sessionId, entry.mode)
       } else if (entry.type === 'worktree-state' && entry.sessionId) {
         worktreeStates.set(entry.sessionId, entry.worktreeSession)
+      } else if (entry.type === 'goal-state' && entry.sessionId) {
+        goalStates.set(entry.sessionId, entry.goal)
+      } else if (entry.type === 'permission-mode' && entry.sessionId) {
+        permissionModes.set(entry.sessionId, entry.mode)
+        if (entry.mode === 'plan' && entry.prePlanMode !== undefined) {
+          prePlanModes.set(entry.sessionId, entry.prePlanMode)
+        } else {
+          prePlanModes.delete(entry.sessionId)
+        }
+      } else if (entry.type === 'plan-slug' && entry.sessionId) {
+        planSlugs.set(entry.sessionId, entry.slug)
       } else if (entry.type === 'pr-link' && entry.sessionId) {
         prNumbers.set(entry.sessionId, entry.prNumber)
         prUrls.set(entry.sessionId, entry.prUrl)
@@ -3551,6 +3744,10 @@ export async function loadTranscriptFile(
     prRepositories,
     modes,
     worktreeStates,
+    goalStates,
+    permissionModes,
+    prePlanModes,
+    planSlugs,
     fileHistorySnapshots,
     attributionSnapshots,
     contentReplacements,
@@ -3571,6 +3768,10 @@ async function loadSessionFile(sessionId: UUID): Promise<{
   tags: Map<UUID, string>
   agentSettings: Map<UUID, string>
   worktreeStates: Map<UUID, PersistedWorktreeSession | null>
+  goalStates: Map<UUID, GoalState | null>
+  permissionModes: Map<UUID, PermissionMode>
+  prePlanModes: Map<UUID, PermissionMode>
+  planSlugs: Map<UUID, string>
   fileHistorySnapshots: Map<UUID, FileHistorySnapshotMessage>
   attributionSnapshots: Map<UUID, AttributionSnapshotMessage>
   contentReplacements: Map<UUID, ContentReplacementRecord[]>
@@ -3626,6 +3827,10 @@ export async function getLastSessionLog(
     tags,
     agentSettings,
     worktreeStates,
+    goalStates,
+    permissionModes,
+    prePlanModes,
+    planSlugs,
     fileHistorySnapshots,
     attributionSnapshots,
     contentReplacements,
@@ -3670,6 +3875,10 @@ export async function getLastSessionLog(
       contentReplacements.get(sessionId) ?? [],
     ),
     worktreeSession: worktreeStates.get(sessionId),
+    goalState: goalStates.get(sessionId),
+    permissionMode: permissionModes.get(sessionId),
+    prePlanMode: prePlanModes.get(sessionId),
+    planSlug: planSlugs.get(sessionId),
     contextCollapseCommits: contextCollapseCommits.filter(
       e => e.sessionId === sessionId,
     ),
@@ -4360,6 +4569,10 @@ export async function loadAllLogsFromSessionFile(
     prUrls,
     prRepositories,
     modes,
+    goalStates,
+    permissionModes,
+    prePlanModes,
+    planSlugs,
     fileHistorySnapshots,
     attributionSnapshots,
     contentReplacements,
@@ -4422,6 +4635,10 @@ export async function loadAllLogsFromSessionFile(
       agentColor: agentColors.get(sessionId),
       agentSetting: agentSettings.get(sessionId),
       mode: modes.get(sessionId) as LogOption['mode'],
+      goalState: goalStates.get(sessionId),
+      permissionMode: permissionModes.get(sessionId),
+      prePlanMode: prePlanModes.get(sessionId),
+      planSlug: planSlugs.get(sessionId),
       prNumber: prNumbers.get(sessionId),
       prUrl: prUrls.get(sessionId),
       prRepository: prRepositories.get(sessionId),

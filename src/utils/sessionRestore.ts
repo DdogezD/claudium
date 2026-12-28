@@ -4,6 +4,7 @@ import { dirname } from 'path'
 import {
   getMainLoopModelOverride,
   getSessionId,
+  handlePlanModeTransition,
   setMainLoopModelOverride,
   setMainThreadAgentType,
   setOriginalCwd,
@@ -11,6 +12,7 @@ import {
 } from '../bootstrap/state.js'
 import { clearSystemPromptSections } from '../constants/systemPromptSections.js'
 import { restoreUsageStateForSession } from '../usage-tracker.js'
+import { hydrateGoal } from '../services/goal/goalState.js'
 import type { AppState } from '../state/AppState.js'
 import type { AgentColorName } from '../tools/AgentTool/agentColorManager.js'
 import {
@@ -26,6 +28,10 @@ import type {
   PersistedWorktreeSession,
 } from '../types/logs.js'
 import type { Message } from '../types/message.js'
+import type {
+  PermissionMode,
+  ToolPermissionContext,
+} from '../types/permissions.js'
 import { renameRecordingForSession } from './asciicast.js'
 import { clearMemoryFileCaches } from './claudemd.js'
 import type { AttributionState } from './commitAttribution.js'
@@ -44,6 +50,7 @@ import {
   resetSessionFilePointer,
   restoreSessionMetadata,
   saveMode,
+  savePermissionMode,
   saveWorktreeState,
 } from './sessionStorage.js'
 import { isTodoV2Enabled } from './tasks.js'
@@ -119,6 +126,61 @@ export function restoreSessionStateFromLog(
         todos: { ...prev.todos, [agentId]: todos },
       }))
     }
+  }
+}
+
+/**
+ * Resolve the permission context to use after resuming a session.
+ *
+ * Restores the permission mode (and the mode to return to when leaving plan
+ * mode) recorded in the transcript, unless an explicit CLI flag overrides it.
+ * Restored plan mode without a recorded pre-plan mode falls back to default;
+ * non-plan modes clear any stale plan-mode fields.
+ */
+export function resolveRestoredPermissionContext(
+  context: AppState['toolPermissionContext'],
+  restored: {
+    permissionMode?: PermissionMode
+    prePlanMode?: PermissionMode
+  },
+  options: { permissionModeOverride?: boolean } = {},
+): AppState['toolPermissionContext'] {
+  if (options.permissionModeOverride || !restored.permissionMode) {
+    return context
+  }
+  const mode = restored.permissionMode
+  if (mode === 'plan') {
+    const prePlanMode =
+      restored.prePlanMode && restored.prePlanMode !== 'plan'
+        ? restored.prePlanMode
+        : 'default'
+    const bypassInPlanMode = prePlanMode === 'bypassPermissions'
+    if (
+      context.mode === mode &&
+      context.prePlanMode === prePlanMode &&
+      !!context.bypassInPlanMode === bypassInPlanMode
+    ) {
+      return context
+    }
+    return {
+      ...context,
+      mode,
+      prePlanMode,
+      bypassInPlanMode: bypassInPlanMode ? true : undefined,
+    }
+  }
+  if (
+    context.mode === mode &&
+    context.prePlanMode === undefined &&
+    !context.bypassInPlanMode
+  ) {
+    return context
+  }
+  return {
+    ...context,
+    mode,
+    prePlanMode: undefined,
+    bypassInPlanMode: undefined,
   }
 }
 
@@ -262,6 +324,10 @@ type ResumeLoadResult = {
   tag?: string
   mode?: 'coordinator' | 'normal'
   worktreeSession?: PersistedWorktreeSession | null
+  goalState?: import('../services/goal/goalState.js').GoalState | null
+  permissionMode?: PermissionMode
+  prePlanMode?: PermissionMode
+  planSlug?: string
   prNumber?: number
   prUrl?: string
   prRepository?: string
@@ -374,6 +440,7 @@ export async function processResumedConversation(
     currentCwd: string
     cliAgents: AgentDefinition[]
     initialState: AppState
+    permissionModeOverride?: boolean
   },
 ): Promise<ProcessedResume> {
   // Match coordinator/normal mode to the resumed session
@@ -415,10 +482,39 @@ export async function processResumedConversation(
   // would delete a worktree the original session still references — so
   // strip worktreeSession from the fork path so the cache stays unset.
   restoreSessionMetadata(
-    opts.forkSession ? { ...result, worktreeSession: undefined } : result,
+    opts.forkSession
+      ? {
+          ...result,
+          worktreeSession: undefined,
+          goalState: undefined,
+          permissionMode: undefined,
+          prePlanMode: undefined,
+          planSlug: undefined,
+        }
+      : result,
+  )
+
+  const currentPermissionContext = context.initialState.toolPermissionContext
+  const restoredPermissionContext = opts.forkSession
+    ? currentPermissionContext
+    : resolveRestoredPermissionContext(currentPermissionContext, result, {
+        permissionModeOverride: context.permissionModeOverride,
+      })
+  if (restoredPermissionContext !== currentPermissionContext) {
+    handlePlanModeTransition(
+      currentPermissionContext.mode,
+      restoredPermissionContext.mode,
+    )
+  }
+  savePermissionMode(
+    restoredPermissionContext.mode,
+    restoredPermissionContext.mode === 'plan'
+      ? restoredPermissionContext.prePlanMode ?? 'default'
+      : undefined,
   )
 
   if (!opts.forkSession) {
+    hydrateGoal(asSessionId(opts.sessionIdOverride ?? result.sessionId ?? getSessionId()), result.goalState)
     // Cd back into the worktree the session was in when it last exited.
     // Done after restoreSessionMetadata (which caches the worktree state
     // from the transcript) so if the directory is gone we can override
@@ -446,8 +542,6 @@ export async function processResumedConversation(
       context.mainThreadAgentDefinition,
       context.agentDefinitions,
     )
-
-  // Persist the current mode so future resumes know what mode this session was in
 
   // Compute initial state before render (per CLAUDE.md guidelines)
   const restoredAttribution = opts.includeAttribution
@@ -479,6 +573,7 @@ export async function processResumedConversation(
       ...(resumedAgentType && { agent: resumedAgentType }),
       ...(restoredAttribution && { attribution: restoredAttribution }),
       ...(standaloneAgentContext && { standaloneAgentContext }),
+      toolPermissionContext: restoredPermissionContext,
       agentDefinitions: refreshedAgentDefs,
     },
   }

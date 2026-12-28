@@ -100,7 +100,7 @@ import { getGlobExclusionsForPluginCache } from './utils/plugins/orphanedPluginF
 import { getPluginSeedDirs } from './utils/plugins/pluginDirectories.js';
 import { countFilesRoundedRg } from './utils/ripgrep.js';
 import { processSessionStartHooks, processSetupHooks } from './utils/sessionStart.js';
-import { cacheSessionTitle, deleteSessionTranscript, getSessionIdFromLog, loadTranscriptFromFile, resolveDeletableTranscript, saveAgentSetting, saveMode, searchSessionsByCustomTitle, sessionIdExists } from './utils/sessionStorage.js';
+import { cacheSessionTitle, deleteSessionTranscript, getSessionIdFromLog, loadTranscriptFromFile, resolveDeletableTranscript, saveAgentSetting, saveMode, savePermissionMode, searchSessionsByCustomTitle, sessionIdExists } from './utils/sessionStorage.js';
 import { ensureMdmSettingsLoaded } from './utils/settings/mdm/settings.js';
 import { getInitialSettings, getManagedSettingsKeysForLogging, getSettingsForSource, getSettingsWithErrors, pinSessionUserMainProfile } from './utils/settings/settings.js';
 import { checkRequiredVersion } from './utils/settings/types.js';
@@ -972,6 +972,9 @@ async function run(): Promise<CommanderCommand> {
 
     // Store session bypass permissions mode for trust dialog check
     setSessionBypassPermissionsMode(permissionMode === 'bypassPermissions');
+    // An explicit CLI permission mode flag overrides the mode recorded in a
+    // resumed transcript; otherwise resume restores the transcript's mode.
+    const permissionModeOverride = permissionModeCli !== undefined || dangerouslySkipPermissions === true;
 
     // Parse the MCP config files/strings if provided
     let dynamicMcpConfig: Record<string, ScopedMcpServerConfig> = {};
@@ -1891,6 +1894,12 @@ async function run(): Promise<CommanderCommand> {
 
       // Init app state
       const headlessStore = createStore(headlessInitialState, onChangeAppState);
+      savePermissionMode(
+        headlessInitialState.toolPermissionContext.mode,
+        headlessInitialState.toolPermissionContext.mode === 'plan'
+          ? headlessInitialState.toolPermissionContext.prePlanMode ?? 'default'
+          : undefined
+      );
 
       // Async check of auto mode gate — corrects state and disables auto if needed.
       // Gated on TRANSCRIPT_CLASSIFIER (not USER_TYPE) so GrowthBook kill switch runs for external builds too.
@@ -1986,6 +1995,7 @@ async function run(): Promise<CommanderCommand> {
         rewindFiles: options.rewindFiles,
         agent: agentCli,
         workload: options.workload,
+        permissionModeOverride,
         setupTrigger: isSafeMode() ? undefined : setupTrigger ?? undefined,
         sessionStartHooksPromise
       });
@@ -2147,7 +2157,8 @@ async function run(): Promise<CommanderCommand> {
       systemPrompt,
       appendSystemPrompt,
       taskListId,
-      thinkingConfig
+      thinkingConfig,
+      permissionModeOverride
     };
 
     // Shared context for processResumedConversation calls
@@ -2157,7 +2168,8 @@ async function run(): Promise<CommanderCommand> {
       agentDefinitions,
       currentCwd,
       cliAgents,
-      initialState
+      initialState,
+      permissionModeOverride
     };
     if (options.continue) {
       // Continue the most recent conversation directly
@@ -2325,7 +2337,12 @@ async function run(): Promise<CommanderCommand> {
       profileCheckpoint('action_after_hooks');
       maybeActivateProactive(options);
       maybeActivateBrief(options);
-      // Persist the current mode for fresh sessions so future resumes know what mode was used
+      savePermissionMode(
+        effectiveToolPermissionContext.mode,
+        effectiveToolPermissionContext.mode === 'plan'
+          ? effectiveToolPermissionContext.prePlanMode ?? 'default'
+          : undefined
+      );
 
       // If launched via a deep link, show a provenance banner so the user
       // knows the session originated externally. Linux xdg-open and

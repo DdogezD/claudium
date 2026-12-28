@@ -19,6 +19,7 @@ import { isENOENT } from './errors.js'
 import { getEnvironmentKind } from './environmentKind.js'
 import { getFsImplementation } from './fsOperations.js'
 import { logError } from './log.js'
+import { savePlanSlug } from './sessionStorage.js'
 import { getInitialSettings } from './settings/settings.js'
 import { generateWordSlug } from './words.js'
 
@@ -44,6 +45,9 @@ export function getPlanSlug(sessionId?: SessionId): string {
       }
     }
     cache.set(id, slug!)
+    if (id === getSessionId()) {
+      savePlanSlug(slug!)
+    }
   }
   return slug!
 }
@@ -53,6 +57,9 @@ export function getPlanSlug(sessionId?: SessionId): string {
  */
 export function setPlanSlug(sessionId: SessionId, slug: string): void {
   getPlanSlugCache().set(sessionId, slug)
+  if (sessionId === getSessionId()) {
+    savePlanSlug(slug)
+  }
 }
 
 /**
@@ -164,7 +171,7 @@ export function extractPlanTitle(plan: string): string {
  * Extract the plan slug from a log's message history.
  */
 function getSlugFromLog(log: LogOption): string | undefined {
-  return log.messages.find(m => m.slug)?.slug
+  return log.planSlug ?? log.messages.find(m => m.slug)?.slug
 }
 
 /**
