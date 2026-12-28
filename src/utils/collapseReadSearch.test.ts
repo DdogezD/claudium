@@ -7,6 +7,8 @@ import type {
 } from '../types/message.js'
 import {
   createAssistantMessage,
+  createCompactBoundaryMessage,
+  createMicrocompactBoundaryMessage,
   createUserMessage,
   createUserInterruptionMessage,
   normalizeMessages,
@@ -17,6 +19,7 @@ import { applyGrouping } from './groupToolUses.js'
 import {
   collapseReadSearchGroups,
   getSearchReadSummaryText,
+  isVisibleCompactionBoundary,
   isVisibleUserPrompt,
 } from './collapseReadSearch.js'
 
@@ -261,6 +264,71 @@ describe('collapseReadSearchGroups at human prompts', () => {
     const result = run(messages, true)
     expect(groups(result)).toHaveLength(2)
     expect(result[1]!.type).toBe('attachment')
+    expect(groups(result)[0]!.searchCount).toBe(1)
+  })
+})
+
+describe('isVisibleCompactionBoundary', () => {
+  test('visible compact boundaries break groups, hidden ones do not', () => {
+    expect(
+      isVisibleCompactionBoundary(
+        createCompactBoundaryMessage('auto', 1000) as never,
+      ),
+    ).toBe(true)
+    expect(
+      isVisibleCompactionBoundary(
+        createMicrocompactBoundaryMessage('auto', 1000, 100, [], []) as never,
+      ),
+    ).toBe(false)
+    expect(isVisibleCompactionBoundary(grepUse('alpha') as never)).toBe(false)
+  })
+})
+
+describe('collapseReadSearchGroups at compaction boundaries', () => {
+  test('visible compaction boundary splits groups and stays at its position', () => {
+    const boundary = createCompactBoundaryMessage('auto', 1000)
+    const messages = [...grepPair('alpha'), boundary, ...grepPair('beta')]
+    const result = run(messages)
+    expect(result).toHaveLength(3)
+    const first = result[0]!
+    expect(first.type).toBe('collapsed_read_search')
+    if (first.type !== 'collapsed_read_search') throw new Error('expected group')
+    expect(first.searchCount).toBe(1)
+    expect(first.messages).toHaveLength(2)
+    const middle = result[1]!
+    expect(middle.type).toBe('system')
+    if (middle.type === 'system') expect(middle.subtype).toBe('compact_boundary')
+    expect(middle.uuid).toBe(boundary.uuid)
+    const last = result[2]!
+    expect(last.type).toBe('collapsed_read_search')
+    if (last.type !== 'collapsed_read_search') throw new Error('expected group')
+    expect(last.searchCount).toBe(1)
+    expect(last.messages).toHaveLength(2)
+    expect(last.uuid).not.toBe(first.uuid)
+  })
+
+  test('hidden microcompact boundary does not split the group', () => {
+    const messages = [
+      ...grepPair('alpha'),
+      createMicrocompactBoundaryMessage('auto', 1000, 100, [], []),
+      ...grepPair('beta'),
+    ]
+    const result = run(messages)
+    const g = groups(result)
+    expect(g).toHaveLength(1)
+    expect(g[0]!.searchCount).toBe(2)
+    expect(g[0]!.messages).toHaveLength(4)
+  })
+
+  test('verbose mode also flushes at a compaction boundary', () => {
+    const messages = [
+      ...grepPair('alpha'),
+      createCompactBoundaryMessage('auto', 1000),
+      ...grepPair('beta'),
+    ]
+    const result = run(messages, true)
+    expect(groups(result)).toHaveLength(2)
+    expect(result[1]!.type).toBe('system')
     expect(groups(result)[0]!.searchCount).toBe(1)
   })
 })

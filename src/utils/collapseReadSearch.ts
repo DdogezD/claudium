@@ -356,6 +356,19 @@ export function isVisibleUserPrompt(msg: RenderableMessage): boolean {
 }
 
 /**
+ * Check if a message is a compaction boundary the user can see. It renders as
+ * "✻ Conversation compacted", so tool calls before and after it must not be
+ * merged into one group (and the boundary must stay at its position instead
+ * of being deferred past the group). Hidden boundaries (microcompact) stay
+ * skipped.
+ */
+export function isVisibleCompactionBoundary(
+  msg: RenderableMessage,
+): boolean {
+  return msg.type === 'system' && msg.subtype === 'compact_boundary'
+}
+
+/**
  * Check if a message is a non-collapsible tool use that should break a group.
  * This includes tool uses like Edit, Write, etc.
  */
@@ -885,6 +898,12 @@ export function collapseReadSearchGroups(
     } else if (isVisibleUserPrompt(msg)) {
       // A human prompt (mid-turn queued_command attachment or plain user
       // text) ends the group: tool calls after it belong to a fresh group.
+      flushGroup()
+      result.push(msg)
+    } else if (isVisibleCompactionBoundary(msg)) {
+      // A visible compaction boundary ends the group the same way: tool
+      // calls on either side of compaction belong to separate groups and
+      // the "Conversation compacted" notice stays at its original position.
       flushGroup()
       result.push(msg)
     } else if (shouldSkipMessage(msg)) {
