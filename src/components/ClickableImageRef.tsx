@@ -1,8 +1,9 @@
 import * as React from 'react'
 import { pathToFileURL } from 'url'
 import Link from '../ink/components/Link.js'
+import Image, { useTerminalImageSupport } from '../ink/components/Image.js'
 import { supportsHyperlinks } from '../ink/supports-hyperlinks.js'
-import { Text } from '../ink.js'
+import { Box, Text } from '../ink.js'
 import { getStoredImagePath } from '../utils/imageStore.js'
 import type { Theme } from '../utils/theme.js'
 
@@ -27,6 +28,18 @@ export function ClickableImageRef({
 }: Props): React.ReactNode {
   const imagePath = getStoredImagePath(imageId)
   const displayText = `[Image #${imageId}]`
+  const supportsImages = useTerminalImageSupport().protocol !== null
+
+  if (imagePath && supportsImages) {
+    return (
+      <Box flexDirection="column">
+        <Image path={imagePath} maxRows={4} maxCols={12} />
+        <Text backgroundColor={backgroundColor} inverse={isSelected} bold={isSelected}>
+          {displayText}
+        </Text>
+      </Box>
+    )
+  }
 
   // If we have a stored image and terminal supports hyperlinks, make it clickable
   if (imagePath && supportsHyperlinks()) {

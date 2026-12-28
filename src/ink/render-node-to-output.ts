@@ -651,6 +651,22 @@ function renderNodeToOutput(
         output.write(x, y, text, softWrap)
       }
     } else if (node.nodeName === 'ink-box') {
+      const imageToken = node.attributes['terminalImageToken']
+      if (typeof imageToken === 'string') {
+        const imageWidth = Math.floor(width)
+        const imageHeight = Math.floor(height)
+        if (imageWidth > 0 && imageHeight > 0) {
+          output.image(
+            {
+              x: Math.floor(x),
+              y: Math.floor(y),
+              width: imageWidth,
+              height: imageHeight,
+            },
+            imageToken,
+          )
+        }
+      } else {
       const boxBackgroundColor =
         node.style.backgroundColor ?? inheritedBackgroundColor
 
@@ -1242,6 +1258,7 @@ function renderNodeToOutput(
       // clearing operations. When a child shrinks, it clears its old area,
       // which may overlap with where the parent's border now is.
       renderBorder(x, y, node, output)
+      }
     } else if (node.nodeName === 'ink-root') {
       renderChildren(
         node,

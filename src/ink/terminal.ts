@@ -8,6 +8,10 @@ import type { Diff } from './frame.js'
 import { cursorMove, cursorTo, eraseLines } from './termio/csi.js'
 import { BSU, ESU, HIDE_CURSOR, SHOW_CURSOR } from './termio/dec.js'
 import { link } from './termio/osc.js'
+import {
+  stripTerminalImageTokens,
+  substituteTerminalImageTokens,
+} from '../utils/terminalImage.js'
 
 export type Progress = {
   state: 'running' | 'completed' | 'error' | 'indeterminate'
@@ -259,11 +263,14 @@ export function writeDiffToTerminal(
 
   // Buffer all writes into a single string to avoid multiple write calls
   let buffer = useSync ? BSU : ''
+  const imageCapable = (terminal.stdout as { isTTY?: boolean }).isTTY !== false
 
   for (const patch of diff) {
     switch (patch.type) {
       case 'stdout':
-        buffer += patch.content
+        buffer += imageCapable
+          ? substituteTerminalImageTokens(patch.content)
+          : stripTerminalImageTokens(patch.content)
         break
       case 'clear':
         if (patch.count > 0) {

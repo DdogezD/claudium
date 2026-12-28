@@ -1,13 +1,18 @@
 import { marked, type Token, type Tokens } from 'marked'
 import React, { Suspense, use, useMemo, useRef } from 'react'
 import { useSettings } from '../hooks/useSettings.js'
+import Image from '../ink/components/Image.js'
 import { Ansi, Box, useTheme } from '../ink.js'
 import {
   type CliHighlight,
   getCliHighlightPromise,
 } from '../utils/cliHighlight.js'
 import { hashContent } from '../utils/hash.js'
-import { configureMarked, formatToken } from '../utils/markdown.js'
+import {
+  configureMarked,
+  formatToken,
+  localImagePathFromHref,
+} from '../utils/markdown.js'
 import { stripPromptXMLTags } from '../utils/messages.js'
 import { MarkdownTable } from './MarkdownTable.js'
 
@@ -130,6 +135,22 @@ function MarkdownBody({
             highlight={highlight}
           />,
         )
+      } else if (token.type === 'paragraph' && token.tokens?.length === 1 && token.tokens[0]?.type === 'image') {
+        const imageToken = token.tokens[0] as Tokens.Image
+        const localPath = localImagePathFromHref(imageToken.href)
+        if (localPath) {
+          flushNonTableContent()
+          elements.push(
+            <Image
+              key={elements.length}
+              path={localPath}
+              maxRows={10}
+              fallback={<Ansi dimColor={dimColor}>{imageToken.href}</Ansi>}
+            />,
+          )
+        } else {
+          nonTableContent += formatToken(token, theme, 0, null, null, highlight)
+        }
       } else {
         nonTableContent += formatToken(token, theme, 0, null, null, highlight)
       }

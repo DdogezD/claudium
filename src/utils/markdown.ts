@@ -33,6 +33,25 @@ export function configureMarked(): void {
   })
 }
 
+/**
+ * Resolve a markdown image href to a local absolute file path when it is a
+ * local absolute path or file:// URL. Returns null for remote URLs.
+ */
+export function localImagePathFromHref(href: string): string | null {
+  if (!href) return null
+  if (href.startsWith('file://')) {
+    try {
+      const url = new URL(href)
+      if (url.protocol === 'file:') return decodeURIComponent(url.pathname)
+    } catch {
+      return null
+    }
+    return null
+  }
+  if (href.startsWith('/')) return href
+  return null
+}
+
 export function applyMarkdown(
   content: string,
   theme: ThemeName,

@@ -1,14 +1,24 @@
 import * as React from 'react'
 import { pathToFileURL } from 'url'
 import Link from '../../ink/components/Link.js'
+import Image, { useTerminalImageSupport } from '../../ink/components/Image.js'
 import { supportsHyperlinks } from '../../ink/supports-hyperlinks.js'
-import { Box, Text } from '../../ink.js'
+import { Box, Text, useStdin } from '../../ink.js'
+import { probeTerminalImageSupport } from '../../utils/terminalImage.js'
 import { getStoredImagePath } from '../../utils/imageStore.js'
 import { MessageResponse } from '../MessageResponse.js'
 
 type Props = {
   imageId?: number
   addMargin?: boolean
+}
+
+/** Trigger the optional DA1 graphics probe when env detection found nothing. */
+function useTerminalImageProbe(querier: ReturnType<typeof useStdin>['internal_querier']): void {
+  React.useEffect(() => {
+    if (!querier) return
+    void probeTerminalImageSupport(querier).catch(() => {})
+  }, [querier])
 }
 
 /**
@@ -23,14 +33,24 @@ export function UserImageMessage({
 }: Props): React.ReactNode {
   const label = imageId ? `[Image #${imageId}]` : '[Image]'
   const imagePath = imageId ? getStoredImagePath(imageId) : null
+  const { internal_querier: querier } = useStdin()
+  useTerminalImageProbe(querier)
+  const supportsImages = useTerminalImageSupport().protocol !== null
 
-  const content =
+  const chip =
     imagePath && supportsHyperlinks() ? (
       <Link url={pathToFileURL(imagePath).href}>
         <Text>{label}</Text>
       </Link>
     ) : (
       <Text>{label}</Text>
+    )
+
+  const content =
+    imagePath && supportsImages ? (
+      <Image path={imagePath} maxRows={10} fallback={chip} />
+    ) : (
+      chip
     )
 
   // When this image starts a new user turn (no text before it),

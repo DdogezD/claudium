@@ -12,6 +12,7 @@ import { type Rectangle, unionRect } from './layout/geometry.js'
 import {
   blitRegion,
   CellWidth,
+  clearRegion,
   extractHyperlinkFromStyles,
   filterOutHyperlinkStyles,
   markNoSelectRegion,
@@ -24,6 +25,7 @@ import {
 } from './screen.js'
 import { stringWidth } from './stringWidth.js'
 import { widestLine } from './widest-line.js'
+import { TERMINAL_IMAGE_CELL_MARKER } from '../utils/terminalImage.js'
 
 /**
  * A grapheme cluster with precomputed terminal width, styleId, and hyperlink.
@@ -67,6 +69,7 @@ export type Operation =
   | ClearOperation
   | NoSelectOperation
   | ShiftOperation
+  | ImageOperation
 
 type WriteOperation = {
   type: 'write'
@@ -167,6 +170,15 @@ type NoSelectOperation = {
   region: Rectangle
 }
 
+type ImageOperation = {
+  type: 'image'
+  x: number
+  y: number
+  width: number
+  height: number
+  token: string
+}
+
 export default class Output {
   width: number
   height: number
@@ -238,6 +250,22 @@ export default class Output {
     this.operations.push({ type: 'noSelect', region })
   }
 
+  /**
+   * Reserve a rectangle for an inline terminal image. Applied after writes
+   * and blits so nothing paints over the image; the top-left cell holds the
+   * image anchor token and all other cells hold a cursor-advance marker.
+   */
+  image(region: Rectangle, token: string): void {
+    this.operations.push({
+      type: 'image',
+      x: region.x,
+      y: region.y,
+      width: region.width,
+      height: region.height,
+      token,
+    })
+  }
+
   write(x: number, y: number, text: string, softWrap?: boolean[]): void {
     if (!text) {
       return
@@ -305,6 +333,7 @@ export default class Output {
     }
 
     const clips: Clip[] = []
+    const imageOps: Array<{ operation: ImageOperation; clip: Clip | undefined }> = []
 
     for (const operation of this.operations) {
       switch (operation.type) {
@@ -325,6 +354,10 @@ export default class Output {
 
         case 'unclip':
           clips.pop()
+          continue
+
+        case 'image':
+          imageOps.push({ operation, clip: clips.at(-1) })
           continue
 
         case 'blit': {
@@ -503,6 +536,42 @@ export default class Output {
             offsetY++
           }
           continue
+        }
+      }
+    }
+
+    // Image rectangles go after all writes/blits so text never paints over
+    // reserved cells. A rectangle clipped by the screen or an overflow box
+    // is cleared but left blank rather than partially drawn.
+    for (const { operation, clip } of imageOps) {
+      const fullX = Math.floor(operation.x)
+      const fullY = Math.floor(operation.y)
+      const fullWidth = Math.floor(operation.width)
+      const fullHeight = Math.floor(operation.height)
+      if (fullWidth <= 0 || fullHeight <= 0) continue
+      const startX = Math.max(0, fullX, clip?.x1 ?? 0)
+      const startY = Math.max(0, fullY, clip?.y1 ?? 0)
+      const maxX = Math.min(screenWidth, fullX + fullWidth, clip?.x2 ?? screenWidth)
+      const maxY = Math.min(screenHeight, fullY + fullHeight, clip?.y2 ?? screenHeight)
+      if (startX >= maxX || startY >= maxY) continue
+      clearRegion(screen, startX, startY, maxX - startX, maxY - startY)
+      const fullyVisible =
+        startX === fullX &&
+        startY === fullY &&
+        maxX === fullX + fullWidth &&
+        maxY === fullY + fullHeight
+      if (!fullyVisible) continue
+      for (let yy = fullY; yy < maxY; yy++) {
+        for (let xx = fullX; xx < maxX; xx++) {
+          setCellAt(screen, xx, yy, {
+            char:
+              xx === fullX && yy === fullY
+                ? operation.token
+                : TERMINAL_IMAGE_CELL_MARKER,
+            styleId: this.stylePool.none,
+            width: CellWidth.Narrow,
+            hyperlink: undefined,
+          })
         }
       }
     }
