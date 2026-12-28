@@ -327,6 +327,35 @@ function isTextBreaker(msg: RenderableMessage): boolean {
 }
 
 /**
+ * Check if a message is a human-visible prompt that must break a group.
+ *
+ * Two runtime shapes carry a human prompt mid-stream:
+ * - An attachment `queued_command` drained from the prompt queue while a
+ *   turn is running. Human input has commandMode "prompt", no origin and no
+ *   isMeta; task notifications and system/agent queued commands carry
+ *   commandMode "task-notification", an origin or isMeta and must stay
+ *   skipped so they never split groups.
+ * - A regular non-meta user text message (between-turn prompts, the
+ *   synthetic "[Request interrupted by user]" note).
+ */
+export function isVisibleUserPrompt(msg: RenderableMessage): boolean {
+  if (msg.type === 'attachment') {
+    const att = msg.attachment
+    if (att.type !== 'queued_command') return false
+    return (
+      att.commandMode === 'prompt' &&
+      att.origin === undefined &&
+      !att.isMeta
+    )
+  }
+  if (msg.type === 'user' && !msg.isMeta) {
+    const block = msg.message.content[0]
+    return block?.type === 'text'
+  }
+  return false
+}
+
+/**
  * Check if a message is a non-collapsible tool use that should break a group.
  * This includes tool uses like Edit, Write, etc.
  */
@@ -853,6 +882,11 @@ export function collapseReadSearchGroups(
       // memoryReadCount after the readCount subtraction instead.
       currentGroup.relevantMemories ??= []
       currentGroup.relevantMemories.push(...msg.attachment.memories)
+    } else if (isVisibleUserPrompt(msg)) {
+      // A human prompt (mid-turn queued_command attachment or plain user
+      // text) ends the group: tool calls after it belong to a fresh group.
+      flushGroup()
+      result.push(msg)
     } else if (shouldSkipMessage(msg)) {
       // Don't flush the group for skippable messages (thinking, attachments, system)
       // If a group is in progress, defer these messages to output after the collapsed group
