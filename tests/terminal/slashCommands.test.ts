@@ -1,6 +1,6 @@
 // Slash commands and dialogs driven through the real CLI in a PTY.
 import { afterEach, expect, test } from "bun:test"
-import { existsSync, readFileSync } from "node:fs"
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { sleep } from "./fakeApi"
 import { keys, packageVersion, setupTerminal, type TerminalSession } from "./harness"
@@ -18,6 +18,16 @@ async function boot(options: Parameters<typeof setupTerminal>[0] = {}) {
   const session = await setupTerminal(options)
   active = session
   await session.expectText("? for shortcuts", 25000)
+  await session.expectText("❯", 10000)
+  return session
+}
+
+// Seeded tasks replace the "? for shortcuts" footer hint with "ctrl+t to show
+// tasks" as soon as they load, so accept either hint while booting.
+async function bootWithTasks(options: Parameters<typeof setupTerminal>[0] = {}) {
+  const session = await setupTerminal(options)
+  active = session
+  await session.expectText(/for shortcuts|ctrl\+t to show tasks/, 25000)
   await session.expectText("❯", 10000)
   return session
 }
@@ -133,12 +143,22 @@ test(
   async () => {
     const s = await boot()
     await runCommand(s, "/model slow-model")
+    await s.expectText("Validating slow-model", 10000)
     const screen = await s.expectText("Validating slow-model", 10000)
     expect(screen).toContain("esc")
     await s.waitForRequest(
       request => !request.body?.stream && request.body?.model === "slow-model",
       5000,
     )
+    // The validation row is padded with blank rows above and below and is not
+    // pinned flush against the bottom of the terminal.
+    await sleep(120)
+    const validatingRow = s.findRow("Validating slow-model")
+    expect(validatingRow).toBeGreaterThan(0)
+    expect(validatingRow).toBeLessThan(s.rows - 2)
+    expect(s.lineText(validatingRow - 1).trim()).toBe("")
+    expect(s.lineText(validatingRow + 1).trim()).toBe("")
+    expect(s.lineText(validatingRow + 2).trim()).toBe("")
     await s.write(keys.escape, 120)
     await s.expectText("Model switch cancelled.", 8000)
     const deadline = Date.now() + 5000
@@ -293,4 +313,152 @@ test(
     await s.expectText("Status dialog dismissed", 8000)
   },
   30000,
+)
+
+
+test(
+  "/goal with tasks shows the goal first above the task list without an extra gutter",
+  async () => {
+    const listId = "terminal-layout-list"
+    const tasks = [
+      { id: "1", subject: "Write regression tests", status: "completed" },
+      { id: "2", subject: "Update docs", status: "in_progress" },
+      { id: "3", subject: "Ship it", status: "pending" },
+    ]
+    const s = await bootWithTasks({
+      extraEnv: { CLAUDE_CODE_TASK_LIST_ID: listId },
+      seed: ({ cfg }) => {
+        const dir = join(cfg, "tasks", listId)
+        mkdirSync(dir, { recursive: true })
+        for (const task of tasks) {
+          writeFileSync(
+            join(dir, `${task.id}.json`),
+            JSON.stringify({
+              ...task,
+              description: task.subject,
+              blocks: [],
+              blockedBy: [],
+            }),
+          )
+        }
+      },
+    })
+    await sleep(400)
+    await s.write(keys.ctrlT, 250)
+    await s.expectText("3 tasks (1 done, 1 in progress, 1 open)", 10000)
+    await s.expectText("Write regression tests", 10000)
+
+    await runCommand(s, "/goal All tests pass")
+    await s.expectText("Goal set: All tests pass", 15000)
+    await s.expectText("Goal: All tests pass", 20000)
+    await s.expectText("3 tasks (1 done, 1 in progress, 1 open)", 10000)
+    await sleep(200)
+
+    const lines = (await s.snap()).split("\n")
+    const headerRow = lines.findIndex(line =>
+      line.includes("3 tasks (1 done, 1 in progress, 1 open)"),
+    )
+    const goalRow = lines.findIndex(line => line.includes("Goal: All tests pass"))
+    const firstTaskRow = lines.findIndex(line =>
+      line.includes("Write regression tests"),
+    )
+    const secondTaskRow = lines.findIndex(line => line.includes("Update docs"))
+    const thirdTaskRow = lines.findIndex(line => line.includes("Ship it"))
+    expect(headerRow).toBeGreaterThanOrEqual(0)
+    expect(goalRow).toBeGreaterThan(headerRow)
+    expect(firstTaskRow).toBeGreaterThan(goalRow)
+    expect(secondTaskRow).toBeGreaterThan(firstTaskRow)
+    expect(thirdTaskRow).toBeGreaterThan(secondTaskRow)
+    // Standalone idle list rows share the header's indentation and have no
+    // MessageResponse gutter.
+    const indent = (line: string) => line.search(/\S/)
+    expect(indent(lines[goalRow]!)).toBe(indent(lines[headerRow]!))
+    expect(indent(lines[firstTaskRow]!)).toBe(indent(lines[headerRow]!))
+    expect(
+      lines.slice(headerRow, thirdTaskRow + 1).some(line => line.includes("⎿")),
+    ).toBe(false)
+    expect(s.proc.exitCode).toBeNull()
+  },
+  55000,
+)
+
+test(
+  "/goal while running renders one gutter row with Goal first and tasks below",
+  async () => {
+    const listId = "terminal-layout-spinner"
+    const tasks = [
+      { id: "1", subject: "Write regression tests", status: "completed" },
+      { id: "2", subject: "Update docs", status: "in_progress" },
+      { id: "3", subject: "Ship it", status: "pending" },
+    ]
+    const s = await bootWithTasks({
+      extraEnv: { CLAUDE_CODE_TASK_LIST_ID: listId },
+      seed: ({ cfg }) => {
+        const dir = join(cfg, "tasks", listId)
+        mkdirSync(dir, { recursive: true })
+        for (const task of tasks) {
+          writeFileSync(
+            join(dir, `${task.id}.json`),
+            JSON.stringify({
+              ...task,
+              description: task.subject,
+              blocks: [],
+              blockedBy: [],
+            }),
+          )
+        }
+      },
+    })
+    await sleep(400)
+    await s.write(keys.ctrlT, 250)
+    await s.expectText("3 tasks (1 done, 1 in progress, 1 open)", 10000)
+
+    await runCommand(s, "/goal All tests pass")
+    await s.expectText("Goal set: All tests pass", 15000)
+    await s.expectText("Goal: All tests pass", 20000)
+    await sleep(250)
+
+    await s.write("SLOW_STREAM layout", 120)
+    await s.expectText("SLOW_STREAM layout", 5000)
+    await s.write(keys.enter, 100)
+    await s.waitForRequest(
+      request =>
+        request.body?.stream === true &&
+        JSON.stringify(request.body).includes("SLOW_STREAM"),
+      15000,
+    )
+    const running = await s.expectText("esc to interrupt", 10000)
+    expect(running).toContain("goal running")
+    await sleep(200)
+
+    const lines = (await s.snap()).split("\n")
+    const goalRow = lines.findIndex(
+      line => line.includes("⎿") && line.includes("Goal: All tests pass"),
+    )
+    expect(goalRow).toBeGreaterThanOrEqual(0)
+    expect(lines[goalRow]).toContain("⎿")
+    expect(lines[goalRow]).toContain("Goal: All tests pass")
+    // Task rows follow the goal row (the spinner verb above may also mention
+    // the in-progress task subject, so search only below the goal).
+    const taskRows = tasks.map(task =>
+      lines.findIndex(
+        (line, index) => index > goalRow && line.includes(task.subject),
+      ),
+    )
+    for (const row of taskRows) {
+      expect(row).toBeGreaterThan(goalRow)
+    }
+    const lastTaskRow = Math.max(...taskRows)
+    // The whole goal+tasks block shares a single ⎿ gutter on the goal row.
+    const gutterRows = lines
+      .slice(goalRow, lastTaskRow + 1)
+      .filter(line => line.includes("⎿"))
+    expect(gutterRows.length).toBe(1)
+    expect(gutterRows[0]).toContain("Goal: All tests pass")
+
+    await s.write(keys.ctrlC, 150)
+    await s.expectText("Interrupted", 10000)
+    expect(s.proc.exitCode).toBeNull()
+  },
+  60000,
 )

@@ -24,6 +24,7 @@ export const keys = {
   tab: "\t",
   ctrlC: "\x03",
   ctrlD: "\x04",
+  ctrlT: "\x14",
   up: "\x1b[A",
   down: "\x1b[B",
   right: "\x1b[C",
@@ -51,6 +52,9 @@ export interface TerminalOptions {
   settings?: Record<string, unknown> | string
   skills?: SkillSeed[]
   seedConfig?: Record<string, unknown>
+  // Runs inside the isolated temp root after config/skills are written and
+  // before the CLI spawns, so tests can pre-seed state the CLI reads at startup.
+  seed?: (ctx: { root: string; home: string; cfg: string; proj: string }) => void
   // false (default): bun --preload <preload> src/entrypoints/cli.tsx
   // true: the compiled ./claudium-cli binary (or set CLAUDIUM_TERMINAL_BINARY=1)
   useBinary?: boolean
@@ -127,6 +131,8 @@ export async function setupTerminal(options: TerminalOptions = {}) {
     )
   }
 
+  options.seed?.({ root, home, cfg, proj })
+
   const server = new FakeApiServer()
   const env: Record<string, string> = {
     PATH: process.env.PATH ?? "",
@@ -152,10 +158,15 @@ export async function setupTerminal(options: TerminalOptions = {}) {
   term.onData(() => {})
   const decoder = new TextDecoder()
   let raw = ""
+  const rawChunks: Uint8Array[] = []
+  let rawByteLength = 0
   const pty = new Bun.Terminal({
     cols,
     rows,
     data(_terminal: any, data: Uint8Array) {
+      const chunk = new Uint8Array(data)
+      rawChunks.push(chunk)
+      rawByteLength += chunk.byteLength
       const text = decoder.decode(data, { stream: true })
       raw += text
       term.write(text)
@@ -242,6 +253,50 @@ export async function setupTerminal(options: TerminalOptions = {}) {
     await sleep(pauseMs)
   }
 
+  // Raw PTY bytes, kept apart from the decoded `raw` string so tests can
+  // assert exact escape sequences (Sixel, Kitty APC, iTerm2 OSC 1337) that
+  // arrived during a specific window of the session.
+  const rawByteOffset = (): number => rawByteLength
+
+  const rawBytesSince = (offset = 0): Buffer => {
+    const out = Buffer.alloc(Math.max(0, rawByteLength - offset))
+    let written = 0
+    let consumed = 0
+    for (const chunk of rawChunks) {
+      if (consumed + chunk.byteLength <= offset) {
+        consumed += chunk.byteLength
+        continue
+      }
+      const slice = chunk.subarray(Math.max(0, offset - consumed))
+      out.set(slice, written)
+      written += slice.byteLength
+      consumed += chunk.byteLength
+    }
+    return out.subarray(0, written)
+  }
+
+  const rawBytes = (): Buffer => rawBytesSince(0)
+
+  const waitForRaw = async (
+    needle: string | RegExp,
+    timeoutMs = 10000,
+    offset = 0,
+  ): Promise<string> => {
+    const deadline = Date.now() + timeoutMs
+    while (Date.now() < deadline) {
+      const text = rawBytesSince(offset).toString("latin1")
+      if (typeof needle === "string" ? text.includes(needle) : needle.test(text)) {
+        return text
+      }
+      await sleep(20)
+    }
+    const tail = rawBytesSince(offset).toString("latin1").slice(-600)
+    throw new Error(
+      `Timed out waiting for ${typeof needle === "string" ? JSON.stringify(needle) : needle} in raw PTY bytes\n` +
+        `--- raw bytes tail (latin1) ---\n${JSON.stringify(tail)}`,
+    )
+  }
+
   const lineText = (row: number): string =>
     term.buffer.active.getLine(row)?.translateToString(true) ?? ""
 
@@ -269,16 +324,47 @@ export async function setupTerminal(options: TerminalOptions = {}) {
     }
   }
 
+  // Map a display fragment to its start/end cell columns. A terminal buffer
+  // keeps wide (CJK) characters in one cell plus a zero-width spacer cell, so
+  // JavaScript string indices from translateToString() are not screen columns
+  // on rows that contain wide characters.
+  const findCellText = (
+    row: number,
+    fragment: string,
+  ): { col: number; endCol: number } | null => {
+    let text = ""
+    const cols: number[] = []
+    const widths: number[] = []
+    for (let col = 0; col < term.cols; col++) {
+      const cell = cellAttrs(row, col)
+      if (!cell || cell.width === 0) continue
+      const chars = cell.char
+      if (!chars) continue
+      for (let i = 0; i < chars.length; i++) {
+        text += chars[i]
+        cols.push(col)
+        widths.push(cell.width)
+      }
+    }
+    const index = text.indexOf(fragment)
+    if (index < 0) return null
+    const last = index + fragment.length - 1
+    return {
+      col: cols[index]!,
+      endCol: cols[last]! + Math.max(1, widths[last]!),
+    }
+  }
+
   const cellAtText = async (
     fragment: string,
     timeoutMs = 10000,
   ): Promise<{ row: number; col: number; attrs: CellAttrs }> => {
     await expectText(fragment, timeoutMs)
     for (let row = 0; row < term.rows; row++) {
-      const col = lineText(row).indexOf(fragment)
-      if (col >= 0) {
-        const attrs = cellAttrs(row, col)
-        if (attrs) return { row, col, attrs }
+      const found = findCellText(row, fragment)
+      if (found) {
+        const attrs = cellAttrs(row, found.col)
+        if (attrs) return { row, col: found.col, attrs }
       }
     }
     throw new Error(`Text ${JSON.stringify(fragment)} not found in current screen cells`)
@@ -287,10 +373,9 @@ export async function setupTerminal(options: TerminalOptions = {}) {
   const clickOnText = async (fragment: string, timeoutMs = 10000): Promise<void> => {
     await expectText(fragment, timeoutMs)
     for (let row = 0; row < term.rows; row++) {
-      const line = lineText(row)
-      const col = line.indexOf(fragment)
-      if (col >= 0) {
-        const targetCol = col + Math.floor(fragment.length / 2)
+      const found = findCellText(row, fragment)
+      if (found) {
+        const targetCol = found.col + Math.floor((found.endCol - found.col) / 2)
         pty.write(keys.mouseClick(row, targetCol))
         await sleep(120)
         return
@@ -349,6 +434,10 @@ export async function setupTerminal(options: TerminalOptions = {}) {
     get raw(): string {
       return raw
     },
+    rawByteOffset,
+    rawBytes,
+    rawBytesSince,
+    waitForRaw,
     get cols(): number {
       return term.cols
     },
