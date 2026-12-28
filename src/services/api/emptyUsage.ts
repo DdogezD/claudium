@@ -16,6 +16,10 @@ export const EMPTY_USAGE: Readonly<NonNullableUsage> = {
     ephemeral_1h_input_tokens: 0,
     ephemeral_5m_input_tokens: 0,
   },
+  fallback_credit: {
+    status: { type: 'not_applied', reason: 'not_enabled' },
+  },
+  output_tokens_details: { thinking_tokens: 0 },
   inference_geo: '',
   iterations: [],
   speed: 'standard',

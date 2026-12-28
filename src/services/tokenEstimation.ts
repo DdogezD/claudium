@@ -347,7 +347,8 @@ function roughTokenCountEstimationForBlock(
     | string
     | Anthropic.ContentBlock
     | Anthropic.ContentBlockParam
-    | Anthropic.ToolReferenceBlockParam,
+    | Anthropic.ToolReferenceBlockParam
+    | Anthropic.BrowserStateBlockParam,
 ): number {
   if (typeof block === 'string') {
     return roughTokenCountEstimation(block)

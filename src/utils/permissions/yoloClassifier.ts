@@ -692,7 +692,6 @@ async function classifyYoloActionXml(
         max_tokens: (mode === 'fast' ? 256 : 64) + thinkingPadding,
         system: systemBlocks,
         skipSystemPromptPrefix: true,
-        temperature: 0,
         thinking: disableThinking,
         messages: [
           ...prefixMessages,
@@ -779,7 +778,6 @@ async function classifyYoloActionXml(
       max_tokens: 4096 + thinkingPadding,
       system: systemBlocks,
       skipSystemPromptPrefix: true,
-      temperature: 0,
       thinking: disableThinking,
       messages: [
         ...prefixMessages,
@@ -1053,7 +1051,6 @@ export async function classifyYoloAction(
         },
       ],
       skipSystemPromptPrefix: true,
-      temperature: 0,
       thinking: disableThinking,
       messages: [
         ...prefixMessages,

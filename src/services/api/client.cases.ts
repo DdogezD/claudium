@@ -73,7 +73,7 @@ describe('Messages API routing', () => {
       model: 'Team/Model:V2', max_tokens: 1, messages: [{ role: 'user', content: 'test' }],
     })
     expect(requests).toHaveLength(1)
-    expect(requests[0]!.url).toBe('https://gateway.test/prefix/v1/messages?beta=true')
+    expect(requests[0]!.url).toBe('https://gateway.test/prefix/v1/messages')
     expect(requests[0]!.headers.get('x-api-key')).toBe('fixture-key')
     expect(requests[0]!.headers.has('x-client-request-id')).toBe(false)
     expect(requests[0]!.body.model).toBe('Team/Model:V2')

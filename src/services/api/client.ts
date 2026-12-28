@@ -52,7 +52,8 @@ export async function getAnthropicClient({
   const containerId = process.env.CLAUDE_CODE_CONTAINER_ID
   const clientApp = process.env.CLAUDE_AGENT_SDK_CLIENT_APP
   const customHeaders = getCustomHeaders()
-  const defaultHeaders: { [key: string]: string } = {
+  const resolvedApiKey = apiKey || getAnthropicApiKey()
+  const defaultHeaders: { [key: string]: string | null } = {
     'x-app': 'cli',
     'User-Agent': getUserAgent(),
     'X-Claude-Code-Session-Id': getSessionId(),
@@ -60,6 +61,12 @@ export async function getAnthropicClient({
     ...(containerId ? { 'x-claude-container-id': containerId } : {}),
     // SDK consumers can identify their app/library for backend analytics
     ...(clientApp ? { 'x-client-app': clientApp } : {}),
+  }
+  if (
+    resolvedApiKey &&
+    !hasHeaderCaseInsensitive(defaultHeaders, 'x-api-key')
+  ) {
+    defaultHeaders['x-api-key'] = resolvedApiKey
   }
 
   // Log API client configuration for HFI debugging
@@ -75,7 +82,15 @@ export async function getAnthropicClient({
     defaultHeaders['x-anthropic-additional-protection'] = 'true'
   }
 
-  await configureApiKeyHeaders(defaultHeaders, getIsNonInteractiveSession())
+  const token = await configureApiKeyHeaders(
+    defaultHeaders,
+    getIsNonInteractiveSession(),
+  )
+  // SDK 1.x derives a Bearer header from `apiKey`; keep the CLI's explicit
+  // x-api-key and Authorization headers instead of sending both identities.
+  if (!hasHeaderCaseInsensitive(defaultHeaders, 'authorization')) {
+    defaultHeaders['Authorization'] = null
+  }
   const resolvedFetch = buildFetch(fetchOverride, source)
 
   const ARGS = {
@@ -91,7 +106,13 @@ export async function getAnthropicClient({
     }),
   }
   const clientConfig: ConstructorParameters<typeof Anthropic>[0] = {
-    apiKey: apiKey || getAnthropicApiKey(),
+    // An explicit credential keeps the SDK from resolving its own default
+    // credential chain when the CLI has no credentials configured.
+    ...(resolvedApiKey
+      ? { apiKey: resolvedApiKey }
+      : token
+        ? { authToken: token }
+        : { apiKey: '' }),
     ...ARGS,
     ...(isDebugToStdErr() && { logger: createStderrLogger() }),
   }
@@ -99,16 +120,39 @@ export async function getAnthropicClient({
   return new Anthropic(clientConfig)
 }
 
+function hasHeaderCaseInsensitive(
+  headers: Record<string, string | null>,
+  name: string,
+): boolean {
+  const lowerName = name.toLowerCase()
+  return Object.keys(headers).some(key => key.toLowerCase() === lowerName)
+}
+
+function deleteHeaderCaseInsensitive(
+  headers: Record<string, string | null>,
+  name: string,
+): void {
+  const lowerName = name.toLowerCase()
+  for (const key of Object.keys(headers)) {
+    if (key.toLowerCase() === lowerName) {
+      delete headers[key]
+    }
+  }
+}
+
 async function configureApiKeyHeaders(
-  headers: Record<string, string>,
+  headers: Record<string, string | null>,
   isNonInteractiveSession: boolean,
-): Promise<void> {
+): Promise<string | null> {
   const token =
     process.env.ANTHROPIC_AUTH_TOKEN ||
     (await getApiKeyFromApiKeyHelper(isNonInteractiveSession))
   if (token) {
+    deleteHeaderCaseInsensitive(headers, 'Authorization')
     headers['Authorization'] = `Bearer ${token}`
+    return token
   }
+  return null
 }
 
 export function getAnthropicRequestHeaders(): Headers | null {

@@ -313,6 +313,8 @@ export function renderToolResultMessage(
       cache_read_input_tokens: usage.cache_read_input_tokens ?? null,
       server_tool_use: usage.server_tool_use ?? null,
       service_tier: usage.service_tier ?? null,
+      fallback_credit: null,
+      output_tokens_details: null,
       inference_geo: null,
       iterations: null,
       speed: null,

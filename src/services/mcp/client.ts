@@ -1,7 +1,6 @@
 import type {
   Base64ImageSource,
   ContentBlockParam,
-  MessageParam,
 } from '@anthropic-ai/sdk/resources/index.mjs'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import {
@@ -2360,7 +2359,7 @@ export async function transformResultContent(
             imageBuffer,
             imageBuffer.length,
           )
-          const content: MessageParam['content'] = []
+          const content: ContentBlockParam[] = []
           if (prefix) {
             content.push({
               type: 'text',

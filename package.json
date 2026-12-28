@@ -21,7 +21,7 @@
     "@alcalzone/ansi-tokenize": "^0.4.0",
     "@anthropic-ai/mcpb": "^2.1.2",
     "@anthropic-ai/sandbox-runtime": "^0.0.84",
-    "@anthropic-ai/sdk": "^0.80.0",
+    "@anthropic-ai/sdk": "^1.25.0",
     "@commander-js/extra-typings": "^14.0.0",
     "@modelcontextprotocol/sdk": "1.32.2",
     "ajv": "^8.18.0",

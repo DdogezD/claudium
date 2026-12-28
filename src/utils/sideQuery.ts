@@ -53,8 +53,6 @@ export type SideQueryOptions = {
   signal?: AbortSignal
   /** Skip CLI system prompt prefix (keeps attribution header for OAuth). For internal classifiers that provide their own prompt. */
   skipSystemPromptPrefix?: boolean
-  /** Temperature override */
-  temperature?: number
   /** Thinking budget (enables thinking), or `false` to send `{ type: 'disabled' }`. */
   thinking?: number | false
   /** Stop sequences — generation stops when any of these strings is emitted */
@@ -116,7 +114,6 @@ export async function sideQuery(opts: SideQueryOptions): Promise<BetaMessage> {
     maxRetries = 2,
     signal,
     skipSystemPromptPrefix,
-    temperature,
     thinking,
     stop_sequences,
   } = opts
@@ -191,7 +188,6 @@ export async function sideQuery(opts: SideQueryOptions): Promise<BetaMessage> {
       ...(tools && { tools }),
       ...(tool_choice && { tool_choice }),
       ...(output_format && { output_config: { format: output_format } }),
-      ...(temperature !== undefined && { temperature }),
       ...(stop_sequences && { stop_sequences }),
       ...(thinkingConfig && { thinking: thinkingConfig }),
       ...(betas.length > 0 && { betas }),
