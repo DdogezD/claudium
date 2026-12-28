@@ -34,6 +34,7 @@ const originalSession = getSessionId()
 const originalProjectDir = getSessionProjectDir()
 const originalDisabled = isSessionPersistenceDisabled()
 const originalConfig = process.env.CLAUDE_CONFIG_DIR
+const originalHome = process.env.HOME
 const originalTestPersistence = process.env.TEST_ENABLE_SESSION_PERSISTENCE
 
 let root: string
@@ -153,6 +154,8 @@ afterEach(async () => {
   setSessionPersistenceDisabled(originalDisabled)
   if (originalConfig === undefined) delete process.env.CLAUDE_CONFIG_DIR
   else process.env.CLAUDE_CONFIG_DIR = originalConfig
+  if (originalHome === undefined) delete process.env.HOME
+  else process.env.HOME = originalHome
   if (originalTestPersistence === undefined)
     delete process.env.TEST_ENABLE_SESSION_PERSISTENCE
   else process.env.TEST_ENABLE_SESSION_PERSISTENCE = originalTestPersistence
