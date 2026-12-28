@@ -70,22 +70,26 @@ export function wrapGoalStatusDetail(
 }
 
 /**
- * Goal status shown above the task list (and under the spinner while
- * running). Long conditions wrap across lines and are elided past three
- * lines. Renders nothing when no goal is active.
+ * Goal status row content without its own MessageResponse gutter. Used as the
+ * first item inside the todo list (or wrapped by GoalStatusRow when no tasks
+ * are shown). Long conditions wrap across lines and are elided past three
+ * lines.
  */
-export function GoalStatusRow(): React.ReactNode {
-  const goal = useSyncExternalStore(subscribeGoalChanges, () => getGoal())
+export function GoalStatusItem({
+  goal,
+}: {
+  goal: GoalState
+}): React.ReactNode {
   // Keep `now` as state (not just a discarded tick) so the value is part of
   // the render's cache key — otherwise memoized JSX keeps a stale elapsed time.
   const [now, setNow] = React.useState(() => Date.now())
   useInterval(
     () => setNow(Date.now()),
-    goal?.status === 'active' ? 1000 : null,
+    goal.status === 'active' ? 1000 : null,
   )
   const { columns } = useTerminalSize()
 
-  if (!goal || goal.status !== 'active') {
+  if (goal.status !== 'active') {
     return null
   }
 
@@ -95,24 +99,49 @@ export function GoalStatusRow(): React.ReactNode {
   const lines = wrapGoalStatusDetail(goal, now, detailWidth)
 
   return (
+    <Box flexDirection="column">
+      {lines.map((line, index) => (
+        <Text key={index} wrap="truncate-end">
+          {index === 0 ? (
+            <>
+              <Text color="claude" bold>
+                {formatGoalStatusLabel(goal)}
+              </Text>
+              <Text dimColor> </Text>
+            </>
+          ) : (
+            <Text dimColor>{' '.repeat(GOAL_LABEL_WIDTH)}</Text>
+          )}
+          <Text dimColor>{line}</Text>
+        </Text>
+      ))}
+    </Box>
+  )
+}
+
+/**
+ * Active goal for the current session, or undefined when there is none (or it
+ * is paused/completed). Subscribes to goal changes so parents can feed
+ * TaskListV2's `goal` prop without duplicating subscriptions or timers.
+ */
+export function useActiveGoalState(): GoalState | undefined {
+  const goal = useSyncExternalStore(subscribeGoalChanges, () => getGoal())
+  return goal?.status === 'active' ? goal : undefined
+}
+
+/**
+ * Goal status shown above the task list (and under the spinner while
+ * running), wrapped in its own MessageResponse. Renders nothing when no goal
+ * is active.
+ */
+export function GoalStatusRow(): React.ReactNode {
+  const goal = useActiveGoalState()
+  if (!goal) {
+    return null
+  }
+  return (
     <MessageResponse>
-      <Box flexDirection="column">
-        {lines.map((line, index) => (
-          <Text key={index} wrap="truncate-end">
-            {index === 0 ? (
-              <>
-                <Text color="claude" bold>
-                  {formatGoalStatusLabel(goal)}
-                </Text>
-                <Text dimColor> </Text>
-              </>
-            ) : (
-              <Text dimColor>{' '.repeat(GOAL_LABEL_WIDTH)}</Text>
-            )}
-            <Text dimColor>{line}</Text>
-          </Text>
-        ))}
-      </Box>
+      <GoalStatusItem goal={goal} />
     </MessageResponse>
   )
 }

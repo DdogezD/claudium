@@ -12,14 +12,18 @@ import {
 import { isAgentSwarmsEnabled } from '../utils/agentSwarmsEnabled.js'
 import { count } from '../utils/array.js'
 import { summarizeRecentActivities } from '../utils/collapseReadSearch.js'
+import type { GoalState } from '../services/goal/goalState.js'
 import { truncateToWidth } from '../utils/format.js'
 import { isTodoV2Enabled, type Task } from '../utils/tasks.js'
 import type { Theme } from '../utils/theme.js'
 import ThemedText from './design-system/ThemedText.js'
+import { GoalStatusItem } from './GoalStatusRow.js'
 
 type Props = {
   tasks: Task[]
   isStandalone?: boolean
+  /** Active goal/plan to render as the first item of the list. */
+  goal?: GoalState
 }
 
 const RECENT_COMPLETED_TTL_MS = 30_000
@@ -36,11 +40,13 @@ function byIdAsc(a: Task, b: Task): number {
 export function TaskListV2({
   tasks,
   isStandalone = false,
+  goal,
 }: Props): React.ReactNode {
   const teamContext = useAppState(s => s.teamContext)
   const appStateTasks = useAppState(s => s.tasks)
   const [, forceUpdate] = React.useState(0)
   const { rows, columns } = useTerminalSize()
+  const activeGoal = goal?.status === 'active' ? goal : undefined
 
   // Track when each task was last observed transitioning to completed
   const completionTimestampsRef = React.useRef(new Map<string, number>())
@@ -95,11 +101,13 @@ export function TaskListV2({
     return () => clearTimeout(timer)
   }, [tasks])
 
-  if (!isTodoV2Enabled()) {
-    return null
+  if (tasks.length === 0) {
+    // A goal/plan is independent of the todo list: show it even when no tasks
+    // are visible (or todo display is disabled).
+    return activeGoal ? <GoalStatusItem goal={activeGoal} /> : null
   }
 
-  if (tasks.length === 0) {
+  if (!isTodoV2Enabled()) {
     return null
   }
 
@@ -218,6 +226,7 @@ export function TaskListV2({
 
   const content = (
     <>
+      {activeGoal && <GoalStatusItem goal={activeGoal} />}
       {visibleTasks.map(task => (
         <TaskItem
           key={task.id}

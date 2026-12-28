@@ -313,7 +313,10 @@ import { useSkillsChange } from '../hooks/useSkillsChange.js'
 import { useManagePlugins } from '../hooks/useManagePlugins.js'
 import { Messages } from '../components/Messages.js'
 import { TaskListV2 } from '../components/TaskListV2.js'
-import { GoalStatusRow } from '../components/GoalStatusRow.js'
+import {
+  GoalStatusRow,
+  useActiveGoalState,
+} from '../components/GoalStatusRow.js'
 import { TeammateViewHeader } from '../components/TeammateViewHeader.js'
 import { TasksDialog } from '../components/tasks/TasksDialog.js'
 import { useTasksV2WithCollapseEffect } from '../hooks/useTasksV2.js'
@@ -1113,6 +1116,7 @@ export function REPL({
     enabled: !isRemoteSession,
   })
   const tasksV2 = useTasksV2WithCollapseEffect()
+  const activeGoal = useActiveGoalState()
 
   // Start background plugin installations
 
@@ -5812,12 +5816,17 @@ export function REPL({
                   )}
                 {!showSpinner && !toolJSX?.isLocalJSXCommand && (
                   <Box width="100%" flexDirection="column">
-                    <GoalStatusRow />
                     {showExpandedTodos &&
-                      tasksV2 &&
-                      tasksV2.length > 0 && (
-                        <TaskListV2 tasks={tasksV2} isStandalone={true} />
-                      )}
+                    tasksV2 &&
+                    tasksV2.length > 0 ? (
+                      <TaskListV2
+                        tasks={tasksV2}
+                        isStandalone={true}
+                        goal={activeGoal}
+                      />
+                    ) : (
+                      <GoalStatusRow />
+                    )}
                   </Box>
                 )}
                 {focusedInputDialog === 'sandbox-permission' && (

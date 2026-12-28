@@ -16,7 +16,7 @@ import type { Theme } from 'src/utils/theme.js'
 import { getSpinnerVerbs } from '../constants/spinnerVerbs.js'
 import { MessageResponse } from './MessageResponse.js'
 import { TaskListV2 } from './TaskListV2.js'
-import { GoalStatusRow } from './GoalStatusRow.js'
+import { GoalStatusItem, useActiveGoalState } from './GoalStatusRow.js'
 import { useTasksV2 } from '../hooks/useTasksV2.js'
 import type { Task } from '../utils/tasks.js'
 import { useAppState } from '../state/AppState.js'
@@ -140,6 +140,7 @@ function SpinnerWithVerbInner({
     : undefined
   const { columns } = useTerminalSize()
   const tasksV2 = useTasksV2()
+  const activeGoal = useActiveGoalState()
 
   // Track thinking status: 'thinking' | number (duration in ms) | null
   // Shows each state for minimum 2s to avoid UI jank
@@ -376,32 +377,40 @@ function SpinnerWithVerbInner({
         />
       ) : (
         <Box width="100%" flexDirection="column">
-          <GoalStatusRow />
           {showExpandedTodos && tasksV2 && tasksV2.length > 0 ? (
             <MessageResponse>
-              <TaskListV2 tasks={tasksV2} />
+              <TaskListV2 tasks={tasksV2} goal={activeGoal} />
             </MessageResponse>
-          ) : nextTask || effectiveTip || budgetText ? (
-            // IMPORTANT: we need this width="100%" to avoid an Ink bug where the
-            // tip gets duplicated over and over while the spinner is running if
-            // the terminal is very small. TODO: fix this in Ink.
+          ) : (
             <>
-              {budgetText && (
+              {activeGoal && (
                 <MessageResponse>
-                  <Text dimColor>{budgetText}</Text>
+                  <GoalStatusItem goal={activeGoal} />
                 </MessageResponse>
               )}
-              {(nextTask || effectiveTip) && (
-                <MessageResponse>
-                  <Text dimColor>
-                    {nextTask
-                      ? `Next: ${nextTask.subject}`
-                      : `Tip: ${effectiveTip}`}
-                  </Text>
-                </MessageResponse>
-              )}
+              {nextTask || effectiveTip || budgetText ? (
+                // IMPORTANT: we need this width="100%" to avoid an Ink bug where the
+                // tip gets duplicated over and over while the spinner is running if
+                // the terminal is very small. TODO: fix this in Ink.
+                <>
+                  {budgetText && (
+                    <MessageResponse>
+                      <Text dimColor>{budgetText}</Text>
+                    </MessageResponse>
+                  )}
+                  {(nextTask || effectiveTip) && (
+                    <MessageResponse>
+                      <Text dimColor>
+                        {nextTask
+                          ? `Next: ${nextTask.subject}`
+                          : `Tip: ${effectiveTip}`}
+                      </Text>
+                    </MessageResponse>
+                  )}
+                </>
+              ) : null}
             </>
-          ) : null}
+          )}
         </Box>
       )}
     </Box>
