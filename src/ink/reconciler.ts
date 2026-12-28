@@ -480,6 +480,24 @@ const reconciler = createReconciler<
   waitForCommitToBeReady(): null {
     return null
   },
+  // react-reconciler 0.34 calls these during commit for ViewTransition
+  // support; the app does not render <ViewTransition>, so they are inert.
+  suspendOnActiveViewTransition(): void {},
+  getSuspendedCommitReason(): null {
+    return null
+  },
+  addViewTransitionFinishedListener(): void {},
+  applyViewTransitionName(): void {},
+  restoreViewTransitionName(): void {},
+  cancelViewTransitionName(): void {},
+  cancelRootViewTransitionName(): void {},
+  restoreRootViewTransitionName(): void {},
+  measureInstance(): null {
+    return null
+  },
+  wasInstanceInViewport(): boolean {
+    return false
+  },
   NotPendingTransition: null,
   HostTransitionContext: {
     $$typeof: Symbol.for('react.context'),

@@ -81,7 +81,7 @@ export function execSyncWithDefaults_DEPRECATED(
       shell: true, // execSync typically runs shell commands
       reject: false, // Don't throw on non-zero exit codes
       input,
-    })
+    } as SyncOptions)
     // With the default `pipe` stdio, stdout is a string. If a caller passes a
     // non-pipe stdio array, execa types stdout as `unknown[]`, which has no
     // textual result to return.
