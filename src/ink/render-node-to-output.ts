@@ -590,7 +590,7 @@ function renderNodeToOutput(
         // the wrap width here keeps line count consistent with layout.
         // Without this, characters past the screen edge are dropped by
         // setCellAt's bounds check.
-        const maxWidth = Math.min(getMaxWidth(yogaNode), output.width - x)
+        const maxWidth = x < 0 ? getMaxWidth(yogaNode) : Math.min(getMaxWidth(yogaNode), output.width - x)
         const textWrap = node.style.textWrap ?? 'wrap'
 
         // Check if wrapping is needed

@@ -193,7 +193,7 @@ function SetModelAndClose({
 
   if (!parsed.model || parsed.error) return null
   return (
-    <Box gap={1}>
+    <Box gap={1} paddingY={1}>
       <Spinner />
       <Box flexShrink={1}>
         <Text wrap="truncate-end">Validating {parsed.model}…</Text>

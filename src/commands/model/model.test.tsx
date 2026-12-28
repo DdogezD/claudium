@@ -2,6 +2,7 @@ import { expect, spyOn, test } from 'bun:test'
 import { PassThrough } from 'node:stream'
 import { AlternateScreen } from '../../ink/components/AlternateScreen.js'
 import { FullscreenLayout } from '../../components/FullscreenLayout.js'
+import instances from '../../ink/instances.js'
 import { renderSync } from '../../ink/root.js'
 import { AppStoreContext, getDefaultAppState } from '../../state/AppState.js'
 import { createStore } from '../../state/store.js'
@@ -11,6 +12,30 @@ import { call } from './model.js'
 
 ;(globalThis as { MACRO?: unknown }).MACRO ??= {
   VERSION: '0.0.0-test', BUILD_TIME: 'test', PACKAGE_URL: 'test',
+}
+
+type InkLike = {
+  frontFrame: {
+    screen: {
+      width: number
+      height: number
+      cells: Int32Array
+      charPool: { get(id: number): string }
+    }
+  }
+}
+
+function screenLines(ink: InkLike): string[] {
+  const s = ink.frontFrame.screen
+  const lines: string[] = []
+  for (let y = 0; y < s.height; y++) {
+    let line = ''
+    for (let x = 0; x < s.width; x++) {
+      line += s.charPool.get(s.cells[(y * s.width + x) * 2]!)
+    }
+    lines.push(line.trimEnd())
+  }
+  return lines
 }
 
 test.each(['inline', 'fullscreen'])('%s: Esc cancels validation and ignores late success', async mode => {
@@ -30,6 +55,8 @@ test.each(['inline', 'fullscreen'])('%s: Esc cancels validation and ignores late
   const save = spyOn(profiles, 'saveModelProfiles').mockImplementation(() => {
     throw new Error('Unexpected profile write')
   })
+  const previousNoFlicker = process.env.CLAUDE_CODE_NO_FLICKER
+  if (mode === 'fullscreen') process.env.CLAUDE_CODE_NO_FLICKER = '1'
   const app = renderSync(
     <AppStoreContext.Provider value={store}>
       {mode === 'fullscreen' ? (
@@ -45,6 +72,18 @@ test.each(['inline', 'fullscreen'])('%s: Esc cancels validation and ignores late
     expect(output).toContain('Validating')
     expect(output).toContain('test-pending')
     expect(output).toContain('cancel')
+    const ink = instances.get(stdout) as unknown as InkLike
+    const lines = screenLines(ink)
+    const row = lines.findIndex(line => line.includes('Validating'))
+    expect(row).toBeGreaterThan(0)
+    expect(row).toBeLessThan(lines.length - 1)
+    expect(lines[row - 1]).toBe('')
+    expect(lines[row + 1]).toBe('')
+    if (mode === 'fullscreen') {
+      const dividerRow = lines.findIndex(line => line.includes('▔'))
+      expect(dividerRow).toBeGreaterThanOrEqual(0)
+      expect(row).toBeGreaterThan(dividerRow + 1)
+    }
     stdin.write('\x1b')
     await Bun.sleep(150)
     expect(validate.mock.calls[0]?.[1]?.aborted).toBe(true)
@@ -54,6 +93,11 @@ test.each(['inline', 'fullscreen'])('%s: Esc cancels validation and ignores late
     expect(save).not.toHaveBeenCalled()
   } finally {
     app.unmount()
+    if (previousNoFlicker === undefined) {
+      delete process.env.CLAUDE_CODE_NO_FLICKER
+    } else {
+      process.env.CLAUDE_CODE_NO_FLICKER = previousNoFlicker
+    }
     save.mockRestore()
     validate.mockRestore()
   }

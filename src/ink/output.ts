@@ -11,6 +11,8 @@ import { reorderBidi } from './bidi.js'
 import { type Rectangle, unionRect } from './layout/geometry.js'
 import {
   blitRegion,
+  cellAt,
+  type Cell,
   CellWidth,
   clearRegion,
   extractHyperlinkFromStyles,
@@ -688,6 +690,88 @@ function flushBuffer(
   }
 }
 
+// Low 2 bits of packed word1 hold CellWidth (see Screen in screen.ts).
+const CELL_WIDTH_MASK = 3
+
+/**
+ * Write one cell and preserve the visual background of any wide glyph whose
+ * partner half setCellAt clears. When a write lands on a Wide head or its
+ * SpacerTail, setCellAt blanks the other half with emptyStyleId so no
+ * orphaned wide glyph remains. If that other half is not overwritten by a
+ * later cell (e.g. an overlay covers only half of a CJK char), leave a
+ * narrow blank carrying the old Wide head's style instead of a hole. Only
+ * styles with a visible-on-space effect (background/inverse/underline; bit
+ * 0 of the interned styleId) need restoring.
+ */
+function writeCellToScreen(
+  screen: Screen,
+  x: number,
+  y: number,
+  cell: Cell,
+): void {
+  let restoreX = -1
+  let restoreStyleId = 0
+  if (y >= 0 && y < screen.height && x >= 0 && x < screen.width) {
+    const width = screen.width
+    const cells = screen.cells
+    const rowCell = y * width
+    const ci = (rowCell + x) << 1
+    const prevWidth = cells[ci + 1]! & CELL_WIDTH_MASK
+
+    if (prevWidth === CellWidth.Wide && cell.width !== CellWidth.Wide) {
+      // Overwriting a Wide head with non-wide clears its SpacerTail at x+1.
+      if (
+        x + 1 < width &&
+        (cells[ci + 3]! & CELL_WIDTH_MASK) === CellWidth.SpacerTail
+      ) {
+        const head = cellAt(screen, x, y)
+        if (head && (head.styleId & 1) === 1) {
+          restoreX = x + 1
+          restoreStyleId = head.styleId
+        }
+      }
+    } else if (
+      prevWidth === CellWidth.SpacerTail &&
+      cell.width !== CellWidth.SpacerTail
+    ) {
+      // Overwriting a SpacerTail clears the orphaned Wide head at x-1.
+      const head = cellAt(screen, x - 1, y)
+      if (
+        head &&
+        head.width === CellWidth.Wide &&
+        (head.styleId & 1) === 1
+      ) {
+        restoreX = x - 1
+        restoreStyleId = head.styleId
+      }
+    }
+
+    if (cell.width === CellWidth.Wide && x + 2 < width) {
+      // A new Wide's SpacerTail at x+1 replaces an old Wide head; its tail
+      // at x+2 becomes an uncovered remainder.
+      if (
+        (cells[ci + 3]! & CELL_WIDTH_MASK) === CellWidth.Wide &&
+        (cells[ci + 5]! & CELL_WIDTH_MASK) === CellWidth.SpacerTail
+      ) {
+        const oldHead = cellAt(screen, x + 1, y)
+        if (oldHead && (oldHead.styleId & 1) === 1) {
+          restoreX = x + 2
+          restoreStyleId = oldHead.styleId
+        }
+      }
+    }
+  }
+  setCellAt(screen, x, y, cell)
+  if (restoreX >= 0) {
+    setCellAt(screen, restoreX, y, {
+      char: ' ',
+      styleId: restoreStyleId,
+      width: CellWidth.Narrow,
+      hyperlink: undefined,
+    })
+  }
+}
+
 /**
  * Write a single line's characters into the screen buffer.
  * Extracted from Output.get() so JSC can optimize this tight,
@@ -734,7 +818,7 @@ function writeLineToScreen(
         const tabWidth = 8
         const spacesToNextStop = tabWidth - (offsetX % tabWidth)
         for (let i = 0; i < spacesToNextStop && offsetX < screenWidth; i++) {
-          setCellAt(screen, offsetX, y, {
+          writeCellToScreen(screen, offsetX, y, {
             char: ' ',
             styleId: stylePool.none,
             width: CellWidth.Narrow,
@@ -840,7 +924,7 @@ function writeLineToScreen(
     // the next line, desyncing our cursor model. Place a SpacerHead
     // to mark the blank column, matching terminal behavior.
     if (isWideCharacter && offsetX + 2 > screenWidth) {
-      setCellAt(screen, offsetX, y, {
+      writeCellToScreen(screen, offsetX, y, {
         char: ' ',
         styleId: stylePool.none,
         width: CellWidth.SpacerHead,
@@ -853,7 +937,7 @@ function writeLineToScreen(
     // styleId + hyperlink were precomputed during clustering (once per
     // style run, cached via charCache). Hot loop is now just property
     // reads — no intern, no extract, no filter per frame.
-    setCellAt(screen, offsetX, y, {
+    writeCellToScreen(screen, offsetX, y, {
       char: character.value,
       styleId: character.styleId,
       width: isWideCharacter ? CellWidth.Wide : CellWidth.Narrow,
