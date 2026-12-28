@@ -603,6 +603,14 @@ export function TasksDialog({
   const runningTeammateCount = count(teammateTasks, _ => _.status === 'running')
   const subtitle = intersperse(
     [
+      ...(goalItem
+        ? [
+            <Text key="goal">
+              {goalItem.kind === 'plan' ? 'Plan' : 'Goal'}{' '}
+              {goalItem.status === 'paused' ? 'paused' : 'active'}
+            </Text>,
+          ]
+        : []),
       ...(runningTeammateCount > 0
         ? [
             <Text key="teammates">

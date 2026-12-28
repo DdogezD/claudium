@@ -25,7 +25,6 @@ import { isAgentSwarmsEnabled } from '../../utils/agentSwarmsEnabled.js'
 import { TeamStatus } from '../teams/TeamStatus.js'
 import {
   getGoal,
-  goalKindLabel,
   subscribeGoalChanges,
 } from '../../services/goal/goalState.js'
 import { useSyncExternalStore } from 'react'
@@ -56,7 +55,6 @@ type Props = {
   suppressHint: boolean
   isLoading: boolean
   showMemoryTypeSelector?: boolean
-  goalSelected: boolean
   tasksSelected: boolean
   teamsSelected: boolean
   tmuxSelected: boolean
@@ -77,7 +75,6 @@ export function PromptInputFooterLeftSide({
   toolPermissionContext,
   suppressHint,
   isLoading,
-  goalSelected,
   tasksSelected,
   teamsSelected,
   tmuxSelected,
@@ -126,7 +123,6 @@ export function PromptInputFooterLeftSide({
         toolPermissionContext={toolPermissionContext}
         showHint={!suppressHint && !showVim}
         isLoading={isLoading}
-        goalSelected={goalSelected}
         tasksSelected={tasksSelected}
         teamsSelected={teamsSelected}
         teammateFooterIndex={teammateFooterIndex}
@@ -143,7 +139,6 @@ type ModeIndicatorProps = {
   toolPermissionContext: ToolPermissionContext
   showHint: boolean
   isLoading: boolean
-  goalSelected: boolean
   tasksSelected: boolean
   teamsSelected: boolean
   tmuxSelected: boolean
@@ -157,7 +152,6 @@ function ModeIndicator({
   toolPermissionContext,
   showHint,
   isLoading,
-  goalSelected,
   tasksSelected,
   teamsSelected,
   tmuxSelected,
@@ -372,15 +366,10 @@ function ModeIndicator({
     parts.push(...hintParts)
   }
 
-  // Goal pill renders as a Box sibling next to tasks so its click-target Box
-  // isn't nested inside <Text wrap="truncate">.
-  const goalPart = hasGoal ? (
-    <GoalStatusPill
-      goal={goal}
-      goalSelected={goalSelected}
-      onClick={onOpenTasksDialog}
-    />
-  ) : null
+  // The goal/plan status and background tasks share one footer pill and one
+  // navigation stop; BackgroundTaskStatus renders both labels in a single
+  // SummaryPill ("plan running, 2 agents running").
+  const goalForPill = hasGoal ? goal : undefined
 
   // When we have teammate pills, always render them on their own line above other parts
   if (hasTeammatePills) {
@@ -396,13 +385,13 @@ function ModeIndicator({
         <Box>
           <BackgroundTaskStatus
             tasksSelected={tasksSelected}
+            goal={goalForPill}
             isViewingTeammate={isViewingTeammate}
             teammateFooterIndex={teammateFooterIndex}
             isLeaderIdle={!isLoading}
             onOpenDialog={onOpenTasksDialog}
           />
         </Box>
-        {goalPart && <Box>{goalPart}</Box>}
         {otherParts.length > 0 && (
           <Box>
             <HintRow parts={otherParts} />
@@ -412,16 +401,17 @@ function ModeIndicator({
     )
   }
 
-  // Tasks pill renders as a Box sibling (not a parts entry) so its
+  // Tasks/goal pill renders as a Box sibling (not a parts entry) so its
   // click-target Box isn't nested inside <Text wrap="truncate"> — the
   // reconciler throws on Box-in-Text. Computed here so the empty-checks
   // below still treat "pill present" as non-empty.
   const tasksPart =
-    hasBackgroundTasks &&
+    (hasBackgroundTasks || hasGoal) &&
     !hasTeammatePills &&
-    !shouldHideTasksFooter(tasks, showSpinnerTree) ? (
+    (!shouldHideTasksFooter(tasks, showSpinnerTree) || hasGoal) ? (
       <BackgroundTaskStatus
         tasksSelected={tasksSelected}
+        goal={goalForPill}
         isViewingTeammate={isViewingTeammate}
         teammateFooterIndex={teammateFooterIndex}
         isLeaderIdle={!isLoading}
@@ -431,7 +421,6 @@ function ModeIndicator({
 
   if (
     parts.length === 0 &&
-    !goalPart &&
     !tasksPart &&
     (!modePart || isDefaultMode(currentMode)) &&
     showHint
@@ -488,17 +477,10 @@ function ModeIndicator({
     }
   }
 
-  if ((goalPart || tasksPart) && showHint && !hasTeams) {
+  if (tasksPart && showHint && !hasTeams) {
     // Enter opens the selected pill's dialog; clicking the hint does the same.
     parts.push(
-      goalSelected ? (
-        <KeyboardShortcutHint
-          key="manage-tasks"
-          shortcut="Enter"
-          action="view goal"
-          onClick={onOpenTasksDialog}
-        />
-      ) : tasksSelected ? (
+      tasksSelected ? (
         <KeyboardShortcutHint
           key="manage-tasks"
           shortcut="Enter"
@@ -513,9 +495,9 @@ function ModeIndicator({
           onClick={() => {
             // Select the pill; a second click opens it (matches ↓ then Enter).
             setAppState(prev =>
-              prev.footerSelection === (goalSelected ? 'goal' : 'tasks')
+              prev.footerSelection === 'tasks'
                 ? prev
-                : { ...prev, footerSelection: goalSelected ? 'goal' : 'tasks' },
+                : { ...prev, footerSelection: 'tasks' },
             )
           }}
         />
@@ -531,7 +513,7 @@ function ModeIndicator({
   // part (e.g. the selection copy/native-select hints) grow the column
   // from 0→1 row. Always render 1 row in fullscreen; return a space when
   // empty so Yoga reserves the row without painting anything visible.
-  if (parts.length === 0 && !goalPart && !tasksPart && !modePart) {
+  if (parts.length === 0 && !tasksPart && !modePart) {
     return isFullscreenEnvEnabled() ? <Text> </Text> : null
   }
 
@@ -542,12 +524,6 @@ function ModeIndicator({
       {modePart && (
         <Box flexShrink={0}>
           {modePart}
-          {(goalPart || tasksPart || parts.length > 0) && <Text dimColor> · </Text>}
-        </Box>
-      )}
-      {goalPart && (
-        <Box flexShrink={0}>
-          {goalPart}
           {(tasksPart || parts.length > 0) && <Text dimColor> · </Text>}
         </Box>
       )}
@@ -630,34 +606,4 @@ function getSpinnerHintParts(
         ]
       : []),
   ]
-}
-
-
-function GoalStatusPill({
-  goal,
-  goalSelected,
-  onClick,
-}: {
-  goal: NonNullable<ReturnType<typeof getGoal>>
-  goalSelected: boolean
-  onClick?: () => void
-}): React.ReactNode {
-  const [hover, setHover] = useState(false)
-  const noun = goalKindLabel(goal)
-  const label = goal.status === 'paused' ? `${noun} paused` : `${noun} running`
-  const content = (
-    <Text color="background" inverse={goalSelected || hover}>
-      {label}
-    </Text>
-  )
-  if (!onClick) return content
-  return (
-    <Box
-      onClick={onClick}
-      onMouseEnter={() => setHover(true)}
-      onMouseLeave={() => setHover(false)}
-    >
-      {content}
-    </Box>
-  )
 }

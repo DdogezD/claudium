@@ -10,6 +10,10 @@ import {
 } from 'src/state/teammateViewHelpers.js'
 import { getPillLabel, pillNeedsCta } from 'src/tasks/pillLabel.js'
 import {
+  goalKindLabel,
+  type GoalState,
+} from 'src/services/goal/goalState.js'
+import {
   type BackgroundTaskState,
   isBackgroundTask,
   type TaskState,
@@ -27,6 +31,7 @@ import { shouldHideTasksFooter } from './taskStatusUtils.js'
 
 type Props = {
   tasksSelected: boolean
+  goal?: GoalState
   isViewingTeammate?: boolean
   teammateFooterIndex?: number
   isLeaderIdle?: boolean
@@ -35,6 +40,7 @@ type Props = {
 
 export function BackgroundTaskStatus({
   tasksSelected,
+  goal,
   isViewingTeammate,
   teammateFooterIndex = 0,
   isLeaderIdle = false,
@@ -123,6 +129,11 @@ export function BackgroundTaskStatus({
     [allPills],
   )
 
+  const goalLabel =
+    goal !== undefined && goal.status !== 'completed'
+      ? `${goalKindLabel(goal)} ${goal.status === 'paused' ? 'paused' : 'running'}`
+      : undefined
+
   if (allTeammates || (!showSpinnerTree && isViewingTeammate)) {
     const selectedIdx = tasksSelected ? teammateFooterIndex : -1
     // Which agent is currently foregrounded (bold)
@@ -151,6 +162,14 @@ export function BackgroundTaskStatus({
 
     return (
       <>
+        {goalLabel && (
+          <>
+            <SummaryPill selected={false} onClick={onOpenDialog}>
+              {goalLabel}
+            </SummaryPill>
+            <Text> · </Text>
+          </>
+        )}
         {showLeftArrow && <Text dimColor>{figures.arrowLeft} </Text>}
         {visiblePills.map((pill, i) => {
           // First visible pill has no leading separator
@@ -198,20 +217,24 @@ export function BackgroundTaskStatus({
   }
 
   // In spinner-tree mode, don't show any footer status for teammates
-  // (they appear in the spinner tree above)
-  if (shouldHideTasksFooter(tasks ?? {}, showSpinnerTree)) {
+  // (they appear in the spinner tree above). A goal/plan status still shows.
+  if (shouldHideTasksFooter(tasks ?? {}, showSpinnerTree) && !goalLabel) {
     return null
   }
 
-  if (runningTasks.length === 0) {
+  if (runningTasks.length === 0 && !goalLabel) {
     return null
   }
 
-  const label = getPillLabel(runningTasks)
+  const taskLabel =
+    runningTasks.length > 0
+      ? `${getPillLabel(runningTasks)} running`
+      : undefined
+  const label = [goalLabel, taskLabel].filter(Boolean).join(', ')
   return (
     <>
       <SummaryPill selected={tasksSelected} onClick={onOpenDialog}>
-        {`${label} running`}
+        {label}
       </SummaryPill>
       {pillNeedsCta(runningTasks) && (
         <Text dimColor> · {figures.arrowDown} to view</Text>

@@ -36,7 +36,6 @@ import { shouldEnableThinkingByDefault } from '../utils/thinking.js'
 import type { Store } from './store.js'
 
 export type FooterItem =
-  | 'goal'
   | 'tasks'
   | 'tmux'
   | 'bagel'

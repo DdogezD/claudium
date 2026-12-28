@@ -383,8 +383,11 @@ function PromptInput({
   const tasksFooterVisible = runningTaskCount > 0 && !shouldHideTasksFooter(tasks, showSpinnerTree);
   const sessionGoal = useSyncExternalStore(subscribeGoalChanges, () => getGoal());
   const goalFooterVisible = sessionGoal !== undefined && sessionGoal.status !== 'completed';
+  // Goal/plan and background tasks render as one footer pill in one
+  // navigation step; selecting it highlights the combined Tasks dialog pill.
+  const tasksPillVisible = tasksFooterVisible || goalFooterVisible;
   const teamsFooterVisible = cachedTeams.length > 0;
-  const footerItems = useMemo(() => [goalFooterVisible && 'goal', tasksFooterVisible && 'tasks', tmuxFooterVisible && 'tmux', bagelFooterVisible && 'bagel', teamsFooterVisible && 'teams'].filter(Boolean) as FooterItem[], [goalFooterVisible, tasksFooterVisible, tmuxFooterVisible, bagelFooterVisible, teamsFooterVisible]);
+  const footerItems = useMemo(() => [tasksPillVisible && 'tasks', tmuxFooterVisible && 'tmux', bagelFooterVisible && 'bagel', teamsFooterVisible && 'teams'].filter(Boolean) as FooterItem[], [tasksPillVisible, tmuxFooterVisible, bagelFooterVisible, teamsFooterVisible]);
 
   // Effective selection: null if the selected pill stopped rendering.
   // immediately; the useEffect below clears the raw state so it doesn't
@@ -399,7 +402,6 @@ function PromptInput({
       });
     }
   }, [rawFooterSelection, footerItemSelected, setAppState]);
-  const goalSelected = footerItemSelected === 'goal';
   const tasksSelected = footerItemSelected === 'tasks';
   const tmuxSelected = footerItemSelected === 'tmux';
   const bagelSelected = footerItemSelected === 'bagel';
@@ -1346,11 +1348,6 @@ function PromptInput({
       navigateFooter(-1, true);
     },
     'footer:down': () => {
-      if (goalSelected) {
-        setShowTasksDialog(true);
-        selectFooterItem(null);
-        return;
-      }
       if (tasksSelected && !isTeammateMode) {
         setShowTasksDialog(true);
         selectFooterItem(null);
@@ -1380,10 +1377,6 @@ function PromptInput({
         return;
       }
       switch (footerItemSelected) {
-        case 'goal':
-          setShowTasksDialog(true);
-          selectFooterItem(null);
-          break;
         case 'tasks':
           if (isTeammateMode) {
             // Enter switches to the selected agent's view
@@ -1803,7 +1796,7 @@ function PromptInput({
             {textInputElement}
           </Box>
         </Box>}
-      <PromptInputFooter apiKeyStatus={apiKeyStatus} debug={debug} exitMessage={exitMessage} vimMode={isVimModeEnabled() ? vimMode : undefined} mode={mode} verbose={verbose} suggestions={suggestions} selectedSuggestion={selectedSuggestion} maxColumnWidth={maxColumnWidth} toolPermissionContext={effectiveToolPermissionContext} helpOpen={helpOpen} suppressHint={input.length > 0} isLoading={isLoading} goalSelected={goalSelected} tasksSelected={tasksSelected} teamsSelected={teamsSelected} tmuxSelected={tmuxSelected} teammateFooterIndex={teammateFooterIndex} ideSelection={ideSelection} mcpClients={mcpClients} isPasting={isPasting} isInputWrapped={isInputWrapped} messages={messages} isSearching={isSearchingHistory} historyQuery={historyQuery} setHistoryQuery={setHistoryQuery} historyFailedMatch={historyFailedMatch} onOpenTasksDialog={isFullscreenEnvEnabled() ? handleOpenTasksDialog : undefined} onToggleHelp={() => setHelpOpen(v => !v)} onOpenContextMenu={handleOpenContextMenu} />
+      <PromptInputFooter apiKeyStatus={apiKeyStatus} debug={debug} exitMessage={exitMessage} vimMode={isVimModeEnabled() ? vimMode : undefined} mode={mode} verbose={verbose} suggestions={suggestions} selectedSuggestion={selectedSuggestion} maxColumnWidth={maxColumnWidth} toolPermissionContext={effectiveToolPermissionContext} helpOpen={helpOpen} suppressHint={input.length > 0} isLoading={isLoading} tasksSelected={tasksSelected} teamsSelected={teamsSelected} tmuxSelected={tmuxSelected} teammateFooterIndex={teammateFooterIndex} ideSelection={ideSelection} mcpClients={mcpClients} isPasting={isPasting} isInputWrapped={isInputWrapped} messages={messages} isSearching={isSearchingHistory} historyQuery={historyQuery} setHistoryQuery={setHistoryQuery} historyFailedMatch={historyFailedMatch} onOpenTasksDialog={isFullscreenEnvEnabled() ? handleOpenTasksDialog : undefined} onToggleHelp={() => setHelpOpen(v => !v)} onOpenContextMenu={handleOpenContextMenu} />
       {isFullscreenEnvEnabled() ? null : autoModeOptInDialog}
       {isFullscreenEnvEnabled() ?
     // position=absolute takes zero layout height so the spinner
