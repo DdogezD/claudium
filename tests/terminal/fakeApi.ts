@@ -137,6 +137,12 @@ export class FakeApiServer {
     const userText = userTextFrom(blocks)
     const hasImage = blocks.some(block => block?.type === 'image')
     const slow = userText.includes('SLOW_STREAM')
+    // STREAM:<count>:<intervalMs>[:<chunkChars>] — emit many small text_delta
+    // events at a fixed cadence for frame-rate/memory perf tests.
+    const streamMatch = /\bSTREAM:(\d+):(\d+)(?::(\d+))?/.exec(userText)
+    const streamCount = streamMatch ? Number(streamMatch[1]) : 0
+    const streamIntervalMs = streamMatch ? Number(streamMatch[2]) : 0
+    const streamChunkChars = streamMatch?.[3] ? Number(streamMatch[3]) : 24
     const replyText = hasImage
       ? userText
         ? `Got image and text: ${userText}`
@@ -210,12 +216,44 @@ export class FakeApiServer {
               return
             }
           }
-          const delta = sseEvent({
-            type: 'content_block_delta',
-            index: 0,
-            delta: { type: 'text_delta', text: replyText },
-          })
-          controller.enqueue(encoder.encode(delta + tail.map(sseEvent).join('')))
+          if (streamCount > 0) {
+            const onAbort = () => markAbort()
+            request.signal.addEventListener('abort', onAbort)
+            if (request.signal.aborted) markAbort()
+            try {
+              const chunkChars = Math.max(4, Math.floor(streamChunkChars) || 24)
+              for (let i = 0; i < streamCount && !countedAbort && !request.signal.aborted; i++) {
+                const body = `line ${i} ${'x'.repeat(chunkChars)}`
+                controller.enqueue(
+                  encoder.encode(
+                    sseEvent({
+                      type: 'content_block_delta',
+                      index: 0,
+                      delta: { type: 'text_delta', text: `${body}\n` },
+                    }),
+                  ),
+                )
+                if (streamIntervalMs > 0) await sleep(streamIntervalMs)
+              }
+            } finally {
+              request.signal.removeEventListener('abort', onAbort)
+            }
+            if (countedAbort || request.signal.aborted) {
+              markAbort()
+              try {
+                controller.close()
+              } catch {}
+              return
+            }
+          } else {
+            const delta = sseEvent({
+              type: 'content_block_delta',
+              index: 0,
+              delta: { type: 'text_delta', text: replyText },
+            })
+            controller.enqueue(encoder.encode(delta))
+          }
+          controller.enqueue(encoder.encode(tail.map(sseEvent).join('')))
           controller.close()
         } catch {}
       },

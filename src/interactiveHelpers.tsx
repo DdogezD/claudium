@@ -218,8 +218,8 @@ export function getRenderContext(exitOnCtrlC: boolean): {
   setStatsStore(stats);
 
   // Bench mode: when set, append per-frame phase timings as JSONL for
-  // offline analysis by bench/repl-scroll.ts. Captures the full TUI
-  // render pipeline (yoga → screen buffer → diff → optimize → stdout)
+  // offline analysis (tests/terminal/perfHarness.ts consumes it). Captures the
+  // full TUI render pipeline (yoga → screen buffer → diff → optimize → stdout)
   // so perf work on any phase can be validated against real user flows.
   const frameTimingLogPath = process.env.CLAUDE_CODE_FRAME_TIMING_LOG;
   return {
@@ -232,14 +232,19 @@ export function getRenderContext(exitOnCtrlC: boolean): {
         stats.observe('frame_duration_ms', event.durationMs);
         if (frameTimingLogPath && event.phases) {
           // Bench-only env-var-gated path: sync write so no frames dropped
-          // on abrupt exit. ~100 bytes at ≤60fps is negligible. rss/cpu are
-          // single syscalls; cpu is cumulative — bench side computes delta.
+          // on abrupt exit (~200 bytes at ≤60fps). rss/cpu/heap are single
+          // syscalls; cpu is cumulative — the bench side computes the delta.
+          // `t` lets offline analysis compute frame intervals and active FPS.
+          const mem = process.memoryUsage();
           const line =
           // eslint-disable-next-line custom-rules/no-direct-json-operations -- tiny object, hot bench path
           JSON.stringify({
+            t: Date.now(),
             total: event.durationMs,
             ...event.phases,
-            rss: process.memoryUsage.rss(),
+            rss: mem.rss,
+            heapUsed: mem.heapUsed,
+            heapTotal: mem.heapTotal,
             cpu: process.cpuUsage()
           }) + '\n';
           // eslint-disable-next-line custom-rules/no-sync-fs -- bench-only, sync so no frames dropped on exit

@@ -58,6 +58,10 @@ export interface TerminalOptions {
   // false (default): bun --preload <preload> src/entrypoints/cli.tsx
   // true: the compiled ./claudium-cli binary (or set CLAUDIUM_TERMINAL_BINARY=1)
   useBinary?: boolean
+  // Extra CLI arguments (e.g. ["-r", sessionId]) appended after the entrypoint.
+  args?: string[]
+  // Extra bun runtime flags (e.g. ["--cpu-prof"]) placed before the entrypoint.
+  bunArgs?: string[]
 }
 
 export interface CellAttrs {
@@ -175,11 +179,18 @@ export async function setupTerminal(options: TerminalOptions = {}) {
 
   let command: string[]
   if (useBinary) {
-    command = [compiledBinary]
+    command = [compiledBinary, ...(options.args ?? [])]
   } else {
     const preload = join(root, "preload.ts")
     writeFileSync(preload, preloadSource)
-    command = [process.execPath, "--preload", preload, cliEntry]
+    command = [
+      process.execPath,
+      ...(options.bunArgs ?? []),
+      "--preload",
+      preload,
+      cliEntry,
+      ...(options.args ?? []),
+    ]
   }
   const proc = Bun.spawn(command, { cwd: proj, env, terminal: pty })
 
