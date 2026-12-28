@@ -464,10 +464,17 @@ export default class Output {
             }
 
             if (clipHorizontally) {
+              const clipX1 = clip.x1!
+              const clipX2 = clip.x2!
               lines = lines.map(line => {
-                const from = x < clip.x1! ? clip.x1! - x : 0
                 const width = stringWidth(line)
-                const to = x + width > clip.x2! ? clip.x2! - x : width
+                // Common case: the whole line sits inside the clip rect.
+                // Skip sliceAnsi's tokenize round-trip.
+                if (x >= clipX1 && x + width <= clipX2) {
+                  return line
+                }
+                const from = x < clipX1 ? clipX1 - x : 0
+                const to = x + width > clipX2 ? clipX2 - x : width
                 // When `from` lands inside a wide char (CJK, emoji),
                 // sliceAnsi skips the whole glyph. Pad its clipped half with
                 // spaces so the remaining glyphs stay in their columns.
@@ -489,8 +496,8 @@ export default class Output {
                 return ' '.repeat(padLeft) + sliced
               })
 
-              if (x < clip.x1!) {
-                x = clip.x1!
+              if (x < clipX1) {
+                x = clipX1
               }
             }
 

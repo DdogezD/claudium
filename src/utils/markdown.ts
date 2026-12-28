@@ -1,5 +1,5 @@
 import chalk from 'chalk'
-import { marked, type Token, type Tokens } from 'marked'
+import { marked, type Token, type Tokens, Tokenizer } from 'marked'
 import stripAnsi from 'strip-ansi'
 import { color } from '../components/design-system/color.js'
 import { BLOCKQUOTE_BAR } from '../constants/figures.js'
@@ -18,16 +18,28 @@ const EOL = '\n'
 
 let markedConfigured = false
 
+// A setext heading underline is 0-3 spaces then a run of = or -, ending the line.
+// marked's lheading regex backtracks quadratically on long plain-text lines
+// (streaming deltas lex the whole growing text: 10KB took ~45ms, 40KB ~180ms).
+// Testing for an underline first is O(n) and skips the regex when impossible.
+const SETEXT_UNDERLINE_RE = /(?:^|\n) {0,3}(?:=+|-+)[ \t]*(?=\n|$)/
+
 export function configureMarked(): void {
   if (markedConfigured) return
   markedConfigured = true
 
-  // Disable strikethrough parsing - the model often uses ~ for "approximate"
-  // (e.g., ~100) and rarely intends actual strikethrough formatting
   marked.use({
     tokenizer: {
+      // Disable strikethrough parsing - the model often uses ~ for "approximate"
+      // (e.g., ~100) and rarely intends actual strikethrough formatting
       del() {
         return undefined
+      },
+      lheading(src: string) {
+        if (!SETEXT_UNDERLINE_RE.test(src)) {
+          return undefined
+        }
+        return Tokenizer.prototype.lheading.call(this, src)
       },
     },
   })
