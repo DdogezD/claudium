@@ -469,6 +469,16 @@ export function Config({
       },
     },
     {
+      id: 'backgroundNetwork',
+      label: 'Background network',
+      value: settingsData?.backgroundNetwork ?? false,
+      type: 'boolean' as const,
+      onChange(backgroundNetwork: boolean) {
+        updateSettingsForSource('userSettings', { backgroundNetwork })
+        setSettingsData(prev => ({ ...prev, backgroundNetwork }))
+      },
+    },
+    {
       id: 'prefersReducedMotion',
       label: 'Reduce motion',
       value: settingsData?.prefersReducedMotion ?? false,
@@ -1164,6 +1174,7 @@ export function Config({
     updateSettingsForSource('userSettings', {
       alwaysThinkingEnabled: iu?.alwaysThinkingEnabled,
       autoMemoryEnabled: iu?.autoMemoryEnabled,
+      backgroundNetwork: iu?.backgroundNetwork,
       antiRepetition:
         iu?.antiRepetition === undefined
           ? undefined

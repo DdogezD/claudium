@@ -16,6 +16,7 @@ import {
   hasShownHintThisSession,
   setPendingHint,
 } from '../claudeCodeHints.js'
+import { isBackgroundNetworkEnabled } from '../backgroundNetwork.js'
 import { getGlobalConfig, saveGlobalConfig } from '../config.js'
 import { logForDebugging } from '../debug.js'
 import { isPluginInstalled } from './installedPluginsManager.js'
@@ -98,6 +99,9 @@ export function _resetHintRecommendationForTesting(): void {
 export async function resolvePluginHint(
   hint: ClaudeCodeHint,
 ): Promise<PluginHintRecommendation | null> {
+  if (!isBackgroundNetworkEnabled()) {
+    return null
+  }
   const pluginId = hint.value
   const { name, marketplace } = parsePluginIdentifier(pluginId)
 

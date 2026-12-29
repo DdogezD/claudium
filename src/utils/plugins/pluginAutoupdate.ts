@@ -11,6 +11,7 @@
  */
 
 import { updatePluginOp } from '../../services/plugins/pluginOperations.js'
+import { isBackgroundNetworkEnabled } from '../backgroundNetwork.js'
 import { shouldSkipPluginAutoupdate } from '../config.js'
 import { logForDebugging } from '../debug.js'
 import { errorMessage } from '../errors.js'
@@ -226,6 +227,10 @@ async function updatePlugins(
  */
 export function autoUpdateMarketplacesAndPluginsInBackground(): void {
   void (async () => {
+    if (!isBackgroundNetworkEnabled()) {
+      logForDebugging('Plugin autoupdate: skipped (background network disabled)')
+      return
+    }
     if (shouldSkipPluginAutoupdate()) {
       logForDebugging('Plugin autoupdate: skipped (auto-updater disabled)')
       return

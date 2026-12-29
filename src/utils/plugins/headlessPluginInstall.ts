@@ -10,6 +10,7 @@
  */
 
 
+import { isBackgroundNetworkEnabled } from '../backgroundNetwork.js'
 import { registerCleanup } from '../cleanupRegistry.js'
 import { logForDebugging } from '../debug.js'
 import { withDiagnosticsTiming } from '../diagLogs.js'
@@ -86,6 +87,12 @@ export async function installPluginsForHeadless(): Promise<boolean> {
   let pluginsChanged = seedChanged
 
   try {
+    if (!isBackgroundNetworkEnabled()) {
+      logForDebugging(
+        'installPluginsForHeadless: skipped (background network disabled)',
+      )
+      return pluginsChanged
+    }
     if (declaredCount === 0) {
       logForDebugging('installPluginsForHeadless: no marketplaces declared')
     } else {

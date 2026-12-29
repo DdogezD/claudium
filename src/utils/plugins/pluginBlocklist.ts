@@ -9,6 +9,7 @@
  */
 
 import { uninstallPluginOp } from '../../services/plugins/pluginOperations.js'
+import { isBackgroundNetworkEnabled } from '../backgroundNetwork.js'
 import { logForDebugging } from '../debug.js'
 import { errorMessage } from '../errors.js'
 import { loadInstalledPluginsV2 } from './installedPluginsManager.js'
@@ -62,6 +63,9 @@ export function detectDelistedPlugins(
  * @returns List of newly flagged plugin IDs
  */
 export async function detectAndUninstallDelistedPlugins(): Promise<string[]> {
+  if (!isBackgroundNetworkEnabled()) {
+    return []
+  }
   await loadFlaggedPlugins()
 
   const installedPlugins = loadInstalledPluginsV2()

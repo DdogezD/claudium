@@ -9,6 +9,7 @@
  */
 
 
+import { isBackgroundNetworkEnabled } from '../backgroundNetwork.js'
 import { getGlobalConfig, saveGlobalConfig } from '../config.js'
 import { logForDebugging } from '../debug.js'
 import { isEnvTruthy } from '../envUtils.js'
@@ -34,6 +35,7 @@ export type OfficialMarketplaceSkipReason =
   | 'policy_blocked'
   | 'git_unavailable'
   | 'gcs_unavailable'
+  | 'background_network'
   | 'unknown'
 
 /**
@@ -140,6 +142,15 @@ export type OfficialMarketplaceCheckResult = {
  * @returns Result indicating whether installation succeeded or was skipped
  */
 export async function checkAndInstallOfficialMarketplace(): Promise<OfficialMarketplaceCheckResult> {
+  if (!isBackgroundNetworkEnabled()) {
+    // Opt-in: don't clone or record retry state unless the user enabled
+    // proactive background networking.
+    logForDebugging(
+      'Official marketplace auto-install skipped: background network disabled',
+    )
+    return { installed: false, skipped: true, reason: 'background_network' }
+  }
+
   const config = getGlobalConfig()
 
   // Check if we should retry installation

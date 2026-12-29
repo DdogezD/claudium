@@ -969,6 +969,16 @@ export const SettingsSchema = lazySchema(() =>
         .enum(['latest', 'stable'])
         .optional()
         .describe('Release channel for auto-updates (latest or stable)'),
+      // Opt-in for proactive background networking. The only default-enabled
+      // network traffic is what a user request needs (model API calls, tools).
+      // Everything else — update checks, marketplaces, background discovery —
+      // stays off unless the user explicitly turns it on here.
+      backgroundNetwork: z
+        .boolean()
+        .optional()
+        .describe(
+          'Allow Claudium to make proactive network requests outside of the current conversation (update checks, plugin marketplaces, background discovery). Default: false.',
+        ),
       ...(feature('LODESTONE')
         ? {
             disableDeepLinkRegistration: z

@@ -4,6 +4,7 @@ import { createHash } from 'crypto'
 import { chmod, writeFile } from 'fs/promises'
 import { dirname, join } from 'path'
 import type { McpServerConfig } from '../../services/mcp/types.js'
+import { isBackgroundNetworkEnabled } from '../backgroundNetwork.js'
 import { logForDebugging } from '../debug.js'
 import { parseAndValidateManifestFromBytes } from '../dxt/helpers.js'
 import { parseZipModes, unzipFile } from '../dxt/zip.js'
@@ -805,6 +806,11 @@ export async function loadMcpbFile(
 
   if (isUrl(source)) {
     // Download from URL
+    if (!isBackgroundNetworkEnabled()) {
+      throw new Error(
+        `Downloading MCPB ${source} is disabled (background network not enabled)`,
+      )
+    }
     const sourceHash = createHash('md5')
       .update(source)
       .digest('hex')

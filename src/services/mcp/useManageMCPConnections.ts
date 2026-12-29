@@ -17,24 +17,6 @@ import type {
   ServerResource,
 } from './types.js'
 
-/* eslint-disable @typescript-eslint/no-require-imports */
-const fetchMcpSkillsForClient = false
-  ? (
-      // Module trimmed from this snapshot; this branch is compiled out.
-      require('../../skills/mcpSkills.js') as {
-        fetchMcpSkillsForClient: (client: MCPServerConnection) => Promise<Command[]>
-      }
-    ).fetchMcpSkillsForClient
-  : null
-const clearSkillIndexCache = false
-  ? (
-      // Module trimmed from this snapshot; this branch is compiled out.
-      require('../skillSearch/localSearch.js') as {
-        clearSkillIndexCache: () => void
-      }
-    ).clearSkillIndexCache
-  : null
-
 import {
   PromptListChangedNotificationSchema,
   ResourceListChangedNotificationSchema,
@@ -613,22 +595,12 @@ export function useManageMCPConnections(
                   `Received prompts/list_changed notification, refreshing prompts`,
                 )
                 try {
-                  // Skills come from resources, not prompts — don't invalidate their
-                  // cache here. fetchMcpSkillsForClient returns the cached result.
                   fetchCommandsForClient.cache.delete(client.name)
-                  const [mcpPrompts, mcpSkills] = await Promise.all([
-                    fetchCommandsForClient(client),
-                    false
-                      ? fetchMcpSkillsForClient!(client)
-                      : Promise.resolve([]),
-                  ])
+                  const mcpPrompts = await fetchCommandsForClient(client)
                   updateServer({
                     ...client,
-                    commands: [...mcpPrompts, ...mcpSkills],
+                    commands: mcpPrompts,
                   })
-                  // MCP skills changed — invalidate skill-search index so
-                  // next discovery rebuilds with the new set.
-                  clearSkillIndexCache?.()
                 } catch (error) {
                   logMCPError(
                     client.name,

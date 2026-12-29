@@ -82,6 +82,7 @@ import {
   resetTurnClassifierDuration,
 } from '../bootstrap/state.js'
 import { asSessionId, asAgentId } from '../types/ids.js'
+import { isBackgroundNetworkEnabled } from '../utils/backgroundNetwork.js'
 import { logForDebugging } from '../utils/debug.js'
 import { QueryGuard } from '../utils/QueryGuard.js'
 import { isEnvTruthy } from '../utils/envUtils.js'
@@ -4624,9 +4625,11 @@ export function REPL({
   const { enter: enterMessageActions, handlers: messageActionHandlers } =
     useMessageActions(cursor, setCursor, cursorNavRef, messageActionCaps)
   async function onInit() {
-    // Always verify API key on startup, so we can show the user an error in the
-    // bottom right corner of the screen if the API key is invalid.
-    void reverify()
+    // Startup key verification is background networking; only run it when
+    // the user opted in. The first real API call still surfaces auth errors.
+    if (isBackgroundNetworkEnabled()) {
+      void reverify()
+    }
 
     // Populate readFileState with CLAUDE.md files at startup
     const memoryFiles = await getMemoryFiles()

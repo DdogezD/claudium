@@ -17,7 +17,8 @@ import { loadPluginLspServers } from '../utils/plugins/lspPluginIntegration.js'
 import { loadPluginMcpServers } from '../utils/plugins/mcpPluginIntegration.js'
 import { detectAndUninstallDelistedPlugins } from '../utils/plugins/pluginBlocklist.js'
 import { getFlaggedPlugins } from '../utils/plugins/pluginFlagging.js'
-import { loadAllPlugins } from '../utils/plugins/pluginLoader.js'
+import { isBackgroundNetworkEnabled } from '../utils/backgroundNetwork.js'
+import { loadAllPlugins, loadAllPluginsCacheOnly } from '../utils/plugins/pluginLoader.js'
 
 /**
  * Hook to manage plugin state and synchronize with AppState.
@@ -47,11 +48,19 @@ export function useManagePlugins({
   // mcp.pluginReconnectKey (MCP effects fire on their own mount).
   const initialPluginLoad = useCallback(async () => {
     try {
-      // Load all plugins - capture errors array
-      const { enabled, disabled, errors } = await loadAllPlugins()
+      // Load all plugins - capture errors array. A full load clones external
+      // plugin sources on demand, so it's background networking; the
+      // cache-only load keeps installed plugins working offline.
+      const { enabled, disabled, errors } = isBackgroundNetworkEnabled()
+        ? await loadAllPlugins()
+        : await loadAllPluginsCacheOnly()
 
       // Detect delisted plugins, auto-uninstall them, and record as flagged.
-      await detectAndUninstallDelistedPlugins()
+      // That check reads marketplaces (fetching cache misses), so it's part
+      // of the opt-in background network path.
+      if (isBackgroundNetworkEnabled()) {
+        await detectAndUninstallDelistedPlugins()
+      }
 
       // Notify if there are flagged plugins pending dismissal
       const flagged = getFlaggedPlugins()

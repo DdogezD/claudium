@@ -11,6 +11,7 @@
  */
 
 import { extname } from 'path'
+import { isBackgroundNetworkEnabled } from '../backgroundNetwork.js'
 import { isBinaryInstalled } from '../binaryCheck.js'
 import { getGlobalConfig, saveGlobalConfig } from '../config.js'
 import { logForDebugging } from '../debug.js'
@@ -222,6 +223,9 @@ async function getLspPluginsFromMarketplaces(): Promise<
 export async function getMatchingLspPlugins(
   filePath: string,
 ): Promise<LspPluginRecommendation[]> {
+  if (!isBackgroundNetworkEnabled()) {
+    return []
+  }
   // Check if globally disabled
   if (isLspRecommendationsDisabled()) {
     logForDebugging('[lspRecommendation] Recommendations are disabled')

@@ -1,5 +1,6 @@
 import { performBackgroundPluginInstallations } from '../../services/plugins/PluginInstallationManager.js';
 import type { AppState } from '../../state/AppState.js';
+import { isBackgroundNetworkEnabled } from '../backgroundNetwork.js';
 import { checkHasTrustDialogAccepted } from '../config.js';
 import { logForDebugging } from '../debug.js';
 import { clearMarketplacesCache, registerSeedMarketplaces } from './marketplaceManager.js';
@@ -57,6 +58,13 @@ export async function performStartupChecks(setAppState: SetAppState): Promise<vo
           }
         };
       });
+    }
+
+    // Background marketplace/plugin installation is opt-in; without
+    // background networking only the local seed registration above runs.
+    if (!isBackgroundNetworkEnabled()) {
+      logForDebugging('Background network disabled - skipping plugin installations');
+      return;
     }
 
     // Start background installations without waiting

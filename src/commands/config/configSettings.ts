@@ -424,6 +424,13 @@ const SETTING_DEFINITIONS: readonly ConfigSettingDefinition[] = [
     apply: applySettingsBoolean('showThinkingSummaries'),
   },
   {
+    key: 'backgroundNetwork',
+    kind: 'boolean',
+    description:
+      'Allow proactive background network requests (updates, marketplaces, model discovery)',
+    apply: applySettingsBoolean('backgroundNetwork'),
+  },
+  {
     key: 'modelProfiles.advisor.enabled',
     kind: 'boolean',
     description: 'Enable or disable the Advisor tool',

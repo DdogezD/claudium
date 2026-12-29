@@ -11,6 +11,7 @@ import type { McpServerConfig } from '../services/mcp/types.js'
 type BillingType = string
 type ReferralEligibilityResponse = Record<string, unknown>
 import { getCwd } from '../utils/cwd.js'
+import { isBackgroundNetworkEnabled } from './backgroundNetwork.js'
 import { registerCleanup } from './cleanupRegistry.js'
 import { logForDebugging } from './debug.js'
 import { logForDiagnosticsNoPII } from './diagLogs.js'
@@ -1776,6 +1777,7 @@ export type AutoUpdaterDisabledReason =
   | { type: 'development' }
   | { type: 'env'; envVar: string }
   | { type: 'config' }
+  | { type: 'backgroundNetwork' }
 
 export function formatAutoUpdaterDisabledReason(
   reason: AutoUpdaterDisabledReason,
@@ -1787,6 +1789,8 @@ export function formatAutoUpdaterDisabledReason(
       return `${reason.envVar} set`
     case 'config':
       return 'config'
+    case 'backgroundNetwork':
+      return 'backgroundNetwork not enabled'
   }
 }
 
@@ -1800,6 +1804,9 @@ export function getAutoUpdaterDisabledReason(): AutoUpdaterDisabledReason | null
   const essentialTrafficEnvVar = getEssentialTrafficOnlyReason()
   if (essentialTrafficEnvVar) {
     return { type: 'env', envVar: essentialTrafficEnvVar }
+  }
+  if (!isBackgroundNetworkEnabled()) {
+    return { type: 'backgroundNetwork' }
   }
   const config = getGlobalConfig()
   if (

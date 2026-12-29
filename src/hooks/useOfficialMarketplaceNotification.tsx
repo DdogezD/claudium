@@ -2,6 +2,7 @@ import * as React from 'react';
 import type { Notification } from '../context/notifications.js';
 import { Text } from '../ink.js';
 import { logForDebugging } from '../utils/debug.js';
+import { isBackgroundNetworkEnabled } from '../utils/backgroundNetwork.js';
 import { checkAndInstallOfficialMarketplace } from '../utils/plugins/officialMarketplaceStartupCheck.js';
 import { useStartupNotification } from './notifs/useStartupNotification.js';
 
@@ -13,6 +14,7 @@ export function useOfficialMarketplaceNotification() {
   useStartupNotification(_temp);
 }
 async function _temp() {
+  if (!isBackgroundNetworkEnabled()) return null;
   const result = await checkAndInstallOfficialMarketplace();
   const notifs = [];
   if (result.configSaveFailed) {
