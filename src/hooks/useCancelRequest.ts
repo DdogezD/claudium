@@ -161,26 +161,6 @@ export function CancelRequestHandler(props: CancelRequestHandlerProps): null {
     isActive: isEscapeActive,
   })
 
-  // Running-turn Esc safety net: if a turn is actively running and the primary
-  // chat:cancel binding is disabled only because a local JSX panel is open on
-  // top (e.g. a panel without its own Esc-to-stop handler), let Esc still stop
-  // the running turn. Panels that DO own Esc handle it in their own handlers
-  // and call stopImmediatePropagation when mounted earlier / focused.
-  useKeybinding(
-    'chat:cancel',
-    () => {
-      handleCancel()
-    },
-    {
-      context: 'Chat',
-      isActive:
-        !isEscapeActive &&
-        canCancelRunningTask &&
-        !!isLocalJSXCommand &&
-        !isOverlayActive &&
-        screen !== 'transcript',
-    },
-  )
 
   // Shared kill path: stop all agents, suppress per-agent notifications,
   // emit SDK events, enqueue a single aggregate model-facing notification.
