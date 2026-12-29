@@ -1121,33 +1121,39 @@ export async function analyzeContextUsage(
   // have one, otherwise the category estimate.
   const finalTotalTokens = hasSubmittedUsage ? submittedUsage : actualUsage
 
-  // Pre-calculate grid based on model context window and terminal width
-  // For narrow screens (< 80 cols), use 5x5 for 200k models, 5x5 for 1M+ models
-  // For normal screens, use 10x5 for 200k models, 20x5 for 1M+ models
-  // Kept to 5 rows so the legend/grid don't eat vertical space in the dialog.
-  const isNarrowScreen = terminalWidth && terminalWidth < 80
-  const GRID_WIDTH =
-    contextWindow >= 1000000
-      ? isNarrowScreen
-        ? 5
-        : 20
-      : isNarrowScreen
-        ? 5
-        : 10
-  const GRID_HEIGHT = 5
-  const TOTAL_SQUARES = GRID_WIDTH * GRID_HEIGHT
+  // Fixed pool of 100 squares so grid resolution is identical across models;
+  // ContextVisualization shapes rows to match the legend height.
+  const TOTAL_SQUARES = 100
 
   // Filter out deferred categories - they don't take up actual context space
   // (e.g., MCP tools when tool search is enabled)
   const nonDeferredCats = cats.filter(cat => !cat.isDeferred)
 
   // Calculate squares per category (use rawEffectiveMax for visualization to show full context)
-  const categorySquares = nonDeferredCats.map(cat => ({
+  // Largest-remainder apportionment so integer square counts sum to exactly
+  // TOTAL_SQUARES without over-rounding pushing trailing categories off-grid.
+  const totalPoolTokens = nonDeferredCats.reduce((sum, c) => sum + Math.max(0, c.tokens), 0) || contextWindow
+  const exactCounts = nonDeferredCats.map(cat => {
+    const weight = Math.max(0, cat.tokens)
+    return {
+      exact: (weight / totalPoolTokens) * TOTAL_SQUARES,
+      floor: Math.floor((weight / totalPoolTokens) * TOTAL_SQUARES),
+    }
+  })
+  let remainder = TOTAL_SQUARES - exactCounts.reduce((s, x) => s + x.floor, 0)
+  const orderByFrac = exactCounts
+    .map((x, i) => ({ i, frac: x.exact - x.floor }))
+    .sort((a, b) => b.frac - a.frac)
+  for (const { i } of orderByFrac) {
+    if (remainder <= 0) break
+    if (exactCounts[i]!.exact > 0) {
+      exactCounts[i]!.floor++
+      remainder--
+    }
+  }
+  const categorySquares = nonDeferredCats.map((cat, i) => ({
     ...cat,
-    squares:
-      cat.name === 'Free space'
-        ? Math.round((cat.tokens / contextWindow) * TOTAL_SQUARES)
-        : Math.max(1, Math.round((cat.tokens / contextWindow) * TOTAL_SQUARES)),
+    squares: exactCounts[i]!.floor,
     percentageOfTotal: Math.round((cat.tokens / contextWindow) * 100),
   }))
 
@@ -1239,8 +1245,8 @@ export async function analyzeContextUsage(
 
   // Convert to rows for rendering
   const gridRows: GridSquare[][] = []
-  for (let i = 0; i < GRID_HEIGHT; i++) {
-    gridRows.push(gridSquares.slice(i * GRID_WIDTH, (i + 1) * GRID_WIDTH))
+  for (let i = 0; i < TOTAL_SQUARES; i += 10) {
+    gridRows.push(gridSquares.slice(i, i + 10))
   }
 
   // Format message breakdown (used by context suggestions for all users)
