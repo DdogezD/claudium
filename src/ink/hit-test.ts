@@ -134,6 +134,22 @@ export function dispatchRightClick(
 }
 
 /**
+ * Drop every hovered node, firing onMouseLeave for the attached ones.
+ * Used when hover can no longer be trusted (terminal lost focus, pointer
+ * left the viewport) so a control at the edge doesn't stay stuck hovered.
+ */
+export function clearHover(hovered: Set<DOMElement>): void {
+  const old = [...hovered]
+  hovered.clear()
+  for (const node of old) {
+    // Skip handlers on detached nodes (unmounted since the last motion).
+    if (node.parentNode) {
+      ;(node._eventHandlers as EventHandlerProps | undefined)?.onMouseLeave?.()
+    }
+  }
+}
+
+/**
  * Fire onMouseEnter/onMouseLeave as the pointer moves. Like DOM
  * mouseenter/mouseleave: does NOT bubble — moving between children does
  * not re-fire on the parent. Walks up from the hit node collecting every

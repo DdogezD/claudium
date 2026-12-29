@@ -14,7 +14,7 @@ import { INITIAL_STATE, type ParsedInput, type ParsedKey, type ParsedMouse, pars
 import reconciler from '../reconciler.js';
 import { finishSelection, hasSelection, type SelectionState, startSelection } from '../selection.js';
 import { isProgramStatusSupported, isXtermJs, setProgramStatusSupported, setXtversionName, supportsExtendedKeys } from '../terminal.js';
-import { getTerminalFocused, setTerminalFocused } from '../terminal-focus-state.js';
+import { getTerminalFocusState, setTerminalFocused } from '../terminal-focus-state.js';
 import { programStatus, TerminalQuerier, xtversion } from '../terminal-querier.js';
 import { DISABLE_KITTY_KEYBOARD, DISABLE_MODIFY_OTHER_KEYS, ENABLE_KITTY_KEYBOARD, ENABLE_MODIFY_OTHER_KEYS, FOCUS_IN, FOCUS_OUT } from '../termio/csi.js';
 import { DBP, DFE, DISABLE_MOUSE_TRACKING, EBP, EFE, HIDE_CURSOR, SHOW_CURSOR } from '../termio/dec.js';
@@ -62,6 +62,9 @@ type Props = {
   // DOM elements. Called for mode-1003 motion events with no button held.
   // No-op outside fullscreen (Ink.dispatchHover gates on altScreenActive).
   readonly onHoverAt: (col: number, row: number) => void;
+  // Clear all hover state and fire onMouseLeave for hovered DOM elements.
+  // Called on terminal focus loss so edge controls don't stay hovered.
+  readonly onClearHover: () => void;
   // Look up the OSC 8 hyperlink at (col, row) synchronously at click
   // time. Returns the URL or undefined. The browser-open is deferred by
   // MULTI_CLICK_TIMEOUT_MS so double-click can cancel it.
@@ -479,7 +482,8 @@ export default class App extends PureComponent<Props, State> {
 
 // Helper to process all keys within a single discrete update context.
 // discreteUpdates expects (fn, a, b, c, d) -> fn(a, b, c, d)
-function processKeysInBatch(app: App, items: ParsedInput[], _unused1: undefined, _unused2: undefined): void {
+/** Exported for testing. */
+export function processKeysInBatch(app: App, items: ParsedInput[], _unused1: undefined, _unused2: undefined): void {
   // Update interaction time for notification timeout tracking.
   // This is called from the central input handler to avoid having multiple
   // stdin listeners that can cause race conditions and dropped input.
@@ -524,15 +528,19 @@ function processKeysInBatch(app: App, items: ParsedInput[], _unused1: undefined,
         finishSelection(app.props.selection);
         app.props.onSelectionChange();
       }
+      // Clear hover so the last hovered control (often at a terminal edge)
+      // doesn't stay highlighted while we're unfocused and ignoring motion.
+      app.props.onClearHover();
+      app.lastHoverCol = -1;
+      app.lastHoverRow = -1;
       const event = new TerminalFocusEvent('terminalblur');
       app.internal_eventEmitter.emit('terminalblur', event);
       continue;
     }
 
-    // Failsafe: if we receive input, the terminal must be focused
-    if (!getTerminalFocused()) {
-      setTerminalFocused(true);
-    }
+    // Restore focus only via FOCUS_IN. Ordinary input must not override a
+    // known blur: some terminals report keys/motion while unfocused, and
+    // treating those as focus would re-enable stuck edge hover.
 
     // Handle Ctrl+Z (suspend) using parsed key to support both raw (\x1a) and
     // CSI u format (\x1b[122;5u) from Kitty keyboard protocol terminals
@@ -554,6 +562,12 @@ export function handleMouseEvent(app: App, m: ParsedMouse): void {
   // Allow disabling click handling while keeping wheel scroll (which goes
   // through the keybinding system as 'wheelup'/'wheeldown', not here).
   if (isMouseClicksDisabled()) return;
+  // DECSET 1004 blur: ignore all mouse reports until FOCUS_IN. Motion while
+  // unfocused can keep an edge control stuck hovered; clicks after blur
+  // would normally be preceded by FOCUS_IN, so dropping them is safe.
+  // 'unknown' (terminals without 1004, e.g. tmux) is not blurred and keeps
+  // the previous behavior.
+  if (getTerminalFocusState() === 'blurred') return;
   const sel = app.props.selection;
   // Terminal coords are 1-indexed; screen buffer is 0-indexed
   const col = m.col - 1;
