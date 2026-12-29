@@ -405,6 +405,7 @@ export function FullscreenLayout({
     const padCollapsed = sticky != null && overlay == null
     return (
       <PromptOverlayProvider>
+        <ActiveScrollRefContext value={modal != null ? (modalScrollRef ?? scrollRef ?? null) : (scrollRef ?? null)}>
         <Box flexGrow={1} flexDirection="column" overflow="hidden">
           {headerPrompt && (
             <StickyPromptHeader
@@ -491,6 +492,7 @@ export function FullscreenLayout({
             </Box>
           </ModalContext>
         )}
+        </ActiveScrollRefContext>
       </PromptOverlayProvider>
     )
   }

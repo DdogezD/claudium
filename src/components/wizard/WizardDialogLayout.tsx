@@ -42,7 +42,7 @@ export function WizardDialogLayout({
       >
         {children}
       </Dialog>
-      <WizardNavigationFooter instructions={footerText} />
+      <WizardNavigationFooter instructions={footerText} onBack={goBack} />
     </>
   )
 }

@@ -2,6 +2,7 @@ import figures from 'figures'
 import React, { useCallback, useState } from 'react'
 import { Box, Text, useInput, useTerminalFocus } from '../../ink.js'
 import { useTerminalSize } from '../../hooks/useTerminalSize.js'
+import { useClaimKey } from '../../keybindings/keyOccupancy.js'
 import { useKeybinding } from '../../keybindings/useKeybinding.js'
 import { parseRuleEntry } from '../../tools/WebSearchTool/matchPattern.js'
 import { DialogHints, cancelHint } from '../design-system/DialogHints.js'
@@ -162,6 +163,8 @@ export function DomainRulesDialog({
   const [editOffset, setEditOffset] = useState(0)
   const [editError, setEditError] = useState<string | null>(null)
   const isTerminalFocused = useTerminalFocus()
+  // ←/→ switches rule groups while not editing a rule string.
+  useClaimKey('left', editing === null)
 
   const group = GROUPS[groupIndex]!
   const entries = rules[group.key]

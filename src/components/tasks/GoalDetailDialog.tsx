@@ -50,9 +50,6 @@ export function GoalDetailDialog({
     if (e.key === ' ') {
       e.preventDefault()
       handleClose()
-    } else if (e.key === 'left' && onBack) {
-      e.preventDefault()
-      onBack()
     } else if (e.key === 'x' && onStop) {
       e.preventDefault()
       onStop()
@@ -77,9 +74,10 @@ export function GoalDetailDialog({
       <Dialog
         title={title}
         onCancel={handleClose}
+        {...(onBack ? { onBack } : {})}
         color="background"
         hints={[
-          onBack && backHint({ onClick: onBack, shortcut: '←' }),
+          onBack && backHint({ onClick: onBack }),
           onResume && {
             shortcut: 'r',
             action: 'resume',

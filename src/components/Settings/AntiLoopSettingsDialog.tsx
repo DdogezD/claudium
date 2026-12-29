@@ -1,6 +1,7 @@
 import figures from 'figures'
 import React, { useCallback, useState } from 'react'
 import { Box, type Key, Text, useInput, useTerminalFocus } from '../../ink.js'
+import { useClaimKey } from '../../keybindings/keyOccupancy.js'
 import { useKeybinding } from '../../keybindings/useKeybinding.js'
 import { DialogHints, cancelHint } from '../design-system/DialogHints.js'
 import TextInput from '../TextInput.js'
@@ -71,6 +72,7 @@ export function AntiLoopSettingsDialog({ initial, onComplete, onCancel }: Props)
       setChanged(previous => ({ ...previous, enabled: true }))
     }
   }, [focusedField, isTerminalFocused])
+  useClaimKey('left', focusedField === 0)
   useInput(handleNavigationInput)
 
   return <Box flexDirection="column" gap={1}>

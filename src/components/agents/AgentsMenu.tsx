@@ -152,7 +152,17 @@ export function AgentsMenu({ tools, onExit }: Props): React.ReactNode {
             onCreateNew={() => setModeState({ mode: 'create-agent' })}
             changes={changes}
           />
-          <AgentNavigationFooter />
+          <AgentNavigationFooter
+            onBack={() => {
+              const exitMessage =
+                changes.length > 0
+                  ? `Agent changes:\n${changes.join('\n')}`
+                  : undefined
+              onExit(exitMessage ?? 'Agents dialog dismissed', {
+                display: changes.length === 0 ? 'system' : undefined,
+              })
+            }}
+          />
         </>
       )
     }
@@ -240,7 +250,9 @@ export function AgentsMenu({ tools, onExit }: Props): React.ReactNode {
               )}
             </Box>
           </Dialog>
-          <AgentNavigationFooter />
+          <AgentNavigationFooter
+            onBack={() => setModeState(modeState.previousMode)}
+          />
         </>
       )
     }
@@ -382,7 +394,9 @@ export function AgentsMenu({ tools, onExit }: Props): React.ReactNode {
               onBack={() => setModeState(modeState.previousMode)}
             />
           </Dialog>
-          <AgentNavigationFooter />
+          <AgentNavigationFooter
+            onBack={() => setModeState(modeState.previousMode)}
+          />
         </>
       )
     }

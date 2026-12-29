@@ -5,6 +5,7 @@ import {
   closeHint,
   exitHint,
   orderHints,
+  scrollHint,
   type HintKind,
 } from './DialogHints.js'
 
@@ -97,5 +98,30 @@ test('dismiss hint factories produce the canonical Esc bindings and labels', () 
     action: 'go back',
     kind: 'back',
     onClick: undefined,
+  })
+})
+
+test('places scroll hints right after navigate hints and before actions', () => {
+  const hints: Item[] = [
+    { action: 'back', kind: 'back' },
+    { action: 'close', kind: 'close' },
+    { action: 'scroll', kind: 'scroll' },
+    { action: 'select', kind: 'navigate' },
+    { action: 'confirm', kind: 'action' },
+  ]
+  expect(orderHints(hints).map(h => h.action)).toEqual([
+    'select',
+    'scroll',
+    'confirm',
+    'back',
+    'close',
+  ])
+})
+
+test('scrollHint defaults to PgUp/PgDn with a scroll label', () => {
+  expect(scrollHint()).toMatchObject({
+    shortcut: 'PgUp/PgDn',
+    action: 'scroll',
+    kind: 'scroll',
   })
 })

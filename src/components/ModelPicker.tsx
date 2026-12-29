@@ -4,6 +4,7 @@ import { useCallback, useMemo, useState } from 'react'
 import { useExitOnCtrlCDWithKeybindings } from 'src/hooks/useExitOnCtrlCDWithKeybindings.js'
 
 import { Box, Text } from '../ink.js'
+import { useClaimKey } from '../keybindings/keyOccupancy.js'
 import { useKeybindings } from '../keybindings/useKeybinding.js'
 import { useAppState, useSetAppState } from '../state/AppState.js'
 import {

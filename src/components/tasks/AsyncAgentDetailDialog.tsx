@@ -58,9 +58,6 @@ export function AsyncAgentDetailDialog({
     if (e.key === ' ') {
       e.preventDefault()
       onDone()
-    } else if (e.key === 'left' && onBack) {
-      e.preventDefault()
-      onBack()
     } else if (e.key === 'x' && agent.status === 'running' && onKillAgent) {
       e.preventDefault()
       onKillAgent()
@@ -127,9 +124,10 @@ export function AsyncAgentDetailDialog({
         title={title}
         subtitle={subtitle}
         onCancel={onDone}
+        {...(onBack ? { onBack } : {})}
         color="background"
         hints={[
-          onBack && backHint({ onClick: onBack, shortcut: '←' }),
+          onBack && backHint({ onClick: onBack }),
           closeHint({ onClick: onDone }),
           agent.status === 'running' &&
             onKillAgent && {

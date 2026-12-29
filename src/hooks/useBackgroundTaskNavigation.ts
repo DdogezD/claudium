@@ -20,6 +20,8 @@ import {
   isInProcessTeammateTask,
 } from '../tasks/InProcessTeammateTask/types.js'
 import { isBackgroundTask } from '../tasks/types.js'
+import { isLeftArrowOccupied } from '../components/design-system/DialogHints.js'
+import { useOptionalKeybindingContext } from '../keybindings/KeybindingContext.js'
 
 // Step teammate selection by delta, wrapping across leader(-1)..teammates(0..n-1)..hide(n).
 // First step from a collapsed tree expands it and parks on leader.
@@ -144,10 +146,25 @@ export function useBackgroundTaskNavigation(options?: {
     return { taskId: task.id, task }
   }
 
+  const keybindingContext = useOptionalKeybindingContext()
   const handleKeyDown = (e: KeyboardEvent): void => {
     // Escape in viewing mode:
     // - If teammate is running: abort current work only (stops current turn, teammate stays alive)
     // - If teammate is not running (completed/killed/failed): exit the view back to leader
+    // ← also returns to team lead when the viewed teammate is done and ← is free.
+    if (
+      e.key === 'left' &&
+      viewSelectionMode === 'viewing-agent' &&
+      !isLeftArrowOccupied(keybindingContext)
+    ) {
+      const task = viewingAgentTaskId ? tasks[viewingAgentTaskId] : undefined
+      if (!task || !isInProcessTeammateTask(task) || task.status !== 'running') {
+        e.preventDefault()
+        exitTeammateView(setAppState)
+        return
+      }
+    }
+
     if (e.key === 'escape' && viewSelectionMode === 'viewing-agent') {
       e.preventDefault()
       const taskId = viewingAgentTaskId
@@ -244,7 +261,9 @@ export function useBackgroundTaskNavigation(options?: {
   // KeyboardEvent until the consumer is migrated (separate PR).
   // TODO(onKeyDown-migration): remove once REPL passes handleKeyDown.
   useInput((_input, _key, event) => {
-    handleKeyDown(new KeyboardEvent(event.keypress))
+    const kbEvent = new KeyboardEvent(event.keypress)
+    handleKeyDown(kbEvent)
+    if (kbEvent.defaultPrevented) event.stopImmediatePropagation()
   })
 
   return { handleKeyDown }

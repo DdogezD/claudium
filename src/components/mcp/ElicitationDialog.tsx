@@ -11,6 +11,7 @@ import { useNotifyAfterTimeout } from '../../hooks/useNotifyAfterTimeout.js'
 import { useTerminalSize } from '../../hooks/useTerminalSize.js'
 // eslint-disable-next-line custom-rules/prefer-use-keybindings -- raw text input for elicitation form
 import { Box, Text, useInput } from '../../ink.js'
+import { useClaimKey } from '../../keybindings/keyOccupancy.js'
 import { useKeybinding } from '../../keybindings/useKeybinding.js'
 import type { ElicitationRequestEvent } from '../../services/mcp/elicitationHandler.js'
 import { openBrowser } from '../../utils/browser.js'
@@ -282,6 +283,13 @@ function ElicitationFormDialog({
 
   // Text fields are always in edit mode when focused — no Enter-to-edit step.
   const isEditingTextField = currentFieldIsText && !focusedButton
+  // Left/right switches focused buttons or expanded accordion options; text
+  // fields keep ← for caret movement (tracked via text-cursor-state).
+  useClaimKey(
+    'left',
+    !!focusedButton ||
+      (!!expandedAccordion && !!currentField && isMultiSelectEnumSchema(currentField.schema)),
+  )
 
   useRegisterOverlay('elicitation')
   useNotifyAfterTimeout('Claudium needs your input', 'elicitation_dialog')
@@ -1354,6 +1362,7 @@ function ElicitationURLDialog({
     setFocusedButton('open')
   }, [onResponse, url])
 
+  useClaimKey('left')
   // eslint-disable-next-line custom-rules/prefer-use-keybindings -- raw input for button navigation
   useInput((_input, key) => {
     if (phase === 'prompt') {

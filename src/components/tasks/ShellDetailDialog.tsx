@@ -102,9 +102,6 @@ export function ShellDetailDialog({
     if (e.key === ' ') {
       e.preventDefault()
       onDone('Shell details dismissed', { display: 'system' })
-    } else if (e.key === 'left' && onBack) {
-      e.preventDefault()
-      onBack()
     } else if (e.key === 'x' && shell.status === 'running' && onKillShell) {
       e.preventDefault()
       onKillShell()
@@ -125,9 +122,10 @@ export function ShellDetailDialog({
       <Dialog
         title={isMonitor ? 'Monitor details' : 'Shell details'}
         onCancel={handleClose}
+        {...(onBack ? { onBack } : {})}
         color="background"
         hints={[
-          onBack && backHint({ onClick: onBack, shortcut: '←' }),
+          onBack && backHint({ onClick: onBack }),
           closeHint({ onClick: handleClose }),
           shell.status === 'running' &&
             onKillShell && {

@@ -11,16 +11,39 @@ import {
   useModalScrollRef,
 } from '../../context/modalContext.js'
 import { useTerminalSize } from '../../hooks/useTerminalSize.js'
+import { useScrollCapabilities } from '../../hooks/useScrollCapabilities.js'
 import ScrollBox from '../../ink/components/ScrollBox.js'
 import { Box, Text } from '../../ink.js'
+import { useInput } from '../../ink.js'
 import { useKeybinding } from '../../keybindings/useKeybinding.js'
+import { hasActiveTextCursor } from '../../ink/text-cursor-state.js'
 import type { Theme } from '../../utils/theme.js'
 import { ConfigurableShortcutHint } from '../ConfigurableShortcutHint.js'
 import { Byline } from './Byline.js'
-import { DialogHints, type HintEntry } from './DialogHints.js'
+import {
+  DialogHints,
+  InsideDialogHintsContext,
+  type HintEntry,
+  type HintSpec,
+  scrollHint,
+  useBackKey,
+  useLeftArrowOccupied,
+} from './DialogHints.js'
 import { HintBar } from './HintBar.js'
 import { KeyboardShortcutHint } from './KeyboardShortcutHint.js'
 import { Pane } from './Pane.js'
+
+
+function DefaultCloseHintItem({ onClick }: { onClick: () => void }): React.ReactNode {
+  const leftOccupied = useLeftArrowOccupied(['Confirmation'])
+  return (
+    <KeyboardShortcutHint
+      shortcut={leftOccupied ? 'Esc' : '←/Esc'}
+      action="close"
+      onClick={onClick}
+    />
+  )
+}
 
 type DialogProps = {
   title: React.ReactNode
@@ -53,6 +76,13 @@ type DialogProps = {
    * press, delete-forward on ctrl+d with text). Defaults to `true`.
    */
   isCancelActive?: boolean
+  /**
+   * Go-back handler for a nested view. When provided (or when hints contains
+   * a `back` entry with an onClick), ← and Esc both run this handler while ←
+   * is unclaimed by another action; hints read "←/Esc to go back" (or "Esc"
+   * when ← is occupied). Without it, Esc runs `onCancel` (close).
+   */
+  onBack?: () => void
 }
 
 export function Dialog({
@@ -67,6 +97,7 @@ export function Dialog({
   hints,
   scrollable = true,
   isCancelActive = true,
+  onBack,
 }: DialogProps): React.ReactNode {
   const exitState = useExitOnCtrlCDWithKeybindings(
     undefined,
@@ -74,14 +105,37 @@ export function Dialog({
     isCancelActive,
   )
 
-  // Use configurable keybinding for ESC to cancel.
-  // isCancelActive lets consumers (e.g. ElicitationDialog) disable this while
-  // an embedded TextInput is focused, so that keys like 'n' reach the field
-  // instead of being consumed here.
-  useKeybinding('confirm:no', onCancel, {
+  const backHintEntry = hints?.find(
+    (h): h is HintSpec => !!h && typeof h === 'object' && h.kind === 'back',
+  )
+  const closeHintEntry = hints?.find(
+    (h): h is HintSpec => !!h && typeof h === 'object' && h.kind === 'close',
+  )
+  const hasBack = !!onBack || !!backHintEntry
+  const backHandler = onBack ?? backHintEntry?.onClick
+  const effectiveOnCancel = hasBack ? (backHandler ?? onCancel) : onCancel
+
+  // Esc and ← both mean "back" for nested views (returning to the previous
+  // screen) and close for root dialogs. When a footer also advertises close,
+  // it shows "q to close" (rendered by DialogHints) and q closes here.
+  useKeybinding('confirm:no', effectiveOnCancel, {
     context: 'Confirmation',
     isActive: isCancelActive,
   })
+
+  useBackKey(effectiveOnCancel, {
+    isActive: isCancelActive,
+    context: 'Confirmation',
+  })
+
+  useInput(
+    (input, key, event) => {
+      if (input !== 'q' || key.ctrl || key.meta || hasActiveTextCursor()) return
+      event.stopImmediatePropagation()
+      ;(closeHintEntry?.onClick ?? onCancel)()
+    },
+    { isActive: isCancelActive && hasBack && !!closeHintEntry },
+  )
 
   // Inside the fullscreen modal slot the pane's height is capped; without a
   // body cap a tall detail view pushes the input guide (key hints) past the
@@ -92,24 +146,31 @@ export function Dialog({
   const insideScrollArea = useIsInsideScrollArea()
   const modalScrollRef = useModalScrollRef()
   const { rows } = useModalOrTerminalSize(useTerminalSize())
+  const ownsModalScroll =
+    scrollable && insideModal && !!modalScrollRef && !insideScrollArea
+  const { scrollable: modalScrollable } = useScrollCapabilities(
+    ownsModalScroll ? modalScrollRef : undefined,
+  )
   const headerRows = subtitle ? 2 : 1
   const guideRows = hideInputGuide ? 0 : 2
   const maxBodyRows = insideModal
     ? Math.max(1, rows - headerRows - 1 - guideRows)
     : undefined
 
+  // Reflect scrollability in the hint row when this Dialog's body can scroll.
+  const resolvedHints: HintEntry[] | undefined =
+    hints &&
+    modalScrollable &&
+    !hints.some(h => !!h && typeof h === 'object' && h.kind === 'scroll')
+      ? [scrollHint(), ...hints]
+      : hints
+
   const defaultInputGuide = exitState.pending ? (
     <Text>Press {exitState.keyName} again to exit</Text>
   ) : (
     <Byline>
       <KeyboardShortcutHint shortcut="Enter" action="confirm" />
-      <ConfigurableShortcutHint
-        action="confirm:no"
-        context="Confirmation"
-        fallback="Esc"
-        description="close"
-        onClick={onCancel}
-      />
+      <DefaultCloseHintItem onClick={onCancel} />
     </Byline>
   )
 
@@ -139,7 +200,7 @@ export function Dialog({
     )
 
   const content = (
-    <>
+    <InsideDialogHintsContext value={true}>
       <Box flexDirection="column" gap={1}>
         <Box flexDirection="column">
           <Text bold color={color}>
@@ -150,9 +211,9 @@ export function Dialog({
         {body}
       </Box>
       {!hideInputGuide &&
-        (hints ? (
+        (resolvedHints ? (
           <DialogHints
-            hints={hints}
+            hints={resolvedHints}
             exitState={exitState}
             marginTop={1}
             italic
@@ -162,7 +223,7 @@ export function Dialog({
             {inputGuide ? inputGuide(exitState) : defaultInputGuide}
           </HintBar>
         ))}
-    </>
+    </InsideDialogHintsContext>
   )
 
   if (hideBorder) {

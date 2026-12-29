@@ -142,7 +142,7 @@ test('resizing fullscreen repositions right-aligned footer items', async () => {
     await new Promise(r => setTimeout(r, 150))
 
     const before = screenLines(ink)
-    const indicatorBefore = before.find(l => l.includes('·'))
+    const indicatorBefore = before.find(l => l.includes('262K') && l.includes('·'))
     expect(indicatorBefore).toBeDefined()
     // Right-aligned: the indicator text ends near the right edge on 100 cols.
     expect(indicatorBefore!.trimEnd().length).toBeGreaterThan(90)
@@ -154,7 +154,7 @@ test('resizing fullscreen repositions right-aligned footer items', async () => {
     await new Promise(r => setTimeout(r, 300))
 
     const after = screenLines(ink)
-    const indicatorAfter = after.find(l => l.includes('·') && l.includes('max'))
+    const indicatorAfter = after.find(l => l.includes('262K') && l.includes('·'))
     expect(indicatorAfter).toBeDefined()
     // The indicator must have moved to the new right edge, not stayed at ~98.
     const end = indicatorAfter!.trimEnd().length
@@ -166,7 +166,7 @@ test('resizing fullscreen repositions right-aligned footer items', async () => {
     stdout.emit('resize')
     await new Promise(r => setTimeout(r, 300))
     const afterShrink = screenLines(ink)
-    const indicatorShrunk = afterShrink.find(l => l.includes('·') && l.includes('max'))
+    const indicatorShrunk = afterShrink.find(l => l.includes('262K') && l.includes('·'))
     expect(indicatorShrunk).toBeDefined()
     expect(indicatorShrunk!.trimEnd().length).toBeLessThanOrEqual(90)
     expect(indicatorShrunk!.trimEnd().length).toBeGreaterThan(82)

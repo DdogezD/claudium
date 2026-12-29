@@ -94,12 +94,12 @@ export function ContextVisualization({ data }: Props): React.ReactNode {
   )
 
   return (
-    <Box flexDirection="column" paddingLeft={1}>
+    <Box flexDirection="column">
       <Box flexDirection="row" gap={2}>
         {/* Fixed size grid */}
         <Box flexDirection="column" flexShrink={0}>
           {gridRows.map((row, rowIndex) => (
-            <Box key={rowIndex} flexDirection="row" marginLeft={-1}>
+            <Box key={rowIndex} flexDirection="row" flexShrink={0}>
               {row.map((square, colIndex) => {
                 if (square.categoryName === 'Free space') {
                   return (
@@ -190,7 +190,7 @@ export function ContextVisualization({ data }: Props): React.ReactNode {
         </Box>
       </Box>
 
-      <Box flexDirection="column" marginLeft={-1}>
+      <Box flexDirection="column" marginTop={1}>
         {mcpTools.length > 0 && (
           <Box flexDirection="column" marginTop={1}>
             <Box>

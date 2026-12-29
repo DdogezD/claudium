@@ -15,6 +15,7 @@ import ScrollBox from '../../ink/components/ScrollBox.js'
 import type { KeyboardEvent } from '../../ink/events/keyboard-event.js'
 import { stringWidth } from '../../ink/stringWidth.js'
 import { Box, Text } from '../../ink.js'
+import { useClaimKey } from '../../keybindings/keyOccupancy.js'
 import { useKeybindings } from '../../keybindings/useKeybinding.js'
 import type { Theme } from '../../utils/theme.js'
 
@@ -194,6 +195,14 @@ export function Tabs({
         !hidden &&
         !disableNavigation,
     },
+  )
+
+  // ← cycles tabs whenever Tabs handles left; only then is ← unavailable for back.
+  useClaimKey(
+    'left',
+    !hidden &&
+      !disableNavigation &&
+      (headerFocused || (navFromContent && optedIn)),
   )
 
   // Calculate spacing to fill the available width. No keyboard hint in the

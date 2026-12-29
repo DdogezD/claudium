@@ -379,8 +379,8 @@ export function TasksDialog({
     if (viewState.mode !== 'list') return
 
     if (e.key === 'left') {
+      // Handled by Dialog's useBackKey (← back is close on this root list).
       e.preventDefault()
-      handleCancel()
       return
     }
 

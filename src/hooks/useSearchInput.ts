@@ -1,4 +1,5 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { setTextCursorActive } from '../ink/text-cursor-state.js'
 import { KeyboardEvent } from '../ink/events/keyboard-event.js'
 // eslint-disable-next-line custom-rules/prefer-use-keybindings -- backward-compat bridge until consumers wire handleKeyDown to <Box onKeyDown>
 import { useInput } from '../ink.js'
@@ -95,6 +96,15 @@ export function useSearchInput({
   const effectiveColumns = columns ?? terminalColumns
   const [query, setQueryState] = useState(initialQuery)
   const [cursorOffset, setCursorOffset] = useState(initialQuery.length)
+
+  // Search input is an editable text field: while active, ← moves the caret
+  // and must not trigger screen-level "← back" bindings.
+  const cursorOwnerRef = useRef({})
+  useLayoutEffect(() => {
+    const owner = cursorOwnerRef.current
+    setTextCursorActive(owner, isActive)
+    return () => setTextCursorActive(owner, false)
+  }, [isActive])
 
   const setQuery = useCallback((q: string) => {
     setQueryState(q)

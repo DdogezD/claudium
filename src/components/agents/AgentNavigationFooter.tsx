@@ -7,19 +7,21 @@ type Props = {
   hints?: HintEntry[]
   /** Legacy plain-text hint; ignored when `hints` is provided. */
   instructions?: string
+  onBack?: () => void
 }
-
-const DEFAULT_HINTS: HintEntry[] = [
-  { shortcut: '↑/↓', action: 'navigate', kind: 'navigate' },
-  { shortcut: 'Enter', action: 'select', kind: 'action' },
-  backHint(),
-]
 
 export function AgentNavigationFooter({
   hints,
   instructions,
+  onBack,
 }: Props): React.ReactNode {
   const exitState = useExitOnCtrlCDWithKeybindings()
+
+  const defaultHints: HintEntry[] = [
+    { shortcut: '↑/↓', action: 'navigate', kind: 'navigate' },
+    { shortcut: 'Enter', action: 'select', kind: 'action' },
+    onBack ? backHint({ onClick: onBack }) : false,
+  ]
 
   // Legacy callers pass a full sentence ("Press Enter or Esc to go back");
   // wrap it as one non-clickable hint so it still renders through the shared
@@ -28,7 +30,7 @@ export function AgentNavigationFooter({
     ? hints
     : instructions
       ? [{ shortcut: '', action: instructions, kind: 'action' }]
-      : DEFAULT_HINTS
+      : defaultHints
 
   return (
     <Box marginLeft={2}>

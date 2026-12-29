@@ -50,9 +50,6 @@ export function InProcessTeammateDetailDialog({
     if (e.key === ' ') {
       e.preventDefault()
       onDone()
-    } else if (e.key === 'left' && onBack) {
-      e.preventDefault()
-      onBack()
     } else if (e.key === 'x' && teammate.status === 'running' && onKill) {
       e.preventDefault()
       onKill()
@@ -126,9 +123,10 @@ export function InProcessTeammateDetailDialog({
         title={title}
         subtitle={subtitle}
         onCancel={onDone}
+        {...(onBack ? { onBack } : {})}
         color="background"
         hints={[
-          onBack && backHint({ onClick: onBack, shortcut: '←' }),
+          onBack && backHint({ onClick: onBack }),
           closeHint({ onClick: onDone }),
           teammate.status === 'running' &&
             onKill && {

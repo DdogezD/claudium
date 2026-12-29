@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { Suspense, use, useRef, useState } from 'react'
+import { Suspense, use, useEffect, useRef, useState } from 'react'
 import type { CommandResultDisplay } from '../commands.js'
 import {
   useIsInsideModal,
@@ -18,7 +18,6 @@ import { errorMessage } from '../utils/errors.js'
 import { Dialog } from './design-system/Dialog.js'
 import { Spinner } from './Spinner.js'
 import { ContextVisualization } from './ContextVisualization.js'
-import { closeHint } from './design-system/DialogHints.js'
 
 type Props = {
   context: ToolUseContext
@@ -44,10 +43,18 @@ export function createContextReportPromise(
 
 function ContextContent({
   resultPromise,
+  scrollRef,
 }: {
   resultPromise: Promise<ContextResult>
+  scrollRef?: React.RefObject<ScrollBoxHandle | null>
 }): React.ReactNode {
   const result = use(resultPromise)
+  // Content resolves asynchronously after a short loading line; without this
+  // reset the ScrollBox treats the height jump from a pinned-bottom viewport
+  // as follow-scroll and snaps straight to the bottom of the report.
+  useEffect(() => {
+    scrollRef?.current?.scrollTo(0)
+  }, [result, scrollRef])
   if ('message' in result) {
     return <Text color="error">Failed to analyze context: {result.message}</Text>
   }
@@ -101,13 +108,20 @@ export function ContextMenuView({
   const localScrollRef = useRef<ScrollBoxHandle>(null)
   const scrollRef = modalScrollRef ?? localScrollRef
 
+  // Start at the top of the report even when reusing a modal ScrollBox handle
+  // that a previous modal scrolled away from 0 (and as content loads in).
+  useEffect(() => {
+    scrollRef.current?.scrollTo(0)
+  }, [scrollRef])
+
   const handleClose = () => {
     onDone(undefined, { display: 'skip' })
   }
 
-  // Dialog already reserves title + gap + input guide; remaining rows are the
-  // scroll viewport. Without an explicit cap the ScrollBox grows past the
-  // modal clip instead of scrolling.
+  // Cap the scroll viewport so tall context reports scroll inside the dialog
+  // instead of growing past the modal clip. Use maxHeight (not fixed height)
+  // so short reports don't pad a large empty block above the exit hint.
+  // Fullscreen modal chrome: ▔ divider (1) + title (1) + gap (1) + hint gap (1) + hint (1) = 5.
   const chromeRows = insideModal ? 5 : 6
   const contentHeight = Math.max(3, rows - chromeRows)
 
@@ -159,15 +173,13 @@ export function ContextMenuView({
         // skip Dialog's scroll wrapper to keep the ref in this component.
         scrollable={false}
         hints={[
-          closeHint({ onClick: handleClose }),
+          { keybinding: { action: 'confirm:no', context: 'Confirmation', fallback: 'Esc' }, action: 'exit', kind: 'close' as const, onClick: handleClose },
         ]}
       >
-        {/* Outside the fullscreen modal the terminal scrollback reaches the
-            whole report, so only cap the height when the modal clips it. */}
-        <Box {...(insideModal ? { height: contentHeight } : {})}>
+        <Box flexShrink={1} minHeight={0} maxHeight={contentHeight} flexDirection="column" overflow="hidden">
           <ScrollBox ref={scrollRef} flexDirection="column" flexGrow={1}>
             <Suspense fallback={<LoadingContext />}>
-              <ContextContent resultPromise={resultPromise} />
+              <ContextContent resultPromise={resultPromise} scrollRef={scrollRef} />
             </Suspense>
           </ScrollBox>
         </Box>

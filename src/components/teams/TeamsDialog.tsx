@@ -62,7 +62,7 @@ import { Dialog } from '../design-system/Dialog.js'
 import {
   backHint,
   closeHint,
-  ScreenHints,
+  type HintEntry,
 } from '../design-system/DialogHints.js'
 import ThemedText from '../design-system/ThemedText.js'
 
@@ -279,13 +279,8 @@ export function TeamsDialog({ initialTeams, onDone }: Props): React.ReactNode {
   }
 
   useInput((input, key) => {
-    // Handle left arrow to go back
-    if (key.leftArrow) {
-      if (dialogLevel.type === 'teammateDetail') {
-        goBackToList()
-      }
-      return
-    }
+    // ← back in detail mode is owned by TeammateDetailView's Dialog.
+    if (key.leftArrow) return
 
     // Handle up/down navigation
     if (key.upArrow || key.downArrow) {
@@ -358,6 +353,7 @@ export function TeamsDialog({ initialTeams, onDone }: Props): React.ReactNode {
         teammate={currentTeammate}
         teamName={dialogLevel.teamName}
         onCancel={goBackToList}
+        onClose={onDone}
         onKill={handleKill}
         onShutdown={handleShutdown}
         onToggleHide={handleToggleHide}
@@ -400,15 +396,63 @@ function TeamDetailView({
   // Check if the backend supports hide/show
   const supportsHideShow = getCachedBackend()?.supportsHideShow ?? false
 
+  const listHints: HintEntry[] = [
+    {
+      shortcut: `${figures.arrowUp}/${figures.arrowDown}`,
+      action: 'select',
+      kind: 'navigate',
+    },
+    {
+      shortcut: 'Enter',
+      action: 'view',
+      kind: 'action',
+      onClick: onView,
+    },
+    { shortcut: 'k', action: 'kill', kind: 'action', onClick: onKill },
+    {
+      shortcut: 's',
+      action: 'shutdown',
+      kind: 'action',
+      onClick: onShutdown,
+    },
+    {
+      shortcut: 'p',
+      action: 'prune idle',
+      kind: 'action',
+      onClick: onPruneIdle,
+    },
+    supportsHideShow && {
+      shortcut: 'h',
+      action: 'hide/show',
+      kind: 'action',
+      onClick: onToggleHide,
+    },
+    supportsHideShow && {
+      shortcut: 'H',
+      action: 'hide/show all',
+      kind: 'action',
+      onClick: onToggleHideAll,
+    },
+    {
+      keybinding: {
+        action: 'confirm:cycleMode',
+        context: 'Confirmation',
+        fallback: 'shift+tab',
+      },
+      action: 'sync cycle modes for all',
+      kind: 'action',
+      onClick: onCycleMode,
+    },
+    closeHint({ onClick: onCancel }),
+  ]
   return (
-    <>
-      <Dialog
-        title={`Team ${teamName}`}
-        subtitle={subtitle}
-        onCancel={onCancel}
-        color="background"
-        hideInputGuide
-      >
+    <Dialog
+      title={`Team ${teamName}`}
+      subtitle={subtitle}
+      onCancel={onCancel}
+      color="background"
+      hints={listHints}
+    >
         {teammates.length === 0 ? (
           <Text dimColor>No teammates</Text>
         ) : (
@@ -422,61 +466,7 @@ function TeamDetailView({
             ))}
           </Box>
         )}
-      </Dialog>
-      <Box marginLeft={1}>
-        <ScreenHints
-          hints={[
-            {
-              shortcut: `${figures.arrowUp}/${figures.arrowDown}`,
-              action: 'select',
-              kind: 'navigate',
-            },
-            {
-              shortcut: 'Enter',
-              action: 'view',
-              kind: 'action',
-              onClick: onView,
-            },
-            { shortcut: 'k', action: 'kill', kind: 'action', onClick: onKill },
-            {
-              shortcut: 's',
-              action: 'shutdown',
-              kind: 'action',
-              onClick: onShutdown,
-            },
-            {
-              shortcut: 'p',
-              action: 'prune idle',
-              kind: 'action',
-              onClick: onPruneIdle,
-            },
-            supportsHideShow && {
-              shortcut: 'h',
-              action: 'hide/show',
-              kind: 'action',
-              onClick: onToggleHide,
-            },
-            supportsHideShow && {
-              shortcut: 'H',
-              action: 'hide/show all',
-              kind: 'action',
-              onClick: onToggleHideAll,
-            },
-            {
-              keybinding: {
-                action: 'confirm:cycleMode',
-                context: 'Confirmation',
-                fallback: 'shift+tab',
-              },
-              action: 'sync cycle modes for all',
-              kind: 'action',
-              onClick: onCycleMode,
-            },
-            closeHint({ onClick: onCancel }),
-          ]}
-        />
-      </Box>
-    </>
+    </Dialog>
   )
 }
 
@@ -516,6 +506,7 @@ type TeammateDetailViewProps = {
   teammate: TeammateStatus
   teamName: string
   onCancel: () => void
+  onClose: () => void
   onKill: () => void
   onShutdown: () => void
   onToggleHide: () => void
@@ -526,6 +517,7 @@ function TeammateDetailView({
   teammate,
   teamName,
   onCancel,
+  onClose,
   onKill,
   onShutdown,
   onToggleHide,
@@ -596,15 +588,43 @@ function TeammateDetailView({
     </>
   )
 
+  const detailHints: HintEntry[] = [
+    backHint({ onClick: onCancel }),
+    { shortcut: 'k', action: 'kill', kind: 'action', onClick: onKill },
+    {
+      shortcut: 's',
+      action: 'shutdown',
+      kind: 'action',
+      onClick: onShutdown,
+    },
+    getCachedBackend()?.supportsHideShow && {
+      shortcut: 'h',
+      action: 'hide/show',
+      kind: 'action',
+      onClick: onToggleHide,
+    },
+    {
+      keybinding: {
+        action: 'confirm:cycleMode',
+        context: 'Confirmation',
+        fallback: 'shift+tab',
+      },
+      action: 'cycle mode',
+      kind: 'action',
+      onClick: onCycleMode,
+    },
+    closeHint({ onClick: onClose }),
+  ]
+
   return (
-    <>
-      <Dialog
-        title={title}
-        subtitle={subtitle}
-        onCancel={onCancel}
-        color="background"
-        hideInputGuide
-      >
+    <Dialog
+      title={title}
+      subtitle={subtitle}
+      onCancel={onCancel}
+      onBack={onCancel}
+      color="background"
+      hints={detailHints}
+    >
         {/* Tasks section */}
         {teammateTasks.length > 0 && (
           <Box flexDirection="column">
@@ -635,39 +655,7 @@ function TeammateDetailView({
             </Text>
           </Box>
         )}
-      </Dialog>
-      <Box marginLeft={1}>
-        <ScreenHints
-          hints={[
-            backHint({ shortcut: figures.arrowLeft, onClick: onCancel }),
-            { shortcut: 'k', action: 'kill', kind: 'action', onClick: onKill },
-            {
-              shortcut: 's',
-              action: 'shutdown',
-              kind: 'action',
-              onClick: onShutdown,
-            },
-            getCachedBackend()?.supportsHideShow && {
-              shortcut: 'h',
-              action: 'hide/show',
-              kind: 'action',
-              onClick: onToggleHide,
-            },
-            {
-              keybinding: {
-                action: 'confirm:cycleMode',
-                context: 'Confirmation',
-                fallback: 'shift+tab',
-              },
-              action: 'cycle mode',
-              kind: 'action',
-              onClick: onCycleMode,
-            },
-            closeHint({ onClick: onCancel }),
-          ]}
-        />
-      </Box>
-    </>
+    </Dialog>
   )
 }
 

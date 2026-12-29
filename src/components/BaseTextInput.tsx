@@ -2,6 +2,7 @@ import React from 'react'
 import { renderPlaceholder } from '../hooks/renderPlaceholder.js'
 import { usePasteHandler } from '../hooks/usePasteHandler.js'
 import { useDeclaredCursor } from '../ink/hooks/use-declared-cursor.js'
+import { setTextCursorActive } from '../ink/text-cursor-state.js'
 import { Ansi, Box, Text, useInput } from '../ink.js'
 import type {
   BaseInputState,
@@ -44,6 +45,16 @@ export function BaseTextInput({
     column: cursorColumn,
     active: Boolean(props.focus && props.showCursor && terminalFocus),
   })
+
+  // Only real text inputs (not ListItem/CustomSelect cursor parking) block
+  // screen-level ← back navigation.
+  const textCursorOwnerRef = React.useRef({})
+  const textCursorActive = Boolean(props.focus && props.showCursor)
+  React.useLayoutEffect(() => {
+    const owner = textCursorOwnerRef.current
+    setTextCursorActive(owner, textCursorActive)
+    return () => setTextCursorActive(owner, false)
+  }, [textCursorActive])
 
   const { wrappedOnInput, isPasting } = usePasteHandler({
     onPaste: props.onPaste,

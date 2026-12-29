@@ -1,6 +1,6 @@
 import type { Key } from '../ink.js'
 import { getKeyName, matchesBinding } from './match.js'
-import { chordToString } from './parser.js'
+import { chordToString, parseKeystroke } from './parser.js'
 import type {
   KeybindingContextName,
   ParsedBinding,
@@ -58,6 +58,30 @@ export function resolveKey(
   }
 
   return { type: 'match', action: match.action }
+}
+
+/**
+ * Check whether a single keystroke is bound to any action in the given
+ * contexts (including explicit null-unbinds, treated as unbound → free).
+ * Used by hint/back-key logic to know when ← is already owned by another
+ * action and the back hint must advertise Esc only.
+ */
+export function isKeystrokeBound(
+  keystroke: string,
+  contexts: KeybindingContextName[],
+  bindings: ParsedBinding[],
+): boolean {
+  const ctxSet = new Set(contexts)
+  const probe = parseKeystroke(keystroke)
+  let match: ParsedBinding | undefined
+  for (const binding of bindings) {
+    if (binding.chord.length !== 1) continue
+    if (!ctxSet.has(binding.context)) continue
+    if (keystrokesEqual(binding.chord[0]!, probe)) {
+      match = binding
+    }
+  }
+  return match !== undefined && match.action !== null
 }
 
 /**

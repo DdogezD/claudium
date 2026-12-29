@@ -269,7 +269,7 @@ export function DiffDialog({ messages, onDone }: Props): React.ReactNode {
           }),
         ]
       : [
-          backHint({ shortcut: '←', onClick: () => setViewMode('list') }),
+          backHint({ backKey: true, onClick: () => setViewMode('list') }),
           closeHint({
             keybinding: {
               action: 'diff:dismiss',

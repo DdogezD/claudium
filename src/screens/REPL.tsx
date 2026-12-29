@@ -526,6 +526,9 @@ import {
 } from '../utils/fullscreen.js'
 import { AlternateScreen } from '../ink/components/AlternateScreen.js'
 import { ScrollKeybindingHandler } from '../components/ScrollKeybindingHandler.js'
+import { HintRow, HintText } from '../components/design-system/HintBar.js'
+import { KeyboardShortcutHint } from '../components/design-system/KeyboardShortcutHint.js'
+import { useHintAction } from '../keybindings/useHintAction.js'
 import {
   useMessageActions,
   MessageActionsKeybindings,
@@ -606,6 +609,51 @@ function TranscriptModeFooter({
     'Transcript',
     'ctrl+e',
   )
+  const toggleTranscriptHint = useHintAction('app:toggleTranscript', 'Global')
+  const exitTranscriptHint = useHintAction('transcript:exit', 'Transcript')
+  const parts: React.ReactNode[] = [
+    <HintText key="mode">Showing detailed transcript</HintText>,
+    <KeyboardShortcutHint
+      key="toggle"
+      shortcut={toggleShortcut}
+      action="toggle"
+      onClick={toggleTranscriptHint}
+    />,
+  ]
+  if (searchBadge) {
+    parts.push(
+      <KeyboardShortcutHint key="navigate" shortcut="n/N" action="matches" />,
+    )
+  } else if (virtualScroll) {
+    parts.push(
+      <KeyboardShortcutHint
+        key="scroll"
+        shortcut={`${figures.arrowUp}${figures.arrowDown}`}
+        action="scroll"
+      />,
+      <KeyboardShortcutHint
+        key="top-bottom"
+        shortcut="home/end"
+        action="top/bottom"
+      />,
+    )
+  } else if (!suppressShowAll) {
+    parts.push(
+      <KeyboardShortcutHint
+        key="show-all"
+        shortcut={showAllShortcut}
+        action="dump all to scrollback"
+      />,
+    )
+  }
+  parts.push(
+    <KeyboardShortcutHint
+      key="exit"
+      shortcut="Esc/q"
+      action="exit"
+      onClick={exitTranscriptHint}
+    />,
+  )
   return (
     <Box
       noSelect
@@ -619,17 +667,9 @@ function TranscriptModeFooter({
       marginTop={1}
       paddingLeft={2}
       width="100%"
+      gap={2}
     >
-      <Text dimColor>
-        Showing detailed transcript · {toggleShortcut} to toggle
-        {searchBadge
-          ? ' · n/N to navigate'
-          : virtualScroll
-            ? ` · ${figures.arrowUp}${figures.arrowDown} scroll · home/end top/bottom`
-            : suppressShowAll
-              ? ''
-              : ` · ${showAllShortcut} to dump all to scrollback`}
-      </Text>
+      <HintRow parts={parts} />
       {status ? (
         // v-for-editor render progress — transient, preempts the search
         // badge since the user just pressed v and wants to see what's

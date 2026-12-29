@@ -80,6 +80,7 @@ import {
 import { DialogHints, ScreenHints, closeHint, cancelHint } from '../design-system/DialogHints.js'
 import { useTabHeaderFocus } from '../design-system/Tabs.js'
 import { useIsInsideModal } from '../../context/modalContext.js'
+import { useClaimKey } from '../../keybindings/keyOccupancy.js'
 import { SearchBox } from '../SearchBox.js'
 import {
   getInitialSettings,
@@ -399,6 +400,11 @@ export function Config({
   })
 
   // 列表和搜索都由 Config 处理 Esc，避免父级直接关闭而跳过撤销。
+  // List mode uses ←/→ to cycle the selected setting's value.
+  useClaimKey(
+    'left',
+    showSubmenu === null && !headerFocused && (!isSearchMode || searchQuery.length === 0),
+  )
   const ownsEsc = !headerFocused
   React.useEffect(() => {
     onEscOwnershipChange?.(ownsEsc)

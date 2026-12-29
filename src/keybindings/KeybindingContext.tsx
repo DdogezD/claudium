@@ -4,11 +4,13 @@ import React, {
   useContext,
   useLayoutEffect,
   useMemo,
+  useSyncExternalStore,
 } from 'react'
 import type { Key } from '../ink.js'
 import {
   type ChordResolveResult,
   getBindingDisplayText,
+  isKeystrokeBound,
   resolveKeyWithChordState,
 } from './resolver.js'
 import type {
@@ -66,9 +68,47 @@ type KeybindingContextValue = {
     action: string,
     options?: { context?: KeybindingContextName },
   ) => boolean
+
+  /**
+   * True when a single keystroke currently resolves to an action in any
+   * active/registered context (plus optional extra contexts). Used to decide
+   * whether ← is free for "back" navigation and hints must fall back to Esc.
+   */
+  isKeystrokeOccupied: (
+    keystroke: string,
+    extraContexts?: KeybindingContextName[],
+  ) => boolean
 }
 
 const KeybindingContext = createContext<KeybindingContextValue | null>(null)
+
+// Bumped whenever handler/context registrations change so consumers that
+// inspect keybinding occupancy (hints/back-key logic) re-render. Effects
+// register handlers after the render that created them, so reading the
+// registry once during render would otherwise miss them.
+let registrationVersion = 0
+const registrationListeners = new Set<() => void>()
+
+function bumpRegistrationVersion(): void {
+  registrationVersion++
+  for (const listener of registrationListeners) listener()
+}
+
+function subscribeRegistration(listener: () => void): () => void {
+  registrationListeners.add(listener)
+  return () => {
+    registrationListeners.delete(listener)
+  }
+}
+
+function getRegistrationVersion(): number {
+  return registrationVersion
+}
+
+/** Reactive revision for components that depend on live keybinding registrations. */
+export function useKeybindingRegistrationVersion(): number {
+  return useSyncExternalStore(subscribeRegistration, getRegistrationVersion)
+}
 
 type ProviderProps = {
   bindings: ParsedBinding[]
@@ -109,6 +149,7 @@ export function KeybindingProvider({
         registry.set(registration.action, new Set())
       }
       registry.get(registration.action)!.add(registration)
+      bumpRegistrationVersion()
 
       // Return unregister function
       return () => {
@@ -119,7 +160,23 @@ export function KeybindingProvider({
             registry.delete(registration.action)
           }
         }
+        bumpRegistrationVersion()
       }
+    }
+
+    // Whether a single keystroke is currently owned by any action in an
+    // active or registered context. extraContexts lets a caller include
+    // contexts it is about to treat as active (e.g. Footer/Select hints).
+    const isKeystrokeOccupied = (
+      keystroke: string,
+      extraContexts: KeybindingContextName[] = [],
+    ): boolean => {
+      const contexts = new Set<KeybindingContextName>([
+        ...activeContexts,
+        ...extraContexts,
+        'Global',
+      ])
+      return isKeystrokeBound(keystroke, [...contexts], bindings)
     }
 
     // Invoke a handler for an action
@@ -175,6 +232,7 @@ export function KeybindingProvider({
       unregisterActiveContext,
       registerHandler,
       invokeAction,
+      isKeystrokeOccupied,
     }
   }, [
     bindings,
@@ -237,8 +295,10 @@ export function useRegisterKeybindingContext(
     if (!keybindingContext || !isActive) return
 
     keybindingContext.registerActiveContext(context)
+    bumpRegistrationVersion()
     return () => {
       keybindingContext.unregisterActiveContext(context)
+      bumpRegistrationVersion()
     }
   }, [context, keybindingContext, isActive])
 }

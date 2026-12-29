@@ -36,9 +36,6 @@ export function MemoryConsolidationDetailDialog({
     if (e.key === ' ') {
       e.preventDefault()
       onDone()
-    } else if (e.key === 'left' && onBack) {
-      e.preventDefault()
-      onBack()
     } else if (e.key === 'x' && task.status === 'running' && onKill) {
       e.preventDefault()
       onKill()
@@ -68,9 +65,10 @@ export function MemoryConsolidationDetailDialog({
           </Text>
         }
         onCancel={onDone}
+        {...(onBack ? { onBack } : {})}
         color="background"
         hints={[
-          onBack && backHint({ onClick: onBack, shortcut: '←' }),
+          onBack && backHint({ onClick: onBack }),
           closeHint({ onClick: onDone }),
           task.status === 'running' &&
             onKill && {

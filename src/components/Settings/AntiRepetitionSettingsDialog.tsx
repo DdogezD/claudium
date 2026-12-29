@@ -1,6 +1,7 @@
 import figures from 'figures'
 import React, { useCallback, useState } from 'react'
 import { Box, type Key, Text, useInput, useTerminalFocus } from '../../ink.js'
+import { useClaimKey } from '../../keybindings/keyOccupancy.js'
 import { useKeybinding } from '../../keybindings/useKeybinding.js'
 import { DialogHints, cancelHint } from '../design-system/DialogHints.js'
 import TextInput from '../TextInput.js'
@@ -75,6 +76,8 @@ export function AntiRepetitionSettingsDialog({ initial, onComplete, onCancel }: 
       setChanged(previous => ({ ...previous, [field]: true }))
     }
   }, [advanceOrSubmit, focusedField, isTerminalFocused])
+  // ←/→ toggles boolean fields.
+  useClaimKey('left', focusedField < BOOLEAN_FIELDS.length)
   useInput(handleNavigationInput)
 
   return <Box flexDirection="column" gap={1}>
