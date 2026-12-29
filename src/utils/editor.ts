@@ -48,8 +48,40 @@ const VSCODE_FAMILY = new Set(['code', 'cursor', 'windsurf', 'codium'])
  * 'code' → matches.
  */
 export function classifyGuiEditor(editor: string): string | undefined {
-  const base = basename(editor.split(' ')[0] ?? '')
+  const command = editor.trim().split(/\s+/)[0] ?? ''
+  const base = basename(command).toLowerCase()
   return GUI_EDITORS.find(g => base.includes(g))
+}
+
+/**
+ * Wait flag for a GUI editor family. Without it the editor CLI hands the
+ * file to an existing window and exits immediately, so editFileInEditor
+ * would read the file and restore the terminal before the user edits.
+ * Families that block by default (or have no known wait flag) return
+ * undefined.
+ */
+function guiWaitFlag(guiFamily: string): string | undefined {
+  if (VSCODE_FAMILY.has(guiFamily)) return '-w'
+  if (guiFamily === 'subl' || guiFamily === 'atom' || guiFamily === 'gedit') {
+    return '--wait'
+  }
+  return undefined
+}
+
+/**
+ * Append a blocking wait flag to a GUI editor command, preserving the
+ * user's binary and arguments. Never duplicates an existing -w/--wait.
+ */
+export function withWaitFlag(editor: string): string {
+  const guiFamily = classifyGuiEditor(editor)
+  if (!guiFamily) return editor
+  const waitFlag = guiWaitFlag(guiFamily)
+  if (!waitFlag) return editor
+  const args = editor.trim().split(/\s+/).slice(1)
+  if (args.some(arg => arg === '-w' || arg === '--wait')) {
+    return editor
+  }
+  return `${editor} ${waitFlag}`
 }
 
 /**

@@ -35,7 +35,8 @@ import { applySearchHighlight } from './searchHighlight.js';
 import { applySelectionOverlay, captureScrolledRows, clearSelection, createSelectionState, extendSelection, type FocusMove, findPlainTextUrlAt, getSelectedText, hasSelection, moveFocus, type SelectionState, selectLineAt, selectWordAt, shiftAnchor, shiftSelection, shiftSelectionForFollow, startSelection, updateSelection } from './selection.js';
 import { isProgramStatusSupported, SYNC_OUTPUT_SUPPORTED, supportsExtendedKeys, type Terminal, writeDiffToTerminal } from './terminal.js';
 import { CURSOR_HOME, cursorMove, cursorPosition, DISABLE_KITTY_KEYBOARD, DISABLE_MODIFY_OTHER_KEYS, ENABLE_KITTY_KEYBOARD, ENABLE_MODIFY_OTHER_KEYS, ERASE_SCREEN } from './termio/csi.js';
-import { DBP, DFE, DISABLE_MOUSE_TRACKING, ENABLE_MOUSE_TRACKING, ENTER_ALT_SCREEN, EXIT_ALT_SCREEN, SHOW_CURSOR } from './termio/dec.js';
+import { DBP, DFE, DISABLE_MOUSE_TRACKING, EFE, ENABLE_MOUSE_TRACKING, ENTER_ALT_SCREEN, EXIT_ALT_SCREEN, HIDE_CURSOR, SHOW_CURSOR } from './termio/dec.js';
+import { isEnvTruthy } from '../utils/envUtils.js';
 import { CLEAR_ITERM2_PROGRESS, CLEAR_PROGRAM_STATUS, CLEAR_TAB_STATUS, setClipboard, supportsTabStatus, wrapForMultiplexer } from './termio/osc.js';
 import { TerminalWriteProvider } from './useTerminalNotification.js';
 
@@ -416,6 +417,35 @@ export default class Ink {
     // Kitty stack balanced (a well-behaved editor restores our entry, so
     // without the pop we'd accumulate depth on each editor round-trip).
     this.options.stdout.write('\x1b[?1004h' + (supportsExtendedKeys() ? DISABLE_KITTY_KEYBOARD + ENABLE_KITTY_KEYBOARD + ENABLE_MODIFY_OTHER_KEYS : ''));
+  }
+  /**
+   * Pause Ink for a GUI external editor (code, subl, etc.). Unlike
+   * enterAlternateScreen, the GUI editor opens in its own window while
+   * Claudium stays visible — keep the screen buffer as-is, but release
+   * stdin and turn off mouse/focus capture so the terminal stops sending
+   * mouse tracking and focus reports while the editor is focused.
+   * Must be paired with resumeTerminalModes().
+   */
+  suspendTerminalModes(): void {
+    this.pause();
+    this.suspendStdin();
+    if (this.options.stdout.isTTY) {
+      this.options.stdout.write(SHOW_CURSOR + DFE + DISABLE_MOUSE_TRACKING);
+    }
+  }
+
+  /**
+   * Restore terminal modes after a GUI editor returns (undo
+   * suspendTerminalModes): re-enable mouse tracking only if it was active
+   * (fullscreen alt screen), re-enable focus reporting, and hide the cursor
+   * again unless accessibility mode keeps it visible.
+   */
+  resumeTerminalModes(): void {
+    this.resumeStdin();
+    if (this.options.stdout.isTTY) {
+      this.options.stdout.write((this.altScreenMouseTracking ? ENABLE_MOUSE_TRACKING : '') + EFE + (isEnvTruthy(process.env.CLAUDE_CODE_ACCESSIBILITY) ? '' : HIDE_CURSOR));
+    }
+    this.resume();
   }
   private observeTextPaint = (node: dom.DOMElement, text: string, onPainted: () => void): (() => void) | undefined => {
     if (!this.options.stdout.isTTY) return;

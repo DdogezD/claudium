@@ -5,18 +5,12 @@ import {
 } from '../history.js'
 import instances from '../ink/instances.js'
 import type { PastedContent } from './config.js'
-import { classifyGuiEditor, getExternalEditor } from './editor.js'
+import { classifyGuiEditor, getExternalEditor, withWaitFlag } from './editor.js'
 import { execSync_DEPRECATED } from './execSyncWrapper.js'
 import { getFsImplementation } from './fsOperations.js'
 import { toIDEDisplayName } from './ide.js'
 import { writeFileSync_DEPRECATED } from './slowOperations.js'
 import { generateTempFilePath } from './tempfile.js'
-
-// Map of editor command overrides (e.g., to add wait flags)
-const EDITOR_OVERRIDES: Record<string, string> = {
-  code: 'code -w', // VS Code: wait for file to be closed
-  subl: 'subl --wait', // Sublime Text: wait for file to be closed
-}
 
 function isGuiEditor(editor: string): boolean {
   return classifyGuiEditor(editor) !== undefined
@@ -57,15 +51,16 @@ export function editFileInEditor(filePath: string): EditorResult {
     // state so the next render writes from scratch.
     inkInstance.enterAlternateScreen()
   } else {
-    // GUI editors (code, subl, etc.) open in a separate window — just pause
-    // Ink and release stdin while they're open.
-    inkInstance.pause()
-    inkInstance.suspendStdin()
+    // GUI editors (code, subl, etc.) open in a separate window. Pause Ink,
+    // release stdin, and disable mouse/focus reporting while they're open so
+    // the terminal stops sending mouse tracking events to Claudium.
+    inkInstance.suspendTerminalModes()
   }
 
   try {
-    // Use override command if available, otherwise use the editor as-is
-    const editorCommand = EDITOR_OVERRIDES[editor] ?? editor
+    // Wait flag is derived from the editor family (never duplicated), so a
+    // command like `code --wait` or `cursor` still blocks until close.
+    const editorCommand = withWaitFlag(editor)
     execSync_DEPRECATED(`${editorCommand} "${filePath}"`, {
       stdio: 'inherit',
     })
@@ -94,8 +89,7 @@ export function editFileInEditor(filePath: string): EditorResult {
     if (useAlternateScreen) {
       inkInstance.exitAlternateScreen()
     } else {
-      inkInstance.resumeStdin()
-      inkInstance.resume()
+      inkInstance.resumeTerminalModes()
     }
   }
 }
