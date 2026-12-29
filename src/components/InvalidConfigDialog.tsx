@@ -11,6 +11,7 @@ import {
 import type { ThemeName } from '../utils/theme.js'
 import { Select } from './CustomSelect/index.js'
 import { Dialog } from './design-system/Dialog.js'
+import { StartupDialogFrame } from './StartupDialogFrame.js'
 
 interface InvalidConfigHandlerProps {
   error: ConfigParseError
@@ -88,6 +89,7 @@ export async function showInvalidConfigDialog({
     const { unmount } = await render(
       <AppStateProvider>
         <KeybindingSetup>
+          <StartupDialogFrame>
           <InvalidConfigDialog
             filePath={error.filePath}
             errorDescription={error.message}
@@ -107,6 +109,7 @@ export async function showInvalidConfigDialog({
               process.exit(0)
             }}
           />
+          </StartupDialogFrame>
         </KeybindingSetup>
       </AppStateProvider>,
       renderOptions,

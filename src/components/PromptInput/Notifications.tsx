@@ -30,6 +30,7 @@ import {
   getConfiguredApiKeyHelper,
 } from '../../utils/auth.js'
 import { getContextWindowForModel } from '../../utils/context.js'
+import { isFullscreenEnvEnabled } from '../../utils/fullscreen.js'
 import { resolveAppliedEffort } from '../../utils/effort.js'
 import { getExternalEditor } from '../../utils/editor.js'
 import { formatDuration } from '../../utils/format.js'
@@ -304,6 +305,7 @@ function NotificationContent({
     <>
       {/* IdeStatusIndicator stripped */}
       {notifications.current &&
+        !(isFullscreenEnvEnabled() && notifications.current.priority === 'high') &&
         ('jsx' in notifications.current ? (
           <Text wrap="truncate" key={notifications.current.key}>
             {notifications.current.jsx}

@@ -6,6 +6,7 @@ import { gracefulShutdown, gracefulShutdownSync } from 'src/utils/gracefulShutdo
 import { type ChannelEntry, getAllowedChannels, setAllowedChannels, setHasDevChannels, setSessionTrustAccepted, setStatsStore } from './bootstrap/state.js';
 import type { Command } from './commands.js';
 import { createStatsStore, type StatsStore } from './context/stats.js';
+import { StartupDialogFrame } from './components/StartupDialogFrame.js';
 import { getSystemContext } from './context.js';
 import { isSynchronizedOutputSupported } from './ink/terminal.js';
 import type { RenderOptions, Root, TextProps } from './ink.js';
@@ -35,7 +36,7 @@ export function completeOnboarding(): void {
 export function showDialog<T = void>(root: Root, renderer: (done: (result: T) => void) => React.ReactNode): Promise<T> {
   return new Promise<T>(resolve => {
     const done = (result: T): void => void resolve(result);
-    root.render(renderer(done));
+    root.render(<StartupDialogFrame>{renderer(done)}</StartupDialogFrame>);
   });
 }
 

@@ -519,6 +519,7 @@ import {
   computeUnseenDivider,
   isPillVisible,
 } from '../components/FullscreenLayout.js'
+import { StartupOverlay } from '../components/StartupOverlay.js';
 import {
   isFullscreenEnvEnabled,
   maybeGetTmuxMouseHint,
@@ -5775,6 +5776,12 @@ export function REPL({
         <FullscreenLayout
           scrollRef={scrollRef}
           overlay={toolPermissionOverlay}
+          startupOverlay={
+            <StartupOverlay
+              agentDefinitions={agentDefinitions}
+              isLoading={isLoading}
+            />
+          }
           modal={centeredModal}
           modalScrollRef={modalScrollRef}
           dividerYRef={dividerYRef}

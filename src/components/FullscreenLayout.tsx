@@ -42,9 +42,21 @@ export const ScrollChromeContext = createContext<{
   setStickyPrompt: (p: StickyPrompt | null) => void
 }>({ setStickyPrompt: () => {} })
 
+/**
+ * ScrollBox currently driven by wheel / PgUp / PgDn: the modal's ScrollBox
+ * while a modal is showing, else the main transcript ScrollBox. The ref
+ * object's identity only changes when modal presence toggles, so the main
+ * footer can subscribe to it without per-frame re-renders.
+ */
+export const ActiveScrollRefContext = createContext<
+  React.RefObject<ScrollBoxHandle | null> | null
+>(null)
+
 type Props = {
   /** Content that scrolls (messages, tool output) */
   scrollable: ReactNode
+  /** Startup warnings/notices floated above the bottom slot. */
+  startupOverlay?: ReactNode
   /** Content pinned to the bottom (spinner, prompt, permissions) */
   bottom: ReactNode
   /** Content rendered inside the ScrollBox after messages — user can scroll
@@ -320,6 +332,7 @@ export function FullscreenLayout({
   scrollable,
   bottom,
   overlay,
+  startupOverlay,
   modal,
   modalScrollRef,
   scrollRef,
@@ -432,6 +445,7 @@ export function FullscreenLayout({
         <Box flexDirection="column" flexShrink={0} width="100%" maxHeight="50%">
           <SuggestionsOverlay />
           <DialogOverlay />
+          {startupOverlay}
           <Box
             flexDirection="column"
             width="100%"
