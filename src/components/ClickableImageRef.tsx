@@ -5,6 +5,7 @@ import Image, { useTerminalImageSupport } from '../ink/components/Image.js'
 import { supportsHyperlinks } from '../ink/supports-hyperlinks.js'
 import { Box, Text } from '../ink.js'
 import { getStoredImagePath } from '../utils/imageStore.js'
+import { openPath } from '../utils/browser.js'
 import type { Theme } from '../utils/theme.js'
 
 type Props = {
@@ -33,10 +34,12 @@ export function ClickableImageRef({
   if (imagePath && supportsImages) {
     return (
       <Box flexDirection="column">
-        <Image path={imagePath} maxRows={4} maxCols={12} />
-        <Text backgroundColor={backgroundColor} inverse={isSelected} bold={isSelected}>
-          {displayText}
-        </Text>
+        <Image path={imagePath} maxRows={4} maxCols={12} onClick={() => void openPath(imagePath)} />
+        <Box onClick={() => void openPath(imagePath)} alignSelf="flex-start">
+          <Text backgroundColor={backgroundColor} inverse={isSelected} bold={isSelected}>
+            {displayText}
+          </Text>
+        </Box>
       </Box>
     )
   }

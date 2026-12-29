@@ -54,13 +54,16 @@ export function localImagePathFromHref(href: string): string | null {
   if (href.startsWith('file://')) {
     try {
       const url = new URL(href)
-      if (url.protocol === 'file:') return decodeURIComponent(url.pathname)
+      if (url.protocol !== 'file:') return null
+      let pathname = decodeURIComponent(url.pathname)
+      // file:///C:/foo/bar.png -> /C:/foo/bar.png; strip leading slash for drive letters.
+      if (/^\/[a-zA-Z]:[\/\\]/.test(pathname)) pathname = pathname.slice(1)
+      return pathname || null
     } catch {
       return null
     }
-    return null
   }
-  if (href.startsWith('/')) return href
+  if (href.startsWith('/') || /^[a-zA-Z]:[\/\\]/.test(href)) return href
   return null
 }
 

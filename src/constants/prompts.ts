@@ -42,6 +42,7 @@ import {
   getScratchpadDir,
 } from '../utils/permissions/filesystem.js'
 import { isEnvTruthy } from '../utils/envUtils.js'
+import { getTerminalImageProtocol } from '../utils/terminalImage.js'
 import { isReplModeEnabled } from '../tools/REPLTool/constants.js'
 import { feature } from 'bun:bundle'
 import { shouldUseGlobalCacheScope } from '../utils/betas.js'
@@ -325,6 +326,22 @@ function getSimpleToneAndStyleSection(): string {
   return [`# Tone and style`, ...prependBullets(items)].join(`\n`)
 }
 
+
+export function getTerminalImageSection(): string | null {
+  if (getIsNonInteractiveSession()) return null
+  const protocol = getTerminalImageProtocol()
+  if (!protocol) return null
+  return `# Inline terminal images
+
+The user's terminal supports inline images (${protocol}). You can display a local image in the conversation by outputting Markdown image syntax pointing to its file path, e.g. ![screenshot of chart](/absolute/path/to/chart.png).
+
+- Put images in their own paragraph (blank line before and after). Inside a sentence or code block the syntax stays plain text.
+- To display several images together, put them in the same paragraph separated by spaces or newlines, e.g. ![before](/abs/before.png) ![after](/abs/after.png) — they render side by side.
+- Use an absolute local file path (or a file:// URL). Remote http(s) URLs are not rendered inline.
+- Reference only real image files (screenshots, charts, generated diagrams, rendered previews) that exist on disk — never invent a path.
+- Add a one-line text caption or explanation as well so the message still makes sense if the image fails to render.`
+}
+
 export async function getSystemPrompt(
   tools: Tools,
   model: string,
@@ -348,6 +365,9 @@ export async function getSystemPrompt(
   const enabledTools = new Set(tools.map(_ => _.name))
 
   const dynamicSections = [
+    systemPromptSection('terminal_images', () =>
+      getTerminalImageSection(),
+    ),
     systemPromptSection('session_guidance', () =>
       getSessionSpecificGuidanceSection(enabledTools, skillToolCommands),
     ),

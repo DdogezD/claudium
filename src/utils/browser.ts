@@ -28,6 +28,26 @@ export async function openPath(path: string): Promise<boolean> {
       const { code } = await execFileNoThrow('explorer', [path])
       return code === 0
     }
+    // Inside WSL, route local paths through explorer.exe so the Windows
+    // default viewer opens Linux-side files (xdg-open usually has no X server).
+    const { env: envInfo } = await import('./env.js')
+    if (platform === 'linux' && envInfo.isWslEnvironment()) {
+      const { execFileSync } = await import('child_process')
+      try {
+        const winPath = execFileSync('wslpath', ['-w', path], {
+          encoding: 'utf8',
+          stdio: ['pipe', 'pipe', 'ignore'],
+        }).trim()
+        if (winPath) {
+          const { code } = await execFileNoThrow('explorer.exe', [winPath])
+          if (code === 0) return true
+        }
+      } catch {
+        // Fall through to wslview / xdg-open below.
+      }
+      const wslview = await execFileNoThrow('wslview', [path])
+      if (wslview.code === 0) return true
+    }
     const command = platform === 'darwin' ? 'open' : 'xdg-open'
     const { code } = await execFileNoThrow(command, [path])
     return code === 0

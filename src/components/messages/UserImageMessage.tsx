@@ -6,6 +6,7 @@ import { supportsHyperlinks } from '../../ink/supports-hyperlinks.js'
 import { Box, Text, useStdin } from '../../ink.js'
 import { probeTerminalImageSupport } from '../../utils/terminalImage.js'
 import { getStoredImagePath } from '../../utils/imageStore.js'
+import { openPath } from '../../utils/browser.js'
 import { MessageResponse } from '../MessageResponse.js'
 
 type Props = {
@@ -48,7 +49,7 @@ export function UserImageMessage({
 
   const content =
     imagePath && supportsImages ? (
-      <Image path={imagePath} maxRows={10} fallback={chip} />
+      <Image path={imagePath} maxRows={10} onClick={() => void openPath(imagePath)} fallback={chip} />
     ) : (
       chip
     )

@@ -27,7 +27,7 @@ import {
 } from './screen.js'
 import { stringWidth } from './stringWidth.js'
 import { widestLine } from './widest-line.js'
-import { TERMINAL_IMAGE_CELL_MARKER } from '../utils/terminalImage.js'
+import { getTerminalImagePayload, TERMINAL_IMAGE_CELL_MARKER } from '../utils/terminalImage.js'
 
 /**
  * A grapheme cluster with precomputed terminal width, styleId, and hyperlink.
@@ -266,6 +266,7 @@ export default class Output {
       height: region.height,
       token,
     })
+    this.imageSizes.set(token, { width: region.width, height: region.height })
   }
 
   write(x: number, y: number, text: string, softWrap?: boolean[]): void {
@@ -295,7 +296,43 @@ export default class Output {
     })
   }
 
+  private imageSizes = new Map<string, { width: number; height: number }>()
+  private visibleImages: Array<{
+    token: string
+    x: number
+    y: number
+    width: number
+    height: number
+    cropTopRows: number
+    cropBottomRows: number
+    fullHeight: number
+  }> = []
+
+  /** Image rectangles that were fully visible in the last get() pass. */
+  getVisibleImages(): ReadonlyArray<{
+    token: string
+    x: number
+    y: number
+    width: number
+    height: number
+    cropTopRows: number
+    cropBottomRows: number
+    fullHeight: number
+  }> {
+    return this.visibleImages
+  }
+
   get(): Screen {
+    const visibleImages: Array<{
+      token: string
+      x: number
+      y: number
+      width: number
+      height: number
+      cropTopRows: number
+      cropBottomRows: number
+      fullHeight: number
+    }> = []
     const screen = this.screen
     const screenWidth = this.width
     const screenHeight = this.height
@@ -335,7 +372,7 @@ export default class Output {
     }
 
     const clips: Clip[] = []
-    const imageOps: Array<{ operation: ImageOperation; clip: Clip | undefined }> = []
+    this.imageSizes.clear()
 
     for (const operation of this.operations) {
       switch (operation.type) {
@@ -358,9 +395,31 @@ export default class Output {
           clips.pop()
           continue
 
-        case 'image':
-          imageOps.push({ operation, clip: clips.at(-1) })
+        case 'image': {
+          const rect = operation
+          const clip = clips.at(-1)
+          const startX = Math.max(0, rect.x, clip?.x1 ?? 0)
+          const startY = Math.max(0, rect.y, clip?.y1 ?? 0)
+          const maxX = Math.min(screenWidth, rect.x + rect.width, clip?.x2 ?? screenWidth)
+          const maxY = Math.min(screenHeight, rect.y + rect.height, clip?.y2 ?? screenHeight)
+          if (startX >= maxX || startY >= maxY) continue
+          this.imageSizes.set(rect.token, { width: rect.width, height: rect.height })
+          clearRegion(screen, startX, startY, maxX - startX, maxY - startY)
+          for (let yy = startY; yy < maxY; yy++) {
+            for (let xx = startX; xx < maxX; xx++) {
+              setCellAt(screen, xx, yy, {
+                char:
+                  xx === startX && yy === startY
+                    ? rect.token
+                    : TERMINAL_IMAGE_CELL_MARKER,
+                styleId: this.stylePool.none,
+                width: CellWidth.Narrow,
+                hyperlink: undefined,
+              })
+            }
+          }
           continue
+        }
 
         case 'blit': {
           // Bulk-copy cells from source screen region using TypedArray.set().
@@ -557,42 +616,6 @@ export default class Output {
       }
     }
 
-    // Image rectangles go after all writes/blits so text never paints over
-    // reserved cells. A rectangle clipped by the screen or an overflow box
-    // is cleared but left blank rather than partially drawn.
-    for (const { operation, clip } of imageOps) {
-      const fullX = Math.floor(operation.x)
-      const fullY = Math.floor(operation.y)
-      const fullWidth = Math.floor(operation.width)
-      const fullHeight = Math.floor(operation.height)
-      if (fullWidth <= 0 || fullHeight <= 0) continue
-      const startX = Math.max(0, fullX, clip?.x1 ?? 0)
-      const startY = Math.max(0, fullY, clip?.y1 ?? 0)
-      const maxX = Math.min(screenWidth, fullX + fullWidth, clip?.x2 ?? screenWidth)
-      const maxY = Math.min(screenHeight, fullY + fullHeight, clip?.y2 ?? screenHeight)
-      if (startX >= maxX || startY >= maxY) continue
-      clearRegion(screen, startX, startY, maxX - startX, maxY - startY)
-      const fullyVisible =
-        startX === fullX &&
-        startY === fullY &&
-        maxX === fullX + fullWidth &&
-        maxY === fullY + fullHeight
-      if (!fullyVisible) continue
-      for (let yy = fullY; yy < maxY; yy++) {
-        for (let xx = fullX; xx < maxX; xx++) {
-          setCellAt(screen, xx, yy, {
-            char:
-              xx === fullX && yy === fullY
-                ? operation.token
-                : TERMINAL_IMAGE_CELL_MARKER,
-            styleId: this.stylePool.none,
-            width: CellWidth.Narrow,
-            hyperlink: undefined,
-          })
-        }
-      }
-    }
-
     // noSelect ops go LAST so they win over blits (which copy noSelect
     // from prevScreen) and writes (which don't touch noSelect). This way
     // a <NoSelect> box correctly fences its region even when the parent
@@ -613,6 +636,92 @@ export default class Output {
       )
     }
 
+    // Derive visible image placements from the FINAL screen buffer so blit/shift
+    // fast paths and partial overlays agree on which parts of an image are
+    // actually unobstructed. Images may be partially scrolled out of view and
+    // render just the visible slice; if an overlay cuts across the middle, only
+    // the largest contiguous run of intact rows is drawn so it never bleeds
+    // through a modal.
+    visibleImages.length = 0
+    const anchorPositions = new Map<string, { x: number; y: number }>()
+    for (let yy = 0; yy < screenHeight; yy++) {
+      for (let xx = 0; xx < screenWidth; xx++) {
+        const ch = cellAt(screen, xx, yy)?.char
+        if (ch && ch.startsWith('\uE000') && ch.endsWith('\uE001') && !anchorPositions.has(ch)) {
+          anchorPositions.set(ch, { x: xx, y: yy })
+        }
+      }
+    }
+    for (const [token, pos] of anchorPositions) {
+      const reserved = this.imageSizes.get(token)
+      const payload = getTerminalImagePayload(token)
+      const fullW = reserved?.width ?? payload?.cols
+      const fullH = reserved?.height ?? payload?.rows
+      if (!fullW || !fullH) continue
+      if (pos.x + fullW > screenWidth) continue
+
+      let bestStart = -1
+      let bestEnd = -1
+      let curStart = -1
+      const isRowIntact = (row: number): boolean => {
+        for (let xx = pos.x; xx < pos.x + fullW; xx++) {
+          const c = cellAt(screen, xx, row)?.char
+          if (c !== TERMINAL_IMAGE_CELL_MARKER && c !== token) return false
+        }
+        return true
+      }
+      for (let r = 0; r < fullH; r++) {
+        const row = pos.y + r
+        const ok = row >= 0 && row < screenHeight && isRowIntact(row)
+        if (ok) {
+          if (curStart === -1) curStart = r
+        } else if (curStart !== -1) {
+          if (bestStart === -1 || (r - curStart) > (bestEnd - bestStart)) {
+            bestStart = curStart
+            bestEnd = r
+          }
+          curStart = -1
+        }
+      }
+      if (curStart !== -1 && (bestStart === -1 || (fullH - curStart) > (bestEnd - bestStart))) {
+        bestStart = curStart
+        bestEnd = fullH
+      }
+      if (bestStart === -1 || bestEnd <= bestStart) continue
+
+      // Put the anchor token at the top-left cell of the drawn segment so
+      // log-update's image-cell skip recognizes it.
+      const drawY = pos.y + bestStart
+      setCellAt(screen, pos.x, drawY, {
+        char: token,
+        styleId: this.stylePool.none,
+        width: CellWidth.Narrow,
+        hyperlink: undefined,
+      })
+      for (let r = bestStart + 1; r < bestEnd; r++) {
+        if (cellAt(screen, pos.x, pos.y + r)?.char === token) {
+          setCellAt(screen, pos.x, pos.y + r, {
+            char: TERMINAL_IMAGE_CELL_MARKER,
+            styleId: this.stylePool.none,
+            width: CellWidth.Narrow,
+            hyperlink: undefined,
+          })
+        }
+      }
+
+      visibleImages.push({
+        token,
+        x: pos.x,
+        y: drawY,
+        width: fullW,
+        height: bestEnd - bestStart,
+        cropTopRows: bestStart,
+        cropBottomRows: bestEnd,
+        fullHeight: fullH,
+      })
+    }
+
+    this.visibleImages = visibleImages
     return screen
   }
 }

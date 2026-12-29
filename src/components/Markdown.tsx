@@ -14,6 +14,7 @@ import {
   localImagePathFromHref,
 } from '../utils/markdown.js'
 import { stripPromptXMLTags } from '../utils/messages.js'
+import { openPath } from '../utils/browser.js'
 import { MarkdownTable } from './MarkdownTable.js'
 
 type Props = {
@@ -101,6 +102,25 @@ function MarkdownWithHighlight(props: Props): React.ReactNode {
   return <MarkdownBody {...props} highlight={highlight} />
 }
 
+/**
+ * True when a paragraph contains only image tokens separated by whitespace or
+ * line breaks (no prose text). Single images and multi-image groups qualify;
+ * an image embedded inside a sentence stays plain text.
+ */
+function isImageOnlyParagraph(tokens: Token[]): boolean {
+  let imageCount = 0
+  for (const t of tokens) {
+    if (t.type === 'image') {
+      imageCount++
+      continue
+    }
+    if (t.type === 'space' || t.type === 'br') continue
+    if (t.type === 'text' && (t.raw ?? t.text).trim() === '') continue
+    return false
+  }
+  return imageCount > 0
+}
+
 function MarkdownBody({
   children,
   dimColor,
@@ -135,19 +155,51 @@ function MarkdownBody({
             highlight={highlight}
           />,
         )
-      } else if (token.type === 'paragraph' && token.tokens?.length === 1 && token.tokens[0]?.type === 'image') {
-        const imageToken = token.tokens[0] as Tokens.Image
-        const localPath = localImagePathFromHref(imageToken.href)
-        if (localPath) {
+      } else if (token.type === 'paragraph' && token.tokens && isImageOnlyParagraph(token.tokens)) {
+        const imgs: string[] = []
+        for (const t of token.tokens) {
+          if (t.type !== 'image') continue
+          const localPath = localImagePathFromHref(t.href)
+          if (!localPath) {
+            imgs.length = 0
+            break
+          }
+          imgs.push(localPath)
+        }
+        if (imgs.length > 0) {
           flushNonTableContent()
-          elements.push(
-            <Image
-              key={elements.length}
-              path={localPath}
-              maxRows={10}
-              fallback={<Ansi dimColor={dimColor}>{imageToken.href}</Ansi>}
-            />,
-          )
+          if (imgs.length === 1) {
+            elements.push(
+              <Image
+                key={elements.length}
+                path={imgs[0]}
+                maxRows={10}
+                onClick={() => void openPath(imgs[0]!)}
+                fallback={<Ansi dimColor={dimColor}>{imgs[0]}</Ansi>}
+              />,
+            )
+          } else {
+            elements.push(
+              <Box
+                key={elements.length}
+                flexDirection="row"
+                flexWrap="wrap"
+                columnGap={2}
+                rowGap={1}
+              >
+                {imgs.map((p, idx) => (
+                  <Image
+                    key={`${p}-${idx}`}
+                    path={p}
+                    maxCols={40}
+                    maxRows={8}
+                    onClick={() => void openPath(p)}
+                    fallback={<Ansi dimColor={dimColor}>{p}</Ansi>}
+                  />
+                ))}
+              </Box>,
+            )
+          }
         } else {
           nonTableContent += formatToken(token, theme, 0, null, null, highlight)
         }

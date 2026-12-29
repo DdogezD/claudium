@@ -25,7 +25,6 @@ export function StartupDialogFrame({
       <Box
         flexGrow={1}
         flexDirection="column"
-        justifyContent="center"
         paddingX={2}
       >
         {children}

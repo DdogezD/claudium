@@ -149,6 +149,7 @@ export default function createRenderer(
     if (drainNode) markDirty(drainNode)
 
     return {
+      terminalImages: output.getVisibleImages(),
       scrollHint: options.altScreen ? getScrollHint() : null,
       scrollDrainPending: drainNode !== null,
       screen: renderedScreen,

@@ -40,6 +40,28 @@ type Options = {
 const CARRIAGE_RETURN = { type: 'carriageReturn' } as const
 const NEWLINE = { type: 'stdout', content: '\n' } as const
 
+const IMAGE_ANCHOR_CHAR_CODE = 0xe000
+const IMAGE_MARKER_CODE = 0xe002
+
+/** True when a Screen reserves cells for inline terminal graphics. */
+function screenHasTerminalImages(screen: { cells: Int32Array; width: number; height: number; charPool: { get(id: number): string } }): boolean {
+  const { cells, charPool } = screen
+  for (let i = 0; i < cells.length; i += 2) {
+    const ch = charPool.get(cells[i]!)
+    if (ch.length > 0) {
+      const code = ch.charCodeAt(0)
+      if (code === IMAGE_ANCHOR_CHAR_CODE || code === IMAGE_MARKER_CODE) return true
+    }
+  }
+  return false
+}
+
+function isImageCellChar(char: string): boolean {
+  if (char.length === 0) return false
+  const code = char.charCodeAt(0)
+  return code === IMAGE_ANCHOR_CHAR_CODE || code === IMAGE_MARKER_CODE
+}
+
 export class LogUpdate {
   private state: State
 
@@ -163,7 +185,7 @@ export class LogUpdate {
     // shifted rows: more bytes, no intermediate state. next.screen from
     // render-node-to-output's blit+shift is correct either way.
     let scrollPatch: Diff = []
-    if (altScreen && next.scrollHint && decstbmSafe) {
+    if (altScreen && next.scrollHint && decstbmSafe && !screenHasTerminalImages(prev.screen) && !screenHasTerminalImages(next.screen)) {
       const { top, bottom, delta } = next.scrollHint
       if (
         top >= 0 &&
@@ -331,6 +353,18 @@ export class LogUpdate {
       ) {
         return
       }
+
+      // Inline terminal images are drawn as an absolute-positioned graphics
+      // layer by Ink (after the char diff), never inline in the character
+      // stream — inline escapes desync VirtualScreen cursor math and get
+      // broken up by DECSTBM scrolling, blits, and modal repaints. Also leave
+      // cells vacated by a removed image to the image layer's background
+      // erase so stray single spaces don't punch holes before a redraw.
+      // In alt-screen, visible image cells are painted by the graphics layer
+      // after the char diff via absolute CUP. Cells vacated by a moved or
+      // hidden image are normalized to plain spaces on the Screen and flow
+      // through the normal char diff (overwriting stale pixels).
+      if (altScreen && added && isImageCellChar(added.char)) return
 
       // Skip empty cells that don't need to overwrite existing content.
       // This prevents writing trailing spaces that would cause unnecessary

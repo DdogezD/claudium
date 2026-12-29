@@ -1,3 +1,4 @@
+import type { QuantizedSixel } from './terminalImageEncoders.js'
 import { readFile } from 'fs/promises'
 import { da1 } from '../ink/terminal-querier.js'
 import type { TerminalQuerier } from '../ink/terminal-querier.js'
@@ -78,6 +79,7 @@ export type TerminalImageEncodeOptions = TerminalImageLayoutOptions & {
 }
 
 export type EncodedTerminalImage = {
+  sixelQuantized?: QuantizedSixel
   protocol: TerminalImageProtocol
   /** Complete escape sequence ready to write to the terminal. */
   data: string
@@ -102,6 +104,8 @@ export type RegisteredTerminalImage = {
 }
 
 export type TerminalImagePayload = {
+  sixelQuantized?: QuantizedSixel
+  multiplexer?: TerminalImageMultiplexer | null
   sequence: string
   cols: number
   rows: number
@@ -149,6 +153,13 @@ function notifySupportChange(): void {
 }
 
 /** Record DA1 primary attributes (the Sixel attribute is parameter 4). */
+export function recordDa1SixelParams(
+  params: readonly number[] | undefined,
+): void {
+  if (!params || !Array.isArray(params)) return
+  recordDa1SixelSupport(params.includes(4))
+}
+
 export function recordDa1SixelSupport(supported: boolean): void {
   if (da1SixelSupported === supported) return
   da1SixelSupported = supported
@@ -497,6 +508,7 @@ export function registerTerminalImage(
   const id = (nextImageTokenId++).toString(36)
   const token = `${ANCHOR_PREFIX}${id}${ANCHOR_SUFFIX}`
   const payload: TerminalImagePayload = {
+    sixelQuantized: encoded.sixelQuantized,
     sequence: encoded.data,
     cols: encoded.cols,
     rows: encoded.rows,
@@ -602,6 +614,118 @@ export function stripTerminalImageTokens(content: string): string {
     i += 1
   }
   return result
+}
+
+
+function sixelSliceRleLine(chars: string): string {
+  let out = ''
+  let runChar = ''
+  let runLength = 0
+  const flush = () => {
+    if (runLength === 0) return
+    out += runLength >= 3 ? `!${runLength}${runChar}` : runChar.repeat(runLength)
+  }
+  for (let i = 0; i < chars.length; i++) {
+    const ch = chars[i]!
+    if (ch === runChar) runLength++
+    else {
+      flush()
+      runChar = ch
+      runLength = 1
+    }
+  }
+  flush()
+  return out
+}
+
+function encodeSixelQuantSlice(
+  q: QuantizedSixel,
+  top: number,
+  bottom: number,
+  width: number,
+): string {
+  const height = bottom - top
+  const palette = q.palette
+  const fullIndices = q.indices
+  const used = new Uint8Array(palette.length)
+  for (let y = top; y < bottom; y++) {
+    const rowOff = y * q.width
+    for (let x = 0; x < width; x++) {
+      const idx = fullIndices[rowOff + x]!
+      if (idx >= 0) used[idx] = 1
+    }
+  }
+
+  let out = `\x1bP0;1;0q"1;1;${width};${height}`
+  const usedIndices: number[] = []
+  for (let i = 0; i < palette.length; i++) {
+    if (!used[i]) continue
+    usedIndices.push(i)
+    const [r, g, b] = palette[i]!
+    out += `#${i};2;${Math.round((r * 100) / 255)};${Math.round((g * 100) / 255)};${Math.round((b * 100) / 255)}`
+  }
+
+  const bandCount = Math.ceil(height / 6)
+  for (let band = 0; band < bandCount; band++) {
+    const y0 = band * 6
+    const planes: string[] = []
+    for (const colorIndex of usedIndices) {
+      const chars: string[] = []
+      let hasPixel = false
+      for (let x = 0; x < width; x++) {
+        let bits = 0
+        for (let dy = 0; dy < 6; dy++) {
+          const y = y0 + dy
+          if (y >= height) break
+          if (fullIndices[(top + y) * q.width + x] === colorIndex) bits |= 1 << dy
+        }
+        if (bits !== 0) hasPixel = true
+        chars.push(String.fromCharCode(63 + bits))
+      }
+      if (hasPixel) planes.push(`#${colorIndex}${sixelSliceRleLine(chars.join(''))}`)
+    }
+    if (planes.length > 0) out += planes.join('$')
+    if (band < bandCount - 1) out += '-'
+  }
+  return out + '\x1b\\'
+}
+
+const sliceSequenceCache = new Map<string, string>()
+
+/**
+ * Return a terminal escape drawing only the visible vertical slice of an image
+ * (from cropTopPixels to cropBottomPixels, measured from the image's top in
+ * pixels). Falls back to the full pre-encoded sequence for uncropped or
+ * non-Sixel images.
+ */
+export function getTerminalImageSliceSequence(
+  token: string,
+  cropTopPixels: number,
+  cropBottomPixels: number,
+  cellHeight: number,
+): string | null {
+  const payload = getPayloadByToken(token)
+  if (!payload) return null
+  const q = payload.sixelQuantized
+  if (!q) return payload.sequence
+  void cellHeight
+  // Only draw a slice if we have quantized Sixel pixels and the cropped slice
+  // is non-trivial; otherwise draw full sequence (guard bounds).
+  const fullHeight = q.height
+  const top = Math.max(0, Math.min(fullHeight - 1, Math.round(cropTopPixels)))
+  const bottom = Math.max(top + 1, Math.min(fullHeight, Math.round(cropBottomPixels)))
+  if (top <= 0 && bottom >= fullHeight) return payload.sequence
+
+  const cacheKey = `${token}:${top}:${bottom}`
+  const cached = sliceSequenceCache.get(cacheKey)
+  if (cached !== undefined) return cached
+  const rawSeq = encodeSixelQuantSlice(q, top, bottom, q.width)
+  sliceSequenceCache.set(cacheKey, rawSeq)
+  if (sliceSequenceCache.size > 64) {
+    const oldest = sliceSequenceCache.keys().next().value
+    if (oldest !== undefined) sliceSequenceCache.delete(oldest)
+  }
+  return rawSeq
 }
 
 /** Clear the registry. Exported for tests. */

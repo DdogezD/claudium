@@ -1,10 +1,11 @@
 import React, { PureComponent, type ReactNode } from 'react';
-import { updateLastInteractionTime } from '../../bootstrap/state.js';
+import { getSystemPromptSectionCache, updateLastInteractionTime } from '../../bootstrap/state.js';
 import { logForDebugging } from '../../utils/debug.js';
 import { stopCapturingEarlyInput } from '../../utils/earlyInput.js';
 import { isEnvTruthy } from '../../utils/envUtils.js';
 import { CLEAR_PROGRAM_STATUS, wrapForMultiplexer } from '../termio/osc.js';
 import { isMouseClicksDisabled } from '../../utils/fullscreen.js';
+import { detectTerminalImageSupport, recordDa1SixelParams } from '../../utils/terminalImage.js';
 import { logError } from '../../utils/log.js';
 import { EventEmitter } from '../events/emitter.js';
 import instances from '../instances.js';
@@ -15,7 +16,7 @@ import reconciler from '../reconciler.js';
 import { finishSelection, hasSelection, type SelectionState, startSelection } from '../selection.js';
 import { isProgramStatusSupported, isXtermJs, setProgramStatusSupported, setXtversionName, supportsExtendedKeys } from '../terminal.js';
 import { getTerminalFocusState, setTerminalFocused } from '../terminal-focus-state.js';
-import { programStatus, TerminalQuerier, xtversion } from '../terminal-querier.js';
+import { da1, programStatus, TerminalQuerier, xtversion } from '../terminal-querier.js';
 import { DISABLE_KITTY_KEYBOARD, DISABLE_MODIFY_OTHER_KEYS, ENABLE_KITTY_KEYBOARD, ENABLE_MODIFY_OTHER_KEYS, FOCUS_IN, FOCUS_OUT } from '../termio/csi.js';
 import { DBP, DFE, DISABLE_MOUSE_TRACKING, EBP, EFE, HIDE_CURSOR, SHOW_CURSOR } from '../termio/dec.js';
 import AppContext from './AppContext.js';
@@ -268,17 +269,33 @@ export default class App extends PureComponent<Props, State> {
           // DA1-bounded batch as XTVERSION. Only interactive TTYs get probed;
           // terminals that ignore the query resolve to undefined via the
           // sentinel and we never emit status sequences to them.
+          const isTtyPair = this.props.stdout.isTTY && this.props.stdin.isTTY;
           const probeProgramStatus =
-            this.props.stdout.isTTY &&
-            this.props.stdin.isTTY &&
+            isTtyPair &&
             !isEnvTruthy(process.env.CLAUDE_CODE_DISABLE_PROGRAM_STATUS);
+          // Also learn Sixel support from DA1 attribute 4 when env heuristics
+          // can't tell, so the system prompt knows about inline images from
+          // the first model turn. Rides the existing DA1 sentinel round-trip.
+          const imgSupport = detectTerminalImageSupport(process.env);
+          const probeDa1Sixel =
+            isTtyPair &&
+            imgSupport.protocol === null &&
+            imgSupport.reason !== 'override-off' &&
+            imgSupport.reason !== 'multiplexer-conservative';
           void Promise.all([
             this.querier.send(xtversion()),
             probeProgramStatus
               ? this.querier.send(programStatus())
               : Promise.resolve(undefined),
+            probeDa1Sixel
+              ? this.querier.send(da1())
+              : Promise.resolve(undefined),
             this.querier.flush(),
-          ]).then(([r, ps]) => {
+          ]).then(([r, ps, da1Res]) => {
+            if (probeDa1Sixel && da1Res?.type === 'da1') {
+              recordDa1SixelParams(da1Res.params);
+              getSystemPromptSectionCache().delete('terminal_images');
+            }
             if (r) {
               setXtversionName(r.name);
               logForDebugging(`XTVERSION: terminal identified as "${r.name}"`);

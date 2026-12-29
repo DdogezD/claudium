@@ -44,7 +44,7 @@ describe('Sixel encoder', () => {
     expect(encoded.pixelHeight).toBe(20)
     expect(encoded.data.startsWith('\x1bP0;1;0q"1;1;20;20')).toBe(true)
     expect(encoded.data.endsWith('\x1b\\')).toBe(true)
-    expect(encoded.data).toContain('#180;2;100;0;0')
+    expect(encoded.data).toContain('#0;2;100;0;0')
     expect(encoded.data).toContain('!20~')
     expect(encoded.data.split('-').length - 1).toBe(3)
     expect(encoded.sequence).toBe(encoded.data)
@@ -64,10 +64,32 @@ describe('Sixel encoder', () => {
       rows: 1,
       background: '#ff0000',
     })
-    expect(withBackground.data).toContain('#180;2;100;0;0')
+    expect(withBackground.data).toContain('#0;2;100;0;0')
     expect(withBackground.data).toContain('~')
   })
 })
+
+
+  test('uses an adaptive palette and dithering for rich gradients', async () => {
+    const image = new Jimp({ width: 120, height: 80, color: 0xffffffff })
+    const data = image.bitmap.data
+    for (let y = 0; y < 80; y++) {
+      for (let x = 0; x < 120; x++) {
+        const o = (y * 120 + x) * 4
+        data[o] = Math.round((x / 119) * 255)
+        data[o + 1] = Math.round((y / 79) * 255)
+        data[o + 2] = Math.round(((x + y) / 198) * 255)
+        data[o + 3] = 255
+      }
+    }
+    const png = await image.getBuffer('image/png')
+    const encoded = await encodeSixel(png, { cols: 20, rows: 8 })
+    const matches = encoded.data.match(/#(\d+);2;(\d+);(\d+);(\d+)/g) ?? []
+    expect(matches.length).toBeGreaterThan(100)
+    expect(matches.length).toBeLessThanOrEqual(256)
+    expect(encoded.data.startsWith('\x1bP0;1;0q')).toBe(true)
+    expect(encoded.data.endsWith('\x1b\\')).toBe(true)
+  })
 
 describe('Kitty encoder', () => {
   test('splits the PNG payload into <=4096 byte chunks and terminates with m=0', async () => {

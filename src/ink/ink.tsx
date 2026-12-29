@@ -39,6 +39,7 @@ import { DBP, DFE, DISABLE_MOUSE_TRACKING, EFE, ENABLE_MOUSE_TRACKING, ENTER_ALT
 import { isEnvTruthy } from '../utils/envUtils.js';
 import { CLEAR_ITERM2_PROGRESS, CLEAR_PROGRAM_STATUS, CLEAR_TAB_STATUS, setClipboard, supportsTabStatus, wrapForMultiplexer } from './termio/osc.js';
 import { TerminalWriteProvider } from './useTerminalNotification.js';
+import { getTerminalImagePayload, getTerminalImageSliceSequence } from '../utils/terminalImage.js';
 
 // Alt-screen: renderer.ts sets cursor.visible = !isTTY || screen.height===0,
 // which is always false in alt-screen (TTY + content fills screen).
@@ -173,6 +174,22 @@ export default class Ink {
   // render() takes; deferring into the atomic block means old content stays
   // visible until the new frame is fully ready.
   private needsEraseBeforePaint = false;
+  // Graphics layer state: inline terminal images (Sixel/Kitty/iTerm2) are
+  // painted by absolute position AFTER the character diff, not embedded in
+  // the char stream, so DECSTBM scrolls, blits, and modal overlays never
+  // leave orphaned pixels or desync the virtual cursor. Tracks which image
+  // rectangles are currently painted on the physical terminal.
+  private drawnTerminalImages: Array<{
+    token: string;
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+    cropTopRows: number;
+    cropBottomRows: number;
+    fullHeight: number;
+  }> = [];
+  private needsImageLayerRedraw = false;
   // Native cursor positioning: a component (via useDeclaredCursor) declares
   // where the terminal cursor should be parked after each frame. Terminal
   // emulators render IME preedit text at the physical cursor position, and
@@ -334,6 +351,7 @@ export default class Ink {
       }
       this.resetFramesForAltScreen();
       this.needsEraseBeforePaint = true;
+      this.needsImageLayerRedraw = true;
     }
 
     // Re-render the React tree with updated props so the context value changes.
@@ -453,6 +471,51 @@ export default class Ink {
     this.textPaintObservers.add(observer);
     return () => { this.textPaintObservers.delete(observer); };
   };
+  private buildTerminalImageLayer(
+    nextImages: NonNullable<Frame['terminalImages']>,
+    forceRedraw: boolean,
+  ): string {
+    const sameSet =
+      !forceRedraw &&
+      this.drawnTerminalImages.length === nextImages.length &&
+      this.drawnTerminalImages.every((prev, idx) => {
+        const next = nextImages[idx]!;
+        return (
+          prev.token === next.token &&
+          prev.x === next.x &&
+          prev.y === next.y &&
+          prev.width === next.width &&
+          prev.height === next.height &&
+          prev.cropTopRows === next.cropTopRows &&
+          prev.cropBottomRows === next.cropBottomRows
+        );
+      });
+    if (sameSet || nextImages.length === 0) return '';
+
+    let out = '\x1b7'; // DECSC: save cursor position of the post-diff stream
+    for (const img of nextImages) {
+      const payload = getTerminalImagePayload(img.token);
+      if (!payload) continue;
+      let seq: string | null = payload.sequence;
+      if (
+        payload.sixelQuantized &&
+        (img.cropTopRows > 0 || img.cropBottomRows < img.fullHeight)
+      ) {
+        const cellPxH = payload.sixelQuantized.height / Math.max(1, img.fullHeight);
+        seq = getTerminalImageSliceSequence(
+          img.token,
+          img.cropTopRows * cellPxH,
+          img.cropBottomRows * cellPxH,
+          cellPxH,
+        );
+      }
+      if (!seq) continue;
+      out += cursorPosition(img.y + 1, img.x + 1) + seq;
+    }
+    out += '\x1b8'; // DECRC: restore cursor position
+    return out;
+  }
+
   onRender() {
     if (this.isUnmounted || this.isPaused || this.isSuspended) {
       return;
@@ -686,6 +749,28 @@ export default class Ink {
       optimized.push(this.altScreenParkPatch);
     }
 
+    // Inline image layer: draw after character diffs (and after clearTerminal)
+    // inside the same write. Uses DECSC/DECRC so the cursor stays wherever the
+    // subsequent altScreenPark / declared-cursor positioning put it.
+    const canDrawImages = this.options.stdout.isTTY === true && this.altScreenActive;
+    const nextImages = canDrawImages ? (frame.terminalImages ?? []) : [];
+    const fullScreenCleared =
+      optimized.some(p => p === (ERASE_THEN_HOME_PATCH as unknown as typeof p) || p.type === 'clearTerminal');
+    const imageLayer = canDrawImages
+      ? this.buildTerminalImageLayer(nextImages, fullScreenCleared || this.needsImageLayerRedraw)
+      : '';
+    this.needsImageLayerRedraw = false;
+    if (imageLayer) {
+      // Insert right before the trailing cursor parking if altScreen is active.
+      if (this.altScreenActive) {
+        const parkIdx = optimized.indexOf(this.altScreenParkPatch);
+        if (parkIdx !== -1) optimized.splice(parkIdx, 0, { type: 'stdout', content: imageLayer });
+        else optimized.push({ type: 'stdout', content: imageLayer });
+      } else {
+        optimized.push({ type: 'stdout', content: imageLayer });
+      }
+    }
+
     // Native cursor positioning: park the terminal cursor at the declared
     // position so IME preedit text renders inline and screen readers /
     // magnifiers can follow the input. nodeCache holds the absolute screen
@@ -798,6 +883,7 @@ export default class Ink {
     }
     const tWrite = performance.now();
     writeDiffToTerminal(this.terminal, optimized, this.altScreenActive && !SYNC_OUTPUT_SUPPORTED, onWritten);
+    this.drawnTerminalImages = canDrawImages ? nextImages.map(img => ({ ...img })) : [];
     const writeMs = performance.now() - tWrite;
 
     // Update blit safety for the NEXT frame. The frame just rendered
@@ -912,6 +998,7 @@ export default class Ink {
    */
   invalidatePrevFrame(): void {
     this.prevFrameContaminated = true;
+    this.needsImageLayerRedraw = true;
   }
 
   /**
@@ -1062,6 +1149,7 @@ export default class Ink {
    * matches the physical cursor after ENTER_ALT_SCREEN + CSI H (home).
    */
   private resetFramesForAltScreen(): void {
+    this.needsImageLayerRedraw = true;
     const rows = this.terminalRows;
     const cols = this.terminalColumns;
     const blank = (): Frame => ({

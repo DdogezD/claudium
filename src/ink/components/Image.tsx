@@ -2,6 +2,7 @@ import '../global.d.ts'
 import React, { useContext, useEffect, useMemo, useState } from 'react'
 import { stat, readFile } from 'fs/promises'
 import { logForDebugging } from '../../utils/debug.js'
+import Box from './Box.js'
 import {
   detectTerminalImageSupport,
   encodeTerminalImage,
@@ -33,6 +34,8 @@ export type ImageProps = {
   background?: string | [number, number, number]
   /** Rendered by the caller when inline images are unavailable. */
   fallback?: React.ReactNode
+  /** Fullscreen click handler — e.g. open the image file in the default viewer. */
+  onClick?: () => void
 }
 
 type ResolvedImage = {
@@ -115,6 +118,7 @@ export function Image({
   cellHeight,
   background,
   fallback = null,
+  onClick,
 }: ImageProps): React.ReactNode {
   const support = useTerminalImageSupport()
   const terminalSize = useContext(TerminalSizeContext)
@@ -221,6 +225,29 @@ export function Image({
 
   if (!protocol || !resolved) {
     return <>{fallback}</>
+  }
+
+  if (onClick) {
+    return (
+      <Box
+        onClick={onClick}
+        width={resolved.cols}
+        height={resolved.rows}
+        flexGrow={0}
+        flexShrink={0}
+        flexDirection="column"
+      >
+        <ink-box
+          terminalImageToken={resolved.token}
+          style={{
+            width: resolved.cols,
+            height: resolved.rows,
+            flexGrow: 0,
+            flexShrink: 0,
+          }}
+        />
+      </Box>
+    )
   }
 
   return (

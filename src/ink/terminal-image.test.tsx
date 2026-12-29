@@ -210,7 +210,7 @@ describe('Output image operations', () => {
     return { output, screen }
   }
 
-  test('image cells win over text and are not overwritten by later writes', () => {
+  test('later writes (overlays) paint over image cells and intact remainder is reported', () => {
     const { output } = makeOutput(10, 2)
     const token = '\uE000test\uE001'
     output.write(0, 0, 'hello')
@@ -220,14 +220,16 @@ describe('Output image operations', () => {
     const result = output.get()
 
     expect(cellAt(result, 0, 0)?.char).toBe('h')
-    expect(cellAt(result, 1, 0)?.char).toBe(token)
-    expect(cellAt(result, 2, 0)?.char).toBe(TERMINAL_IMAGE_CELL_MARKER)
-    expect(cellAt(result, 3, 0)?.char).toBe(TERMINAL_IMAGE_CELL_MARKER)
+    expect(cellAt(result, 1, 0)?.char).toBe('a')
+    expect(cellAt(result, 2, 0)?.char).toBe('g')
+    expect(cellAt(result, 3, 0)?.char).toBe('a')
     expect(cellAt(result, 4, 0)?.char).toBe('i')
     expect(cellAt(result, 0, 1)?.char).toBe('w')
+    // Image row was fully overwritten by text → not visible as an image
+    expect(output.getVisibleImages()).toHaveLength(0)
   })
 
-  test('a clipped image is cleared without leaving a partial anchor', () => {
+  test('a clipped image keeps its visible slice with crop offsets', () => {
     const { output } = makeOutput(6, 3)
     const token = '\uE000clipped\uE001'
     output.write(0, 0, 'abcdef')
@@ -236,12 +238,14 @@ describe('Output image operations', () => {
     output.unclip()
     const result = output.get()
 
-    for (let x = 0; x < 6; x++) {
-      const char = cellAt(result, x, 0)?.char
-      expect(char).not.toBe(token)
-      expect(char).not.toBe(TERMINAL_IMAGE_CELL_MARKER)
-      expect(char).toBe(x < 3 ? ' ' : 'abcdef'[x]!)
-    }
+    expect(cellAt(result, 0, 0)?.char).toBe(token)
+    expect(cellAt(result, 1, 0)?.char).toBe(TERMINAL_IMAGE_CELL_MARKER)
+    expect(cellAt(result, 2, 0)?.char).toBe(TERMINAL_IMAGE_CELL_MARKER)
+    expect(cellAt(result, 3, 0)?.char).toBe('d')
+    expect(cellAt(result, 0, 1)?.char).toBe(' ')
+    const vis = output.getVisibleImages()
+    expect(vis).toHaveLength(1)
+    expect(vis[0]).toMatchObject({ x: 0, y: 0, width: 3, height: 1, cropTopRows: 0, cropBottomRows: 1, fullHeight: 2 })
   })
 })
 
@@ -287,3 +291,204 @@ describe('writeDiffToTerminal image substitution', () => {
     expect(unknown.writes.join('')).toBe('A  B')
   })
 })
+
+describe('fullscreen image layer', () => {
+  test('paints via absolute CUP outside the char stream, skips redraws when unchanged, and erases on scroll away', async () => {
+    for (const key of ENV_KEYS) delete process.env[key]
+    setImageEnv('sixel')
+    const { stdout, writes } = mockStdout({ isTTY: true })
+    Object.assign(stdout, { columns: 60, rows: 24 })
+    const { AlternateScreen } = await import('./components/AlternateScreen.js')
+    const { Box } = await import('../ink.js')
+
+    function SimpleTree({ top }: { top: number }) {
+      return (
+        <AlternateScreen mouseTracking={false}>
+          <Box flexDirection="column" height={22}>
+            {Array.from({ length: 20 }, (_, i) => {
+              if (i === top) {
+                return <Image key="the-image" path={imagePath} cols={4} rows={2} maxRows={2} />
+              }
+              return <Text key={i}>{`row ${i}`}</Text>
+            })}
+          </Box>
+        </AlternateScreen>
+      )
+    }
+
+    const app = renderSync(<SimpleTree top={2} />, {
+      stdout,
+      patchConsole: false,
+      exitOnCtrlC: false,
+    })
+    try {
+      const ink = instances.get(stdout) as unknown as { setAltScreenActive: (a: boolean, m?: boolean) => void }
+      ink.setAltScreenActive(true, false)
+      app.rerender(<SimpleTree top={2} />)
+      let drawnOutput = ''
+      const deadline = Date.now() + 2500
+      while (Date.now() < deadline) {
+        drawnOutput = writes.join('')
+        if (drawnOutput.includes('\x1b[3;1H\x1bP0;1;0q')) break
+        await new Promise(r => setTimeout(r, 40))
+      }
+      expect(drawnOutput).toContain('\x1bP0;1;0q')
+      expect(drawnOutput).not.toContain('\uE000')
+      expect(drawnOutput).not.toContain(TERMINAL_IMAGE_CELL_MARKER)
+
+      // Steady state: rerender with identical props → no new Sixel emitted
+      writes.length = 0
+      app.rerender(<SimpleTree top={2} />)
+      await new Promise(r => setTimeout(r, 200))
+      expect(writes.join('')).not.toContain('\x1bP0;1;0q')
+
+      // Scroll: move image from row 2 to row 0, row 2 replaced by a new line of text
+      writes.length = 0
+      app.rerender(<SimpleTree top={0} />)
+      await new Promise(r => setTimeout(r, 300))
+      const afterMove = writes.join('')
+      expect(afterMove).toContain('\x1b[1;1H\x1bP0;1;0q')
+      expect(afterMove).not.toMatch(/\x1b\[\d+;\d+r/)
+
+      // Remove image completely
+      writes.length = 0
+      app.rerender(
+        <AlternateScreen mouseTracking={false}>
+          <Box flexDirection="column" height={22}>
+            {Array.from({ length: 20 }, (_, i) => (
+              <Text key={i}>{`row ${i}`}</Text>
+            ))}
+          </Box>
+        </AlternateScreen>,
+      )
+      await new Promise(r => setTimeout(r, 300))
+      const afterRemove = writes.join('')
+      expect(afterRemove.length).toBeGreaterThan(0)
+      expect(afterRemove).not.toContain('\x1bP0;1;0q')
+    } finally {
+      app.unmount()
+    }
+  }, 15000)
+})
+
+test('fullscreen ScrollBox scrolling repositions Sixel via layer redraw and clears it when scrolled out of view', async () => {
+  for (const key of ENV_KEYS) delete process.env[key]
+  setImageEnv('sixel')
+  const { stdout, writes } = mockStdout({ isTTY: true })
+  Object.assign(stdout, { columns: 60, rows: 15 })
+  const { AlternateScreen } = await import('./components/AlternateScreen.js')
+  const { Box } = await import('../ink.js')
+  const { default: ScrollBox } = await import('./components/ScrollBox.js')
+  const ReactLib = await import('react')
+
+  const scrollRef = React.createRef<any>()
+  const app = renderSync(
+    <AlternateScreen mouseTracking={false}>
+      <ScrollBox ref={scrollRef} height={15} flexDirection="column">
+        <Text>HEADER-ROW</Text>
+        <Image path={imagePath} cols={4} rows={3} maxRows={3} />
+        {Array.from({ length: 40 }, (_, i) => (
+          <Text key={i}>{`tail line ${i}`}</Text>
+        ))}
+      </ScrollBox>
+    </AlternateScreen>,
+    { stdout, patchConsole: false, exitOnCtrlC: false },
+  )
+  try {
+    const ink = instances.get(stdout) as unknown as { setAltScreenActive: (a: boolean, m?: boolean) => void; onRender: () => void }
+    ink.setAltScreenActive(true, false)
+    app.rerender(
+      <AlternateScreen mouseTracking={false}>
+        <ScrollBox ref={scrollRef} height={15} flexDirection="column">
+          <Text>HEADER-ROW</Text>
+          <Image path={imagePath} cols={4} rows={3} maxRows={3} />
+          {Array.from({ length: 40 }, (_, i) => (
+            <Text key={i}>{`tail line ${i}`}</Text>
+          ))}
+        </ScrollBox>
+      </AlternateScreen>,
+    )
+    const deadline = Date.now() + 3000
+    while (Date.now() < deadline && !writes.join('').includes('\x1bP0;1;0q')) {
+      await new Promise(r => setTimeout(r, 40))
+    }
+    expect(writes.join('')).toContain('\x1bP0;1;0q')
+
+    // Scroll down so the image moves up by 1 row (y=1 -> y=0)
+    writes.length = 0
+    scrollRef.current.scrollBy(1)
+    await new Promise(r => setTimeout(r, 300))
+    const scrolled = writes.join('')
+    expect(scrolled).toContain('\x1bP0;1;0q')
+
+    // Scroll far past the image so it leaves the viewport completely
+    writes.length = 0
+    scrollRef.current.scrollTo(20)
+    await new Promise(r => setTimeout(r, 300))
+    const scrolledAway = writes.join('')
+    expect(scrolledAway).not.toContain('\x1bP0;1;0q')
+    expect(scrolledAway).not.toContain('\uE000')
+  } finally {
+    app.unmount()
+  }
+}, 15000)
+
+test('fullscreen image half-scrolled off the top paints only the visible pixel slice', async () => {
+  for (const key of ENV_KEYS) delete process.env[key]
+  setImageEnv('sixel')
+  const { stdout, writes } = mockStdout({ isTTY: true })
+  Object.assign(stdout, { columns: 60, rows: 12 })
+  const { AlternateScreen } = await import('./components/AlternateScreen.js')
+  const { Box } = await import('../ink.js')
+
+  function TopTree({ pad }: { pad: number }) {
+    return (
+      <AlternateScreen mouseTracking={false}>
+        <Box flexDirection="column" height={12}>
+          {Array.from({ length: pad }, (_, i) => (
+            <Text key={`pad-${i}`}>{`top ${i}`}</Text>
+          ))}
+          <Image path={imagePath} cols={4} rows={4} maxRows={4} />
+          {Array.from({ length: 12 - pad - 4 }, (_, i) => (
+            <Text key={`b-${i}`}>{`below ${i}`}</Text>
+          ))}
+        </Box>
+      </AlternateScreen>
+    )
+  }
+
+  const app = renderSync(<TopTree pad={3} />, {
+    stdout,
+    patchConsole: false,
+    exitOnCtrlC: false,
+  })
+  try {
+    const ink = instances.get(stdout) as unknown as { setAltScreenActive: (a: boolean, m?: boolean) => void }
+    ink.setAltScreenActive(true, false)
+    app.rerender(<TopTree pad={3} />)
+    await new Promise(r => setTimeout(r, 400))
+
+    // Now shift content up by 1 row so image starts at row 2 (still fully visible, fullHeight=4), then push 2 rows off top
+    writes.length = 0
+    // Simulate scrolling where image's top 2 rows scroll above the terminal top (y = -2):
+    // Use a negative marginTop on a wrapper so the image box is clipped at top of screen (y < 0)
+    app.rerender(
+      <AlternateScreen mouseTracking={false}>
+        <Box flexDirection="column" height={12} marginTop={-3}>
+          <Text>above</Text>
+          <Text>above2</Text>
+          <Image path={imagePath} cols={4} rows={4} maxRows={4} />
+          {Array.from({ length: 10 }, (_, i) => (
+            <Text key={i}>{`below ${i}`}</Text>
+          ))}
+        </Box>
+      </AlternateScreen>,
+    )
+    await new Promise(r => setTimeout(r, 400))
+    const out = writes.join('')
+    // Should emit a Sixel sequence whose raster pixel height is 2 rows * 10px = 20px (bottom half of 4 rows)
+    expect(out).toContain('\x1bP0;1;0q"1;1;40;20')
+  } finally {
+    app.unmount()
+  }
+}, 15000)

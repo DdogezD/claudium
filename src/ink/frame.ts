@@ -17,6 +17,17 @@ export type Frame = {
   readonly scrollHint?: ScrollHint | null
   /** A ScrollBox has remaining pendingScrollDelta — schedule another frame. */
   readonly scrollDrainPending?: boolean
+  /** Fully visible inline image rectangles reserved on this frame's screen. */
+  readonly terminalImages?: ReadonlyArray<{
+    token: string
+    x: number
+    y: number
+    width: number
+    height: number
+    cropTopRows: number
+    cropBottomRows: number
+    fullHeight: number
+  }>
 }
 
 export function emptyFrame(
