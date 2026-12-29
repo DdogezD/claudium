@@ -1,4 +1,5 @@
 import * as React from 'react'
+import type { BoxStyle } from 'cli-boxes'
 import { Box, Text } from '../ink.js'
 import { formatNumber } from '../utils/format.js'
 import type { Theme } from '../utils/theme.js'
@@ -19,6 +20,17 @@ type Props = {
   shouldAnimate: boolean
   lastToolInfo?: string | null
   hideType?: boolean
+}
+
+const railBorderStyle: BoxStyle = {
+  top: ' ',
+  bottom: ' ',
+  left: '│',
+  right: ' ',
+  topLeft: ' ',
+  topRight: ' ',
+  bottomLeft: ' ',
+  bottomRight: ' ',
 }
 
 export function AgentProgressLine({
@@ -56,9 +68,22 @@ export function AgentProgressLine({
   }
 
   return (
-    <Box flexDirection="column">
-      <Box paddingLeft={3}>
+    <Box flexDirection="row" paddingLeft={3}>
+      <Box width={4} flexShrink={0} flexDirection="column">
         <Text dimColor>{treeChar} </Text>
+        {!isLast && (
+          <Box
+            flexGrow={1}
+            borderStyle={railBorderStyle}
+            borderLeft
+            borderTop={false}
+            borderRight={false}
+            borderBottom={false}
+            borderDimColor
+          />
+        )}
+      </Box>
+      <Box flexDirection="column" flexGrow={1} flexShrink={1}>
         <Text dimColor={!isResolved}>
           {hideType ? (
             <>
@@ -96,13 +121,12 @@ export function AgentProgressLine({
             </>
           )}
         </Text>
+        {!isBackgrounded && (
+          <Text dimColor>
+            ⎿ {getStatusText()}
+          </Text>
+        )}
       </Box>
-      {!isBackgrounded && (
-        <Box paddingLeft={3} flexDirection="row">
-          <Text dimColor>{isLast ? '   ⎿  ' : '│  ⎿  '}</Text>
-          <Text dimColor>{getStatusText()}</Text>
-        </Box>
-      )}
     </Box>
   )
 }
