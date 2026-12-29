@@ -109,9 +109,9 @@ export function useUnseenDivider(messageCount: number): {
    *  sticky-resume (scroll back to bottom) so the "N new" line doesn't
    *  linger once everything is visible. */
   dividerIndex: number | null
-  /** scrollHeight snapshot at first scroll-away — the divider's y-position.
-   *  FullscreenLayout subscribes to ScrollBox and compares viewport bottom
-   *  against this for pillVisible. Ref so writes don't re-render REPL. */
+  /** scrollHeight snapshot at first scroll-away. Kept non-null for the whole
+   *  scroll-away session as a session marker (cleared on repin); FullscreenLayout
+   *  subscribes to ScrollBox and checks live distance-to-bottom for pillVisible. */
   dividerYRef: RefObject<number | null>
   onScrollAway: (handle: ScrollBoxHandle) => void
   onRepin: () => void
@@ -261,25 +261,26 @@ function assistantHasVisibleText(m: Message): boolean {
 export type UnseenDivider = { firstUnseenUuid: Message['uuid']; count: number }
 
 /**
- * Whether the "Jump to bottom" pill is showing: the user is scrolled up
- * (sticky broken) with the viewport bottom above the unseen-divider row.
- * Shared by FullscreenLayout's render check and REPL's ↓-key handler so
- * the keyboard shortcut and the visible pill can't drift apart.
+ * Whether the "Jump to bottom" pill is showing: the user is in a scroll-away
+ * session (dividerYRef non-null) and the viewport bottom is above the bottom
+ * of the live content. Compares against current scrollHeight rather than the
+ * snapshot dividerY so streaming growth below — or slight downward wheel
+ * moves — never hides the pill while the user is still away from the bottom.
+ * Shared by FullscreenLayout's render check and REPL's ↓-key handler.
  */
 export function isPillVisible(
   scrollRef: RefObject<ScrollBoxHandle | null> | undefined,
   dividerYRef: RefObject<number | null> | undefined,
 ): boolean {
   const s = scrollRef?.current
-  const dividerY = dividerYRef?.current
-  if (!s || dividerY == null) return false
+  if (!s || dividerYRef?.current == null) return false
   // scrollToBottom flips sticky without moving scrollTop synchronously
-  // (the renderer pins it on the next paint) and does not notify after
-  // that pin. Reading sticky first lets the pill clear immediately on
-  // "Jump to bottom" instead of staying stuck until the next scroll event.
+  // (the renderer pins it on the next paint). Reading sticky first lets the
+  // pill clear immediately on "Jump to bottom".
   if (s.isSticky()) return false
   return (
-    s.getScrollTop() + s.getPendingDelta() + s.getViewportHeight() < dividerY
+    s.getScrollTop() + s.getPendingDelta() + s.getViewportHeight() <
+    s.getScrollHeight() - 1
   )
 }
 

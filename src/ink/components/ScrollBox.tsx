@@ -44,10 +44,10 @@ export type ScrollBoxHandle = {
    */
   isSticky: () => boolean;
   /**
-   * Subscribe to imperative scroll changes (scrollTo/scrollBy/scrollToBottom).
-   * Does NOT fire for stickyScroll updates done by the Ink renderer — those
-   * happen during Ink's render phase after React has committed. Callers that
-   * care about the sticky case should treat "at bottom" as a fallback.
+   * Subscribe to scroll state changes (imperative scrollTo/scrollBy/
+   * scrollToBottom and render-phase stickyScroll/scrollTop/scrollHeight
+   * updates — the latter deferred via microtask so listeners never fire
+   * synchronously mid-paint).
    */
   subscribe: (listener: () => void) => () => void;
   /**
@@ -100,9 +100,22 @@ function ScrollBox({
   // re-attaches, so scrollRef.current.setClampBounds() would hit
   // domRef.current === null and silently leave stale clamp bounds behind
   // (shown as a stuck black viewport after scrollToBottom / jump-to-bottom).
+  const renderNotifyQueuedRef = useRef(false);
   const setDomRef = useCallback((el: DOMElement | null) => {
+    const prev = domRef.current;
+    if (prev && prev !== el) prev.onScrollStateChange = undefined;
     domRef.current = el;
-    if (el) el.scrollTop ??= 0;
+    if (el) {
+      el.scrollTop ??= 0;
+      el.onScrollStateChange = () => {
+        if (renderNotifyQueuedRef.current) return;
+        renderNotifyQueuedRef.current = true;
+        queueMicrotask(() => {
+          renderNotifyQueuedRef.current = false;
+          for (const l of listenersRef.current) l();
+        });
+      };
+    }
   }, []);
   // scrollTo/scrollBy bypass React: they mutate scrollTop on the DOM node,
   // mark it dirty, and call the root's throttled scheduleRender directly.

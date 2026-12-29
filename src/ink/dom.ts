@@ -85,6 +85,10 @@ export type DOMElement = {
   // time the throttled render fires, the element ref defers the position
   // read to paint time. One-shot.
   scrollAnchor?: { el: DOMElement; offset: number }
+  // Optional callback invoked by the renderer when scrollHeight, scrollTop,
+  // or stickyScroll changes during paint. ScrollBox sets this to a deferred,
+  // coalesced notifier so subscribers never run mid-paint.
+  onScrollStateChange?: () => void
   // Only set on ink-root. The document owns focus — any node can
   // reach it by walking parentNode, like browser getRootNode().
   focusManager?: FocusManager
