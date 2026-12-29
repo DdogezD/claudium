@@ -362,6 +362,11 @@ export function FullscreenLayout({
   const pillVisible = useSyncExternalStore(subscribe, () =>
     isPillVisible(scrollRef, dividerYRef),
   )
+  const hasModal = modal != null
+  // Clear transcript text selection when a modal (e.g. /context) opens.
+  useEffect(() => {
+    if (hasModal) instances.get(process.stdout)?.clearTextSelection()
+  }, [hasModal])
   // Warm the Windows/WSL clipboard reader at fullscreen startup so the first
   // right-click paste doesn't pay the script-host spawn cost.
   useEffect(() => {

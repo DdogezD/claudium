@@ -896,10 +896,17 @@ export function blitRegion(
   const srcNoSel = src.noSelect
   const dstNoSel = dst.noSelect
 
-  // softWrap is per-row — copy the row range regardless of stride/width.
-  // Partial-width blits still carry the row's wrap provenance since the
-  // blitted content (a cached ink-text node) is what set the bit.
-  dst.softWrap.set(src.softWrap.subarray(regionY, maxY), regionY)
+  // softWrap is per-row, describing whole-row logical line continuity.
+  // Only full-width blits replace the whole row, so only they can carry
+  // wrap provenance. A partial-width blit (e.g. a narrow modal over wider
+  // content) leaves surrounding columns intact — copying or keeping a
+  // continuation flag there would wrongly join the row onto its neighbor
+  // or truncate it at another column's content end.
+  if (regionX === 0 && maxX === src.width && src.width === dst.width) {
+    dst.softWrap.set(src.softWrap.subarray(regionY, maxY), regionY)
+  } else {
+    dst.softWrap.fill(0, regionY, maxY)
+  }
 
   // Fast path: contiguous memory when copying full-width rows at same stride
   if (regionX === 0 && maxX === src.width && src.width === dst.width) {
@@ -1069,6 +1076,9 @@ export function clearRegion(
       rowBase,
       rowBase + (maxY - startY) * screenWidth,
     )
+    // Rows are now empty; clear their continuation flags (and any flag
+    // recording a cleared row's content end, which lives on startY+1).
+    screen.softWrap.fill(0, startY, Math.min(screen.height, maxY + 1))
   } else {
     // Partial-width: single loop handles boundary cleanup and fill per row.
     const stride = screenWidth << 1 // 2 Int32s per cell

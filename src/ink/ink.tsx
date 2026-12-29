@@ -1365,23 +1365,51 @@ export default class Ink {
     } = this.frontFrame.screen;
     const maxCol = width - 1;
     const maxRow = height - 1;
+    const noSelect = this.frontFrame.screen.noSelect;
+    const isSelectable = (r: number, c: number): boolean => noSelect[r * width + c] !== 1;
+    const findSelectable = (startCol: number, startRow: number, dir: -1 | 1): {
+      col: number;
+      row: number;
+    } | null => {
+      let c = startCol;
+      let r = startRow;
+      while (r >= 0 && r <= maxRow && c >= 0 && c <= maxCol) {
+        if (isSelectable(r, c)) return {
+          col: c,
+          row: r
+        };
+        c += dir;
+        if (c > maxCol) {
+          c = 0;
+          r++;
+        } else if (c < 0) {
+          c = maxCol;
+          r--;
+        }
+      }
+      return null;
+    };
     let {
       col,
       row
     } = focus;
     switch (move) {
-      case 'left':
-        if (col > 0) col--;else if (row > 0) {
-          col = maxCol;
-          row--;
+      case 'left': {
+        const target = col > 0 ? findSelectable(col - 1, row, -1) : row > 0 ? findSelectable(maxCol, row - 1, -1) : null;
+        if (target) {
+          col = target.col;
+          row = target.row;
         }
         break;
-      case 'right':
-        if (col < maxCol) col++;else if (row < maxRow) {
-          col = 0;
-          row++;
+      }
+      case 'right': {
+        const target = col < maxCol ? findSelectable(col + 1, row, 1) : row < maxRow ? findSelectable(0, row + 1, 1) : null;
+        if (target) {
+          col = target.col;
+          row = target.row;
         }
         break;
+      }
       case 'up':
         if (row > 0) row--;
         break;
@@ -1389,10 +1417,20 @@ export default class Ink {
         if (row < maxRow) row++;
         break;
       case 'lineStart':
-        col = 0;
+        for (let c = 0; c <= maxCol; c++) {
+          if (isSelectable(row, c)) {
+            col = c;
+            break;
+          }
+        }
         break;
       case 'lineEnd':
-        col = maxCol;
+        for (let c = maxCol; c >= 0; c--) {
+          if (isSelectable(row, c)) {
+            col = c;
+            break;
+          }
+        }
         break;
     }
     if (col === focus.col && row === focus.row) return;

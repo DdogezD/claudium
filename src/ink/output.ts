@@ -83,7 +83,9 @@ type WriteOperation = {
    * means line i is a continuation of line i-1 (the `\n` before it was
    * inserted by word-wrap, not in the source). Index 0 is always false.
    * Undefined means the producer didn't track wrapping (e.g. fills,
-   * raw-ansi) — the screen's per-row bitmap is left untouched.
+   * raw-ansi, overlays) — the rows covered by the write are marked as
+   * non-continuations (softWrap[row] = 0) so they never join onto or
+   * truncate against stale soft-wrap bits from prior content.
    */
   softWrap?: boolean[]
 }
@@ -583,6 +585,18 @@ export default class Output {
           }
 
           const swBits = screen.softWrap
+          if (!softWrap) {
+            // Non-softWrap writes (overlays, plain boxes, padding) overwrite
+            // whole rows. Clear continuation flags across the written row
+            // range (including the next row, which might otherwise still
+            // claim to continue a now-overwritten row) so stale flags from
+            // underlying content never merge or truncate the new lines.
+            const clearStart = Math.max(0, y)
+            const clearEnd = Math.min(screenHeight, y + lines.length + 1)
+            if (clearStart < clearEnd) {
+              swBits.fill(0, clearStart, clearEnd)
+            }
+          }
           let offsetY = 0
 
           for (const line of lines) {
@@ -608,6 +622,8 @@ export default class Output {
               const isSW = softWrap[swFrom + offsetY] === true
               swBits[lineY] = isSW ? prevContentEnd : 0
               prevContentEnd = contentEnd
+            } else if (lineY >= 0) {
+              swBits[lineY] = 0
             }
             offsetY++
           }
