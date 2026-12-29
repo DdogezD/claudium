@@ -63,6 +63,40 @@ import { getCurrentUsage, tokenCountForSubmittedContext } from './tokens.js'
 const RESERVED_CATEGORY_NAME = 'Autocompact buffer'
 const MANUAL_COMPACT_BUFFER_NAME = 'Compact buffer'
 
+/** Columns of the context usage grid (kept fixed for an identical shape across models). */
+export const CONTEXT_GRID_COLUMNS = 10
+
+/**
+ * Number of rows the legend in ContextVisualization renders: model line, blank
+ * spacer, subtitle, one row per visible category, plus the Free space and
+ * Autocompact buffer rows when shown. The grid is sized to this height so both
+ * columns end on the same row.
+ */
+export function computeContextLegendRowCount(
+  categories: ReadonlyArray<{
+    name: string
+    tokens: number
+    isDeferred?: boolean
+  }>,
+): number {
+  const visibleCount = categories.filter(
+    cat =>
+      cat.tokens > 0 &&
+      cat.name !== 'Free space' &&
+      cat.name !== RESERVED_CATEGORY_NAME &&
+      !cat.isDeferred,
+  ).length
+  const hasFreeSpace = categories.some(
+    cat => cat.name === 'Free space' && cat.tokens > 0,
+  )
+  const hasAutocompact = categories.some(
+    cat => cat.name === RESERVED_CATEGORY_NAME && cat.tokens > 0,
+  )
+  return (
+    3 + visibleCount + (hasFreeSpace ? 1 : 0) + (hasAutocompact ? 1 : 0)
+  )
+}
+
 /**
  * Fixed token overhead added by the API when tools are present.
  * The API adds a tool prompt preamble (~500 tokens) once per API call when tools are present.
@@ -1121,9 +1155,13 @@ export async function analyzeContextUsage(
   // have one, otherwise the category estimate.
   const finalTotalTokens = hasSubmittedUsage ? submittedUsage : actualUsage
 
-  // Fixed pool of 100 squares so grid resolution is identical across models;
-  // ContextVisualization shapes rows to match the legend height.
-  const TOTAL_SQUARES = 100
+  // Shape the grid to the legend: one square row per legend row, fixed
+  // columns. Computing the total from the legend height (instead of a fixed
+  // 100) keeps the grid a complete landscape rectangle with an even right
+  // edge whose bottom row lines up with the legend's last row, and stays
+  // identical across models.
+  const legendRowCount = computeContextLegendRowCount(cats)
+  const TOTAL_SQUARES = Math.max(1, legendRowCount) * CONTEXT_GRID_COLUMNS
 
   // Filter out deferred categories - they don't take up actual context space
   // (e.g., MCP tools when tool search is enabled)
@@ -1245,8 +1283,8 @@ export async function analyzeContextUsage(
 
   // Convert to rows for rendering
   const gridRows: GridSquare[][] = []
-  for (let i = 0; i < TOTAL_SQUARES; i += 10) {
-    gridRows.push(gridSquares.slice(i, i + 10))
+  for (let i = 0; i < gridSquares.length; i += CONTEXT_GRID_COLUMNS) {
+    gridRows.push(gridSquares.slice(i, i + CONTEXT_GRID_COLUMNS))
   }
 
   // Format message breakdown (used by context suggestions for all users)

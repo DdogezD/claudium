@@ -69,7 +69,7 @@ export function ContextVisualization({ data }: Props): React.ReactNode {
     totalTokens,
     rawMaxTokens,
     percentage,
-    gridRows: rawGridRows,
+    gridRows,
     model,
     memoryFiles,
     mcpTools,
@@ -93,50 +93,14 @@ export function ContextVisualization({ data }: Props): React.ReactNode {
     cat => cat.name === RESERVED_CATEGORY_NAME,
   )
 
-  const hasFreeSpaceLegend =
-    (categories.find(c => c.name === 'Free space')?.tokens ?? 0) > 0
-  const hasAutocompactLegend = !!autocompactCategory && autocompactCategory.tokens > 0
-
-  // Height of the right-hand legend block (model line + blank + subtitle +
-  // category rows + Free space + Autocompact buffer), so the grid on the left
-  // ends on the exact same row as the legend.
-  const legendRowCount =
-    3 +
-    visibleCategories.length +
-    (hasFreeSpaceLegend ? 1 : 0) +
-    (hasAutocompactLegend ? 1 : 0)
-
-  // Reshape the fixed square pool into rows matching legendRowCount, keeping a
-  // wide landscape rectangle. Pad the final row with blank cells so row widths
-  // stay even.
-  const flatSquares = rawGridRows.flat()
-  const total = flatSquares.length
-  const gridCols = Math.max(1, Math.ceil(total / Math.max(1, legendRowCount)))
-  const gridRows: Array<Array<(typeof flatSquares)[number] | null>> = []
-  for (let r = 0; r < legendRowCount; r++) {
-    // Distribute squares evenly across rows so the last row isn't left empty
-    // when total isn't a multiple of gridCols.
-    const startIdx = Math.round((r * total) / legendRowCount)
-    const endIdx = Math.round(((r + 1) * total) / legendRowCount)
-    const row: Array<(typeof flatSquares)[number] | null> = flatSquares.slice(
-      startIdx,
-      endIdx,
-    )
-    while (row.length < gridCols) row.push(null)
-    gridRows.push(row)
-  }
-
   return (
     <Box flexDirection="column" paddingLeft={1}>
       <Box flexDirection="row" gap={2}>
-        {/* Fixed size grid */}
+        {/* Fixed size grid — analyzeContext shapes rows to the legend height */}
         <Box flexDirection="column" flexShrink={0}>
           {gridRows.map((row, rowIndex) => (
             <Box key={rowIndex} flexDirection="row" flexShrink={0}>
               {row.map((square, colIndex) => {
-                if (!square) {
-                  return <Text key={colIndex}>{'  '}</Text>
-                }
                 if (square.categoryName === 'Free space') {
                   return (
                     <Text key={colIndex} dimColor>
