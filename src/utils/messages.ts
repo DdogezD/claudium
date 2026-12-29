@@ -3071,6 +3071,8 @@ function getPlanModeInstructions(attachment: {
 
 export const PLAN_PHASE4_CONTROL = `### Phase 4: Final Plan
 Goal: Write your final plan to the plan file (the only file you can edit).
+- Start the file with a single H1 title (\`# ...\`) that states the specific goal of the plan. Do NOT start the title with \`Plan:\` — the UI already displays a \`Plan:\` label before the title.
+  Good: \`# Add OAuth login flow\` · Bad: \`# Plan: Add OAuth login flow\` or \`# Plan\`
 - Begin with a **Context** section: explain why this change is being made — the problem or need it addresses, what prompted it, and the intended outcome
 - Include only your recommended approach, not all alternatives
 - Ensure that the plan file is concise enough to scan quickly, but detailed enough to execute effectively
@@ -3080,6 +3082,8 @@ Goal: Write your final plan to the plan file (the only file you can edit).
 
 const PLAN_PHASE4_TRIM = `### Phase 4: Final Plan
 Goal: Write your final plan to the plan file (the only file you can edit).
+- First line is one H1 title (\`# ...\`) naming the goal; do NOT prefix it with \`Plan:\`.
+  Good: \`# Add OAuth login flow\` · Bad: \`# Plan: Add OAuth login flow\` or \`# Plan\`
 - One-line **Context**: what is being changed and why
 - Include only your recommended approach, not all alternatives
 - List the paths of files to be modified
@@ -3088,6 +3092,8 @@ Goal: Write your final plan to the plan file (the only file you can edit).
 
 const PLAN_PHASE4_CUT = `### Phase 4: Final Plan
 Goal: Write your final plan to the plan file (the only file you can edit).
+- First line is one H1 title (\`# ...\`) naming the goal; do NOT prefix it with \`Plan:\`.
+  Good: \`# Add OAuth login flow\` · Bad: \`# Plan: Add OAuth login flow\` or \`# Plan\`
 - Do NOT write a Context or Background section. The user just told you what they want.
 - List the paths of files to be modified and what changes in each (one line per file)
 - Reference existing functions and utilities to reuse, with their file paths
@@ -3096,6 +3102,8 @@ Goal: Write your final plan to the plan file (the only file you can edit).
 
 const PLAN_PHASE4_CAP = `### Phase 4: Final Plan
 Goal: Write your final plan to the plan file (the only file you can edit).
+- First line is one H1 title (\`# ...\`) naming the goal; do NOT prefix it with \`Plan:\`.
+  Good: \`# Add OAuth login flow\` · Bad: \`# Plan: Add OAuth login flow\` or \`# Plan\`
 - Do NOT write a Context, Background, or Overview section. The user just told you what they want.
 - Do NOT restate the user's request. Do NOT write prose paragraphs.
 - List the paths of files to be modified and what changes in each (one bullet per file)
@@ -3274,6 +3282,8 @@ Start by quickly scanning a few key files to form an initial understanding of th
 
 ### Plan File Structure
 Your plan file should be divided into clear sections using markdown headers, based on the request. Fill out these sections as you go.
+- Start the file with a single H1 title (\`# ...\`) that states the specific goal of the plan. Do NOT start the title with \`Plan:\` — the UI already displays a \`Plan:\` label before the title.
+  Good: \`# Add OAuth login flow\` · Bad: \`# Plan: Add OAuth login flow\` or \`# Plan\`
 - Begin with a **Context** section: explain why this change is being made — the problem or need it addresses, what prompted it, and the intended outcome
 - Include only your recommended approach, not all alternatives
 - Ensure that the plan file is concise enough to scan quickly, but detailed enough to execute effectively
