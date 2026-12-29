@@ -447,6 +447,7 @@ import {
   enqueue,
   type SetAppState,
   getCommandQueue,
+  dequeueEditableUserCommands,
   getCommandQueueLength,
   removeByFilter,
 } from '../utils/messageQueueManager.js'
@@ -4781,6 +4782,21 @@ export function REPL({
     queryGuard,
   })
 
+  // Enter on empty input with queued messages: atomically dequeue the user's
+  // queued messages first (so neither the cancelled turn's mid-turn drain nor
+  // useQueueProcessor can grab them), cancel the running turn cleanly via the
+  // same path as Esc (which forceEnds queryGuard, aborts with 'user-cancel' so
+  // block tools also stop, and clears loading state), then immediately submit
+  // the dequeued commands as the next turn. queryGuard's generation bump makes
+  // the old query's async finally a no-op so it cannot clobber the new turn.
+  const handleSendQueuedNow = useCallback((): boolean => {
+    const commands = dequeueEditableUserCommands()
+    if (commands.length === 0) return false
+    onCancel()
+    void executeQueuedInput(commands)
+    return true
+  }, [executeQueuedInput])
+
   // We'll use the global lastInteractionTime from state.ts
 
   // Update last interaction time when input changes.
@@ -6284,6 +6300,7 @@ export function REPL({
                         setStashedPrompt={setStashedPrompt}
                         onShowMessageSelector={handleShowMessageSelector}
                         onJumpToBottom={handleJumpToBottom}
+                        onSendQueuedNow={handleSendQueuedNow}
                         onMessageActionsEnter={
                           // Works during isLoading — edit cancels first; uuid selection survives appends.
                           feature('MESSAGE_ACTIONS') &&

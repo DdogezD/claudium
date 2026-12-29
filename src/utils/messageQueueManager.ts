@@ -148,26 +148,28 @@ export function enqueuePendingNotification(command: QueuedCommand): void {
 }
 
 /**
- * Escalate pending user commands to 'now' priority so the running turn is
- * interrupted and they are delivered next (Enter on a queued message).
- * Returns true when at least one command was escalated.
+ * Atomically remove and return all editable main-thread user commands
+ * (prompt / slash / bash inputs the user typed) so "Enter to send now" can
+ * execute them directly. Task notifications and subagent-addressed commands
+ * stay queued for the normal processor.
  */
-export function promoteQueuedToNow(): boolean {
-  let promoted = false
-  for (const cmd of commandQueue) {
-    if (
-      cmd.priority !== 'now' &&
-      cmd.mode === 'prompt' &&
-      isQueuedCommandEditable(cmd)
-    ) {
-      cmd.priority = 'now'
-      promoted = true
+export function dequeueEditableUserCommands(): QueuedCommand[] {
+  if (commandQueue.length === 0) return []
+  const taken: QueuedCommand[] = []
+  for (let i = 0; i < commandQueue.length; i++) {
+    const cmd = commandQueue[i]!
+    if (cmd.agentId === undefined && isQueuedCommandEditable(cmd)) {
+      taken.push(cmd)
     }
   }
-  if (promoted) {
-    notifySubscribers()
+  if (taken.length === 0) return []
+  const takenSet = new Set(taken)
+  for (let i = commandQueue.length - 1; i >= 0; i--) {
+    if (takenSet.has(commandQueue[i]!)) commandQueue.splice(i, 1)
   }
-  return promoted
+  notifySubscribers()
+  for (const _cmd of taken) logOperation('dequeue')
+  return taken
 }
 
 const PRIORITY_ORDER: Record<QueuePriority, number> = {

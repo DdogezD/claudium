@@ -9,7 +9,7 @@ import { type IDEAtMentioned, useIdeAtMentioned } from 'src/hooks/useIdeAtMentio
 import { type AppState, useAppState, useAppStateStore, useSetAppState } from 'src/state/AppState.js';
 import type { FooterItem } from 'src/state/AppStateStore.js';
 import { getCwd } from 'src/utils/cwd.js';
-import { isQueuedCommandEditable, popAllEditable, promoteQueuedToNow } from 'src/utils/messageQueueManager.js';
+import { isQueuedCommandEditable, popAllEditable } from 'src/utils/messageQueueManager.js';
 import { type Command, hasCommand } from '../../commands.js';
 import { useIsModalOverlayActive } from '../../context/overlayContext.js';
 import { useSetPromptOverlayDialog } from '../../context/promptOverlayContext.js';
@@ -148,6 +148,8 @@ type Props = {
   /** Fullscreen history browsing: ↓ returns to the latest message when the
    *  "Jump to bottom" pill is showing. Returns true when consumed. */
   onJumpToBottom?: () => boolean;
+  /** Interrupt the current turn and immediately send queued user messages. Returns true if handled. */
+  onSendQueuedNow?: () => boolean;
 };
 
 // Bottom slot has maxHeight="50%"; reserve lines for footer, border, status.
@@ -190,7 +192,8 @@ function PromptInput({
   setHelpOpen,
   hasSuppressedDialogs,
   isLocalJSXCommandActive = false,
-  onJumpToBottom
+  onJumpToBottom,
+  onSendQueuedNow
 }: Props): React.ReactNode {
   // A local-jsx command (e.g., /mcp while agent is running) renders a full-
   // screen dialog on top of PromptInput via the immediate-command path with
@@ -805,17 +808,18 @@ function PromptInput({
     // same "still visible?" derivation as footerItemSelected so a stale
     // selection (pill disappeared) doesn't swallow Enter.
     const state = store.getState();
-    if (state.footerSelection && footerItems.includes(state.footerSelection)) {
-      return;
-    }
-
-    // Enter on an empty input while messages are queued (waiting for the
-    // current turn) promotes them to send immediately: the running turn is
-    // interrupted and the queued prompt runs next.
-    if (inputParam === '' && isLoading && queuedCommands.some(isQueuedCommandEditable)) {
-      if (promoteQueuedToNow()) {
+    // Enter on an empty (or whitespace-only) input while messages are queued
+    // sends them immediately: interrupt the current turn and run them next.
+    // Runs before the footerSelection guard so a lingering pill selection
+    // cannot swallow Enter.
+    if (inputParam.trim() === '' && isLoading && queuedCommands.some(isQueuedCommandEditable)) {
+      if (onSendQueuedNow?.()) {
         return;
       }
+    }
+
+    if (state.footerSelection && footerItems.includes(state.footerSelection)) {
+      return;
     }
 
     // Enter in selection modes confirms selection (useBackgroundTaskNavigation).
@@ -887,7 +891,7 @@ function PromptInput({
       clearBuffer,
       resetHistory
     });
-  }, [teamContext, store, footerItems, isLoading, queuedCommands, suggestionsState.suggestions, onSubmitProp, onAgentSubmit, clearBuffer, resetHistory, pastedContents, removeNotification]);
+  }, [teamContext, store, footerItems, isLoading, queuedCommands, onSendQueuedNow, suggestionsState.suggestions, onSubmitProp, onAgentSubmit, clearBuffer, resetHistory, pastedContents, removeNotification]);
   const {
     suggestions,
     selectedSuggestion,
