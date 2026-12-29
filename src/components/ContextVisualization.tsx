@@ -206,46 +206,49 @@ export function ContextVisualization({ data }: Props): React.ReactNode {
                 · /mcp{hasDeferredMcpTools ? ' (loaded on-demand)' : ''}
               </Text>
             </Box>
-            {/* Show loaded tools first */}
-            <Box flexDirection="column" marginTop={0} gap={1}>
-              {mcpTools.some(t => t.isLoaded) && (
-                <Box flexDirection="column" marginTop={0}>
-                  <Text dimColor>Loaded</Text>
-                  {mcpTools
-                    .filter(t => t.isLoaded)
-                    .map((tool, i) => (
+            {(() => {
+              const loadedTools = mcpTools.filter(t => t.isLoaded)
+              const deferredTools = mcpTools.filter(t => !t.isLoaded)
+              // Group into Loaded / Available ONLY when deferred tools exist;
+              // otherwise list all tools once (never render both lists).
+              if (deferredTools.length === 0) {
+                return (
+                  <Box flexDirection="column">
+                    {mcpTools.map((tool, i) => (
                       <Box key={i}>
                         <Text>└ {tool.name}: </Text>
                         <Text dimColor>{formatTokens(tool.tokens)} tokens</Text>
-                    </Box>
-                  ))}
-              </Box>
-            )}
-            {/* Show available (deferred) tools */}
-            {hasDeferredMcpTools && mcpTools.some(t => !t.isLoaded) && (
-              <Box flexDirection="column" marginTop={0}>
-                <Text dimColor>Available</Text>
-                {mcpTools
-                  .filter(t => !t.isLoaded)
-                  .map((tool, i) => (
-                    <Box key={i}>
-                      <Text dimColor>└ {tool.name}</Text>
-                    </Box>
-                  ))}
-              </Box>
-            )}
-            {/* Show all tools normally when not deferred */}
-            {!hasDeferredMcpTools && (
-              <Box flexDirection="column">
-                {mcpTools.map((tool, i) => (
-                  <Box key={i}>
-                    <Text>└ {tool.name}: </Text>
-                    <Text dimColor>{formatTokens(tool.tokens)} tokens</Text>
+                      </Box>
+                    ))}
                   </Box>
-                ))}
-              </Box>
-            )}
-            </Box>
+                )
+              }
+              return (
+                <Box flexDirection="column" gap={1}>
+                  {loadedTools.length > 0 && (
+                    <Box flexDirection="column">
+                      <Text dimColor>Loaded</Text>
+                      {loadedTools.map((tool, i) => (
+                        <Box key={i}>
+                          <Text>└ {tool.name}: </Text>
+                          <Text dimColor>{formatTokens(tool.tokens)} tokens</Text>
+                        </Box>
+                      ))}
+                    </Box>
+                  )}
+                  {deferredTools.length > 0 && (
+                    <Box flexDirection="column">
+                      <Text dimColor>Available</Text>
+                      {deferredTools.map((tool, i) => (
+                        <Box key={i}>
+                          <Text dimColor>└ {tool.name}</Text>
+                        </Box>
+                      ))}
+                    </Box>
+                  )}
+                </Box>
+              )
+            })()}
           </Box>
         )}
 

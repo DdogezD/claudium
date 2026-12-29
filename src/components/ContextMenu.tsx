@@ -43,18 +43,10 @@ export function createContextReportPromise(
 
 function ContextContent({
   resultPromise,
-  scrollRef,
 }: {
   resultPromise: Promise<ContextResult>
-  scrollRef?: React.RefObject<ScrollBoxHandle | null>
 }): React.ReactNode {
   const result = use(resultPromise)
-  // Content resolves asynchronously after a short loading line; without this
-  // reset the ScrollBox treats the height jump from a pinned-bottom viewport
-  // as follow-scroll and snaps straight to the bottom of the report.
-  useEffect(() => {
-    scrollRef?.current?.scrollTo(0)
-  }, [result, scrollRef])
   if ('message' in result) {
     return <Text color="error">Failed to analyze context: {result.message}</Text>
   }
@@ -101,46 +93,39 @@ export function ContextMenuView({
   useRegisterOverlay('context-menu')
   const insideModal = useIsInsideModal()
   const { rows } = useModalOrTerminalSize(useTerminalSize())
-  // Inside the fullscreen modal slot, attach our ScrollBox to REPL's
-  // modalScrollRef so ScrollKeybindingHandler drives this view (and not the
-  // transcript behind it). Outside the modal, own the ref locally.
-  const modalScrollRef = useModalScrollRef()
+  // In fullscreen modal mode, Dialog owns the ScrollBox (attached to modalScrollRef)
+  // and automatically shows the PgUp/PgDn scroll hint when content overflows.
+  // Outside fullscreen, keep a local ScrollBox for inline scrolling.
   const localScrollRef = useRef<ScrollBoxHandle>(null)
-  const scrollRef = modalScrollRef ?? localScrollRef
+  const scrollRef = localScrollRef
 
-  // Start at the top of the report even when reusing a modal ScrollBox handle
-  // that a previous modal scrolled away from 0 (and as content loads in).
+  // Reset inline scroll position once the async report resolves so the loading
+  // height -> report height jump doesn't auto-follow to the bottom.
   useEffect(() => {
-    scrollRef.current?.scrollTo(0)
-  }, [scrollRef])
+    if (!insideModal) localScrollRef.current?.scrollTo(0)
+  }, [insideModal, resultPromise])
 
   const handleClose = () => {
     onDone(undefined, { display: 'skip' })
   }
 
-  // Cap the scroll viewport so tall context reports scroll inside the dialog
-  // instead of growing past the modal clip. Use maxHeight (not fixed height)
-  // so short reports don't pad a large empty block above the exit hint.
-  // Fullscreen modal chrome: ▔ divider (1) + title (1) + gap (1) + hint gap (1) + hint (1) = 5.
-  const chromeRows = insideModal ? 5 : 6
-  const contentHeight = Math.max(3, rows - chromeRows)
+  const content = (
+    <Suspense fallback={<LoadingContext />}>
+      <ContextContent resultPromise={resultPromise} />
+    </Suspense>
+  )
 
   const handleKeyDown = (e: KeyboardEvent) => {
-    const s = scrollRef.current
+    if (insideModal) return
+    const s = localScrollRef.current
     if (!s) return
     const page = Math.max(1, Math.floor(contentHeight / 2))
-    // Inside the fullscreen modal, ScrollKeybindingHandler already handles
-    // paging and wheel (driving modalScrollRef via the keybinding system).
-    // Only handle the keys it doesn't cover here so we don't scroll twice.
-    if (!insideModal && (e.key === 'pageup' || e.key === 'wheelup')) {
+    if (e.key === 'pageup') {
       e.preventDefault()
-      s.scrollBy(e.key === 'wheelup' ? -1 : -page)
-    } else if (
-      !insideModal &&
-      (e.key === 'pagedown' || e.key === 'wheeldown')
-    ) {
+      s.scrollBy(-page)
+    } else if (e.key === 'pagedown') {
       e.preventDefault()
-      s.scrollBy(e.key === 'wheeldown' ? 1 : page)
+      s.scrollBy(page)
     } else if (e.key === 'up' || (e.ctrl && e.key === 'p')) {
       e.preventDefault()
       s.scrollBy(-1)
@@ -153,14 +138,24 @@ export function ContextMenuView({
     } else if (e.key === 'end') {
       e.preventDefault()
       s.scrollToBottom()
-    } else if ((e.key === 'g' || e.key === 'G') && !e.ctrl && !e.meta) {
-      e.preventDefault()
-      if (e.shift || e.key === 'G') {
-        s.scrollToBottom()
-      } else {
-        s.scrollTo(0)
-      }
     }
+  }
+
+  const contentHeight = insideModal ? 0 : Math.max(3, rows - 6)
+
+  if (insideModal) {
+    return (
+      <Box flexDirection="column" tabIndex={0} autoFocus>
+        <Dialog
+        title="Context Usage"
+        onCancel={handleClose}
+        color="permission"
+        hints={[backHintCloseExit(handleClose)]}
+      >
+        {content}
+        </Dialog>
+      </Box>
+    )
   }
 
   return (
@@ -169,21 +164,27 @@ export function ContextMenuView({
         title="Context Usage"
         onCancel={handleClose}
         color="permission"
-        // This view owns its ScrollBox (and arrow/g/G/paging keys below), so
-        // skip Dialog's scroll wrapper to keep the ref in this component.
         scrollable={false}
         hints={[
-          { keybinding: { action: 'confirm:no', context: 'Confirmation', fallback: 'Esc' }, action: 'exit', kind: 'close' as const, onClick: handleClose },
+          { shortcut: 'PgUp/PgDn', action: 'scroll', kind: 'scroll' as const },
+          backHintCloseExit(handleClose),
         ]}
       >
-        <Box flexShrink={1} minHeight={0} maxHeight={contentHeight} flexDirection="column" overflow="hidden">
+        <Box height={contentHeight} flexDirection="column">
           <ScrollBox ref={scrollRef} flexDirection="column" flexGrow={1}>
-            <Suspense fallback={<LoadingContext />}>
-              <ContextContent resultPromise={resultPromise} scrollRef={scrollRef} />
-            </Suspense>
+            {content}
           </ScrollBox>
         </Box>
       </Dialog>
     </Box>
   )
+}
+
+function backHintCloseExit(onClick: () => void) {
+  return {
+    keybinding: { action: 'confirm:no' as const, context: 'Confirmation' as const, fallback: 'Esc' },
+    action: 'exit',
+    kind: 'close' as const,
+    onClick,
+  }
 }
