@@ -289,9 +289,10 @@ function VirtualItem({
       // don't move to the margined Box inside. paddingBottom mirrors the
       // tinted marginTop.
       paddingBottom={expanded ? 1 : undefined}
-      // Only cells with real content respond to clicks and hover, so the
-      // blank padding row above/below an item cannot toggle or highlight it.
-      {...(clickable ? { contentOnlyHit: true } : {})}
+      // Only rows with visible content (text or background fill) respond to
+      // clicks and hover: spaces inside a line or the expanded gray background
+      // toggle/hover normally, while blank separator rows stay inert.
+      {...(clickable ? { contentOnlyHit: 'row' as const } : {})}
       onClick={clickable ? () => onClickK(msg) : undefined}
       onMouseEnter={clickable ? () => onEnterK(k) : undefined}
       onMouseLeave={clickable ? () => onLeaveK(k) : undefined}

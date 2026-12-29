@@ -20,6 +20,7 @@ export function hitTest(
   col: number,
   row: number,
   cellHasContent = true,
+  rowHasContent?: boolean,
 ): DOMElement | null {
   const rect = nodeCache.get(node)
   if (!rect) return null
@@ -34,14 +35,18 @@ export function hitTest(
   // Nodes marked contentOnlyHit only accept pointer interaction over cells
   // with real content. This keeps blank padding rows and background fills
   // from being hit by clicks or hover while keeping painted text rows live.
-  if (node.attributes['contentOnlyHit'] === true && !cellHasContent) {
+  const onlyHit = node.attributes['contentOnlyHit']
+  if (onlyHit === true && !cellHasContent) {
+    return null
+  }
+  if (onlyHit === 'row' && !(rowHasContent ?? cellHasContent)) {
     return null
   }
   // Later siblings paint on top; reversed traversal returns topmost hit.
   for (let i = node.childNodes.length - 1; i >= 0; i--) {
     const child = node.childNodes[i]!
     if (child.nodeName === '#text') continue
-    const hit = hitTest(child, col, row, cellHasContent)
+    const hit = hitTest(child, col, row, cellHasContent, rowHasContent)
     if (hit) return hit
   }
   return node
@@ -58,9 +63,10 @@ export function dispatchClick(
   col: number,
   row: number,
   cellHasContent = true,
+  rowHasContent?: boolean,
 ): boolean {
   let target: DOMElement | undefined =
-    hitTest(root, col, row, cellHasContent) ?? undefined
+    hitTest(root, col, row, cellHasContent, rowHasContent) ?? undefined
   if (!target) return false
 
   // Click-to-focus: find the closest focusable ancestor and focus it.
@@ -107,9 +113,10 @@ export function dispatchRightClick(
   col: number,
   row: number,
   cellHasContent = true,
+  rowHasContent?: boolean,
 ): boolean {
   let target: DOMElement | undefined =
-    hitTest(root, col, row, cellHasContent) ?? undefined
+    hitTest(root, col, row, cellHasContent, rowHasContent) ?? undefined
   if (!target) return false
 
   const event = new ClickEvent(col, row)
@@ -166,10 +173,11 @@ export function dispatchHover(
   row: number,
   hovered: Set<DOMElement>,
   cellHasContent = true,
+  rowHasContent?: boolean,
 ): void {
   const next = new Set<DOMElement>()
   let node: DOMElement | undefined =
-    hitTest(root, col, row, cellHasContent) ?? undefined
+    hitTest(root, col, row, cellHasContent, rowHasContent) ?? undefined
   while (node) {
     const h = node._eventHandlers as EventHandlerProps | undefined
     if (h?.onMouseEnter || h?.onMouseLeave) next.add(node)

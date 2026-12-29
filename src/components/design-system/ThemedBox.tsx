@@ -45,6 +45,7 @@ export type Props = BaseStylesWithoutColors &
     onKeyDownCapture?: (event: KeyboardEvent) => void
     onMouseEnter?: () => void
     onMouseLeave?: () => void
+    contentOnlyHit?: boolean | 'row'
   }
 
 /**

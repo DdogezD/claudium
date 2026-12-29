@@ -55,7 +55,7 @@ export type Props = Except<Styles, 'textWrap'> & {
    * so blank spacer rows don't toggle or highlight an item while the text
    * rows stay clickable.
    */
-  contentOnlyHit?: boolean
+  contentOnlyHit?: boolean | 'row'
 }
 
 /**
@@ -115,7 +115,7 @@ function Box({
       onBlurCapture={onBlurCapture}
       onMouseEnter={onMouseEnter}
       onMouseLeave={onMouseLeave}
-      {...(contentOnlyHit ? { contentOnlyHit: true } : {})}
+      {...(contentOnlyHit ? { contentOnlyHit } : {})}
       onKeyDown={onKeyDown}
       onKeyDownCapture={onKeyDownCapture}
       style={{

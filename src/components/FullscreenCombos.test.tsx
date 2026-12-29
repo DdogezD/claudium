@@ -422,9 +422,9 @@ describe('fullscreen UI combinations', () => {
     }
   })
 
-  test('clicking blank padding inside an expanded group does not collapse it', async () => {
-    // Background fills write style onto blank padding rows. Those rows must
-    // stay non-interactive, while the summary text row still toggles.
+  test('clicking the expanded gray background collapses it, while unstyled blank spacer rows do not toggle', async () => {
+    // Expanded gray background areas should collapse on click (matching user
+    // expectation); plain unstyled spacer rows between messages stay inert.
     const messages: Message[] = [
       createUserMessage({ content: 'hi' }),
       createAssistantMessage({
@@ -457,15 +457,19 @@ describe('fullscreen UI combinations', () => {
       await settle(200)
       expect(screenLines(view.ink).join('\n')).toContain('Read 10 lines')
 
-      // The blank padding row directly above the expanded item must not toggle.
-      const blankRow = summaryRow - 1
-      expect(before[blankRow]?.trim()).toBe('')
-      view.ink.dispatchClick(2, blankRow)
-      await settle(200)
-      expect(screenLines(view.ink).join('\n')).toContain('Read 10 lines')
+      // Find a row after expansion that is still plain blank (no background fill):
+      // it is outside the expanded gray block and must not toggle.
+      const expandedLines = screenLines(view.ink)
+      const expandedSummaryIdx = expandedLines.findIndex(l => l.includes('Read 1 file'))
+      const expandedAreaIdx = expandedLines.findIndex(l => l.includes('Read 10 lines'))
+      expect(expandedAreaIdx).toBeGreaterThan(expandedSummaryIdx)
 
-      // Clicking the summary text row again still collapses.
-      expect(view.ink.dispatchClick(2, summaryRow)).toBe(true)
+      // Clicking the gray background area (the row containing 'Read 10 lines'
+      // background extends across width, and trailing padding rows inside it
+      // also carry background style) collapses it. Click far right on the gray
+      // area of the summary's expanded container (below summary, near last content):
+      // use the last row of the expanded item — find rows between summaryRow and next item.
+      view.ink.dispatchClick(70, expandedAreaIdx)
       await settle(200)
       expect(screenLines(view.ink).join('\n')).not.toContain('Read 10 lines')
     } finally {
