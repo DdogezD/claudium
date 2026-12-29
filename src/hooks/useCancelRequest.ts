@@ -147,14 +147,40 @@ export function CancelRequestHandler(props: CancelRequestHandlerProps): null {
   // returns to main thread. Otherwise just handleCancel. Must NOT claim
   // ctrl+c when main is idle at the prompt — that blocks the copy-selection
   // handler and double-press-to-exit from ever seeing the keypress.
+  // Ctrl+C must always be able to interrupt an active turn even while an
+  // overlay or local JSX panel is open (unless the user is in transcript view
+  // or message selector where Ctrl+C has its own copy/cancel semantics).
+  const isCtrlCScreenFree =
+    screen !== 'transcript' && !isMessageSelectorVisible
   const isCtrlCActive =
-    isContextActive &&
-    (canCancelRunningTask || hasQueuedCommands || isViewingTeammate)
+    (isContextActive && (canCancelRunningTask || hasQueuedCommands || isViewingTeammate)) ||
+    (isCtrlCScreenFree && (canCancelRunningTask || isViewingTeammate))
 
   useKeybinding('chat:cancel', handleCancel, {
     context: 'Chat',
     isActive: isEscapeActive,
   })
+
+  // Running-turn Esc safety net: if a turn is actively running and the primary
+  // chat:cancel binding is disabled only because a local JSX panel is open on
+  // top (e.g. a panel without its own Esc-to-stop handler), let Esc still stop
+  // the running turn. Panels that DO own Esc handle it in their own handlers
+  // and call stopImmediatePropagation when mounted earlier / focused.
+  useKeybinding(
+    'chat:cancel',
+    () => {
+      handleCancel()
+    },
+    {
+      context: 'Chat',
+      isActive:
+        !isEscapeActive &&
+        canCancelRunningTask &&
+        !!isLocalJSXCommand &&
+        !isOverlayActive &&
+        screen !== 'transcript',
+    },
+  )
 
   // Shared kill path: stop all agents, suppress per-agent notifications,
   // emit SDK events, enqueue a single aggregate model-facing notification.
@@ -208,6 +234,8 @@ export function CancelRequestHandler(props: CancelRequestHandlerProps): null {
     context: 'Global',
     isActive: isCtrlCActive,
   })
+
+
 
   // chat:killAgents uses a two-press pattern: first press shows a
   // confirmation hint, second press within the window actually kills all
