@@ -382,34 +382,24 @@ function SpinnerWithVerbInner({
               <TaskListV2 tasks={tasksV2} goal={activeGoal} />
             </MessageResponse>
           ) : (
-            <>
-              {activeGoal && (
-                <MessageResponse>
-                  <GoalStatusItem goal={activeGoal} />
-                </MessageResponse>
-              )}
-              {nextTask || effectiveTip || budgetText ? (
-                // IMPORTANT: we need this width="100%" to avoid an Ink bug where the
-                // tip gets duplicated over and over while the spinner is running if
-                // the terminal is very small. TODO: fix this in Ink.
-                <>
-                  {budgetText && (
-                    <MessageResponse>
-                      <Text dimColor>{budgetText}</Text>
-                    </MessageResponse>
-                  )}
+            (activeGoal || nextTask || effectiveTip || budgetText) ? (
+              // IMPORTANT: we need this width="100%" to avoid an Ink bug where the
+              // tip gets duplicated over and over while the spinner is running if
+              // the terminal is very small. TODO: fix this in Ink.
+              <MessageResponse>
+                <Box flexDirection="column" width="100%">
+                  {activeGoal && <GoalStatusItem goal={activeGoal} />}
+                  {budgetText && <Text dimColor>{budgetText}</Text>}
                   {(nextTask || effectiveTip) && (
-                    <MessageResponse>
-                      <Text dimColor>
-                        {nextTask
-                          ? `Next: ${nextTask.subject}`
-                          : `Tip: ${effectiveTip}`}
-                      </Text>
-                    </MessageResponse>
+                    <Text dimColor>
+                      {nextTask
+                        ? `Next: ${nextTask.subject}`
+                        : `Tip: ${effectiveTip}`}
+                    </Text>
                   )}
-                </>
-              ) : null}
-            </>
+                </Box>
+              </MessageResponse>
+            ) : null
           )}
         </Box>
       )}
