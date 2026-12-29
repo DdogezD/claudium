@@ -750,22 +750,12 @@ function UserMessageOption({
         ? lastBlock.text.trim()
         : '(no prompt)'
 
-  // Strip display-unfriendly tags (like <ide_opened_file>) before showing in the list
-  const messageText = stripDisplayTagsAllowEmpty(rawMessageText)
-
-  if (isEmptyMessageText(messageText)) {
-    return (
-      <Box flexDirection="row" width="100%">
-        <Text italic color={color} dimColor={dimColor}>
-          ((empty message))
-        </Text>
-      </Box>
-    )
-  }
-
+  // Check command wrappers against the RAW text: stripDisplayTagsAllowEmpty
+  // removes every lowercase XML block, which would erase the wrappers and
+  // turn command-only prompts into a false ((empty message)).
   // Bash inputs
-  if (messageText.includes('<bash-input>')) {
-    const input = extractTag(messageText, 'bash-input')
+  if (rawMessageText.includes('<bash-input>')) {
+    const input = extractTag(rawMessageText, 'bash-input')
     if (input) {
       return (
         <Box flexDirection="row" width="100%">
@@ -780,10 +770,10 @@ function UserMessageOption({
   }
 
   // Skills and slash commands
-  if (messageText.includes(`<${COMMAND_MESSAGE_TAG}>`)) {
-    const commandMessage = extractTag(messageText, COMMAND_MESSAGE_TAG)
-    const args = extractTag(messageText, 'command-args')
-    const isSkillFormat = extractTag(messageText, 'skill-format') === 'true'
+  if (rawMessageText.includes(`<${COMMAND_MESSAGE_TAG}>`)) {
+    const commandMessage = extractTag(rawMessageText, COMMAND_MESSAGE_TAG)
+    const args = extractTag(rawMessageText, 'command-args')
+    const isSkillFormat = extractTag(rawMessageText, 'skill-format') === 'true'
     if (commandMessage) {
       if (isSkillFormat) {
         // Skills: Display as "Skill(name)"
@@ -805,6 +795,19 @@ function UserMessageOption({
         )
       }
     }
+  }
+
+  // Strip display-unfriendly tags (like <ide_opened_file>) before showing in the list
+  const messageText = stripDisplayTagsAllowEmpty(rawMessageText)
+
+  if (isEmptyMessageText(messageText)) {
+    return (
+      <Box flexDirection="row" width="100%">
+        <Text italic color={color} dimColor={dimColor}>
+          ((empty message))
+        </Text>
+      </Box>
+    )
   }
 
   // User prompts

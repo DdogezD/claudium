@@ -212,6 +212,25 @@ test('pure XML prompt shows ((empty message)) instead of raw tags', async () => 
   }
 })
 
+test('command messages render as commands instead of ((empty message))', async () => {
+  const messages = [
+    createUserMessage({ content: '<bash-input>ls -la</bash-input>' }),
+    createUserMessage({
+      content:
+        '<command-name>/compact</command-name>\n<command-message>compact</command-message>\n<command-args>focus</command-args>',
+    }),
+  ]
+  const { app, ink } = await renderSelector(messages)
+  try {
+    const joined = screenLines(ink).join('\n')
+    expect(joined).toContain('ls -la')
+    expect(joined).toContain('/compact focus')
+    expect(joined).not.toContain('((empty message))')
+  } finally {
+    app.unmount()
+  }
+})
+
 test('non-user tag messages are excluded from the pick list', async () => {
   const messages = [
     createUserMessage({ content: 'kept prompt' }),
