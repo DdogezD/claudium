@@ -1600,7 +1600,7 @@ export function getFirstMeaningfulUserMessageTextContent<T extends Message>(
       }
 
       // Skip non-meaningful messages (local command output, hook output,
-      // autonomous tick prompts, task notifications, pure IDE metadata tags)
+      // task notifications, pure IDE metadata tags)
       if (SKIP_FIRST_PROMPT_PATTERN.test(textContent)) {
         continue
       }

@@ -52,6 +52,7 @@ export function SystemTextMessage({
   isTranscriptMode,
 }: Props): React.ReactNode {
   const bg = useSelectedMessageBg()
+  if (message.isMeta) return null
   // Turn duration messages are always shown in grey
   if (message.subtype === 'turn_duration') {
     return <TurnDurationMessage message={message} addMargin={addMargin} />

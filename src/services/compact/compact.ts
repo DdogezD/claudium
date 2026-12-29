@@ -191,12 +191,6 @@ export function stripImagesFromMessages(messages: Message[]): Message[] {
 
 /**
  * Strip attachment types that are re-injected post-compaction anyway.
- * skill_discovery/skill_listing are re-surfaced by resetSentSkillNames()
- * + the next turn's discovery signal, so feeding them to the summarizer
- * wastes tokens and pollutes the summary with stale skill suggestions.
- *
- * Skill attachment stripping is disabled when EXPERIMENTAL_SKILL_SEARCH
- * is off (the attachment types don't exist on external builds).
  * advisor_instructions are always stripped — re-injected post-compact
  * from current state so stale summarized advice doesn't conflict.
  */
@@ -515,9 +509,7 @@ export async function compactConversation(
     // Intentionally NOT resetting sentSkillNames: re-injecting the full
     // skill_listing (~4K tokens) post-compact is pure cache_creation with
     // marginal benefit. The model still has SkillTool in its schema and
-    // invoked_skills attachment (below) preserves used-skill content. Ants
-    // with EXPERIMENTAL_SKILL_SEARCH already skip re-injection via the
-    // early-return in getSkillListingAttachments.
+    // invoked_skills attachment (below) preserves used-skill content.
 
     // Run async attachment generation in parallel
     const [fileAttachments, asyncAgentAttachments] = await Promise.all([

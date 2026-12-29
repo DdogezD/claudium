@@ -8,7 +8,12 @@ import type {
   NormalizedUserMessage,
   RenderableMessage,
 } from '../types/message.js'
-import { isEmptyMessageText, SYNTHETIC_MESSAGES } from '../utils/messages.js'
+import {
+  isEmptyMessageText,
+  isHumanQueuedCommand,
+  stripSystemReminders,
+  SYNTHETIC_MESSAGES,
+} from '../utils/messages.js'
 
 const NAVIGABLE_TYPES = [
   'user',
@@ -51,6 +56,7 @@ export function isNavigableMessage(msg: NavigableMessage): boolean {
       return !stripSystemReminders(b.text).startsWith('<')
     }
     case 'system':
+      if (msg.isMeta) return false
       // biome-ignore lint/nursery/useExhaustiveSwitchCases: blocklist — fallthrough return-true is the design
       switch (msg.subtype) {
         case 'api_metrics':
@@ -69,6 +75,12 @@ export function isNavigableMessage(msg: NavigableMessage): boolean {
     case 'attachment':
       switch (msg.attachment.type) {
         case 'queued_command':
+          // System/coordinator queued commands render nothing; only human
+          // prompts and channel messages are actionable in the transcript.
+          return (
+            isHumanQueuedCommand(msg.attachment) ||
+            msg.attachment.origin?.kind === 'channel'
+          )
         case 'diagnostics':
         case 'hook_blocking_error':
         case 'hook_error_during_execution':
@@ -330,17 +342,6 @@ export function MessageActionsBar({
       </Box>
     </Box>
   )
-}
-
-export function stripSystemReminders(text: string): string {
-  const CLOSE = '</system-reminder>'
-  let t = text.trimStart()
-  while (t.startsWith('<system-reminder>')) {
-    const end = t.indexOf(CLOSE)
-    if (end < 0) break
-    t = t.slice(end + CLOSE.length).trimStart()
-  }
-  return t
 }
 
 export function copyTextOf(msg: NavigableMessage): string {

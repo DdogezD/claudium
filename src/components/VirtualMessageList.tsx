@@ -22,6 +22,7 @@ import { ScrollChromeContext } from './FullscreenLayout.js'
 const HEADROOM = 3
 
 import { logForDebugging } from '../utils/debug.js'
+import { isHumanQueuedCommand, stripSystemReminders } from '../utils/messages.js'
 import { sleep } from '../utils/sleep.js'
 import { renderableSearchText } from '../utils/transcriptSearch.js'
 import {
@@ -29,7 +30,6 @@ import {
   type MessageActionsNav,
   type MessageActionsState,
   type NavigableMessage,
-  stripSystemReminders,
   toolCallOf,
 } from './messageActions.js'
 
@@ -164,15 +164,20 @@ function stickyPromptText(msg: RenderableMessage): string | null {
 function computeStickyPromptText(msg: RenderableMessage): string | null {
   let raw: string | null = null
   if (msg.type === 'user') {
-    if (msg.isMeta || msg.isVisibleInTranscriptOnly) return null
+    if (
+      msg.isMeta ||
+      msg.isCompactSummary ||
+      msg.isVisibleInTranscriptOnly
+    ) {
+      return null
+    }
     const block = msg.message.content[0]
     if (block?.type !== 'text') return null
     raw = block.text
   } else if (
     msg.type === 'attachment' &&
     msg.attachment.type === 'queued_command' &&
-    msg.attachment.commandMode !== 'task-notification' &&
-    !msg.attachment.isMeta
+    isHumanQueuedCommand(msg.attachment)
   ) {
     const p = msg.attachment.prompt
     raw =

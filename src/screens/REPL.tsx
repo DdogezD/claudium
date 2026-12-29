@@ -2379,12 +2379,6 @@ export function REPL({
   const readFileState = useRef(initialReadFileState)
   const bashTools = useRef(new Set<string>())
   const bashToolsProcessedIdx = useRef(0)
-  // Session-scoped skill discovery tracking (feeds was_discovered on
-  // tengu_skill_tool_invocation). Must persist across getToolUseContext
-  // rebuilds within a session: turn-0 discovery writes via processUserInput
-  // before onQuery builds its own context, and discovery on turn N must
-  // still attribute a SkillTool call on turn N+k. Cleared in clearConversation.
-  const discoveredSkillNamesRef = useRef(new Set<string>())
   // Session-level dedup for nested_memory CLAUDE.md attachments.
   // readFileState is a 100-entry LRU; once it evicts a CLAUDE.md path,
   // the next discovery cycle re-injects it. Cleared in clearConversation.
@@ -2967,7 +2961,6 @@ export function REPL({
         nestedMemoryAttachmentTriggers: new Set<string>(),
         loadedNestedMemoryPaths: loadedNestedMemoryPathsRef.current,
         dynamicSkillDirTriggers: new Set<string>(),
-        discoveredSkillNames: discoveredSkillNamesRef.current,
         setResponseLength,
         pushApiMetricsEntry: false
           ? (ttftMs: number) => {
@@ -3555,8 +3548,8 @@ export function REPL({
       if (thisGeneration === null) {
 
         // Extract and enqueue user message text, skipping meta messages
-        // (e.g. expanded skill content, tick prompts) that should not be
-        // replayed as user-visible text.
+        // (e.g. expanded skill content) that should not be replayed as
+        // user-visible text.
         newMessages
           .filter((m): m is UserMessage => m.type === 'user' && !m.isMeta)
           .map(_ => getContentText(_.message.content))
@@ -3765,7 +3758,6 @@ export function REPL({
         await clearConversation({
           setMessages,
           readFileState: readFileState.current,
-          discoveredSkillNames: discoveredSkillNamesRef.current,
           loadedNestedMemoryPaths: loadedNestedMemoryPathsRef.current,
           getAppState: () => store.getState(),
           setAppState,
@@ -4926,8 +4918,7 @@ export function REPL({
 
   // Scheduled tasks from .claude/scheduled_tasks.json (CronCreate/Delete/List)
   if (feature('AGENT_TRIGGERS')) {
-    // Assistant mode bypasses the isLoading gate (the proactive tick →
-    // Sleep → tick loop would otherwise starve the scheduler).
+    // Assistant mode bypasses the isLoading gate.
     // kairosEnabled is set once in initialState (main.tsx) and never mutated — no
     // subscription needed. The tengu_kairos_cron runtime gate is checked inside
     // useScheduledTasks's effect (not here) since wrapping a hook call in a dynamic
@@ -6096,7 +6087,6 @@ export function REPL({
                         await clearConversation({
                           setMessages,
                           readFileState: readFileState.current,
-                          discoveredSkillNames: discoveredSkillNamesRef.current,
                           loadedNestedMemoryPaths:
                             loadedNestedMemoryPathsRef.current,
                           getAppState: () => store.getState(),

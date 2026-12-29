@@ -27,15 +27,18 @@ export function UserAgentNotificationMessage({
   param: { text },
 }: Props): React.ReactNode {
   const summary = extractTag(text, 'summary')
-  if (!summary) return null
-
   const status = extractTag(text, 'status')
+  const fallback = text
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+  const label = summary || fallback || status || 'Task notification'
   const color = getStatusColor(status)
 
   return (
     <Box marginTop={addMargin ? 1 : 0}>
       <Text>
-        <Text color={color}>{BLACK_CIRCLE}</Text> {summary}
+        <Text color={color}>{BLACK_CIRCLE}</Text> {label}
       </Text>
     </Box>
   )

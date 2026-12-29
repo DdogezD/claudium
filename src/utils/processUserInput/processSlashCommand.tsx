@@ -658,15 +658,10 @@ async function getMessagesForPromptSlashCommand(command: CommandBase & PromptCom
   const mainMessageContent: ContentBlockParam[] = imageContentBlocks.length > 0 || precedingInputBlocks.length > 0 ? [...imageContentBlocks, ...precedingInputBlocks, ...result] : result;
 
   // Extract attachments from command arguments (@-mentions, MCP resources,
-  // agent mentions in SKILL.md). skipSkillDiscovery prevents the SKILL.md
-  // content itself from triggering discovery — it's meta-content, not user
-  // intent, and a large SKILL.md (e.g. 110KB) would fire chunked AKI queries
-  // adding seconds of latency to every skill invocation.
+  // agent mentions in SKILL.md).
   const attachmentMessages = await toArray(getAttachmentMessages(result.filter((block): block is TextBlockParam => block.type === 'text').map(block => block.text).join(' '), context, null, [],
   // queuedCommands - handled by query.ts for mid-turn attachments
-  context.messages, 'repl_main_thread', {
-    skipSkillDiscovery: true
-  }));
+  context.messages, 'repl_main_thread'));
   const messages = [createUserMessage({
     content: metadata,
     uuid

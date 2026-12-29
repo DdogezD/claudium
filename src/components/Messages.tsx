@@ -87,9 +87,11 @@ const LogoHeader = React.memo(function LogoHeader({
     <OffscreenFreeze>
       <Box flexDirection="column" gap={1}>
         <LogoV2 />
-        <React.Suspense fallback={null}>
-          <StatusNotices agentDefinitions={agentDefinitions} />
-        </React.Suspense>
+        {!isFullscreenEnvEnabled() && (
+          <React.Suspense fallback={null}>
+            <StatusNotices agentDefinitions={agentDefinitions} />
+          </React.Suspense>
+        )}
       </Box>
     </OffscreenFreeze>
   )
@@ -164,7 +166,7 @@ export function filterForBriefTool<
           briefToolUseIDs.has(block.tool_use_id)
         )
       }
-      // Real user input only — drop meta/tick messages.
+      // Real user input only — drop meta messages.
       return !msg.isMeta
     }
     if (msg.type === 'attachment') {

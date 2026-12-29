@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test'
+import { randomUUID } from 'crypto'
 import React from 'react'
 import { Writable } from 'node:stream'
 import { renderSync } from '../ink/root.js'
@@ -229,6 +230,113 @@ test('header matches the visible prompt when tall replies exceed the estimate', 
   } finally {
     view.app.unmount()
   }
+})
+
+function replyLines(prefix: string, count: number): string {
+  return Array.from({ length: count }, (_, i) => `${prefix}-${i}`).join('\n')
+}
+
+function conversationWithTail(tail: Message | null): Message[] {
+  const msgs: Message[] = [
+    createUserMessage({ content: 'OLD-PROMPT' }),
+    createAssistantMessage({ content: replyLines('old-reply', 40) }),
+  ]
+  if (tail) msgs.push(tail)
+  msgs.push(createAssistantMessage({ content: replyLines('tail-reply', 80) }))
+  return msgs
+}
+
+async function stickyHeaderAfterScrollUp(messages: Message[]): Promise<string> {
+  const view = mountFullscreen(messages)
+  try {
+    await settle(400)
+    view.ink.setAltScreenActive(true, false)
+    await settle(100)
+    const s = view.scrollRef.current!
+    const maxScroll = s.getScrollHeight() - s.getViewportHeight()
+    expect(maxScroll).toBeGreaterThan(20)
+    s.scrollTo(maxScroll - 12)
+    await settle(400)
+    return screenLines(view.ink)[0] ?? ''
+  } finally {
+    view.app.unmount()
+  }
+}
+
+test('compact summary is not used as the sticky prompt', async () => {
+  const summary: Message = createUserMessage({
+    content: 'SUMMARY-MARKER',
+    isCompactSummary: true,
+  })
+  const header = await stickyHeaderAfterScrollUp(conversationWithTail(summary))
+  expect(header).toContain('OLD-PROMPT')
+  expect(header).not.toContain('SUMMARY-MARKER')
+})
+
+test('non-human queued_command is not used as the sticky prompt', async () => {
+  const coordinator: Message = {
+    type: 'attachment',
+    uuid: randomUUID(),
+    timestamp: new Date().toISOString(),
+    attachment: {
+      type: 'queued_command',
+      prompt: 'COORDINATOR-MARKER',
+      commandMode: 'prompt',
+      origin: { kind: 'coordinator' },
+      isMeta: true,
+    },
+  } as Message
+  const header = await stickyHeaderAfterScrollUp(conversationWithTail(coordinator))
+  expect(header).toContain('OLD-PROMPT')
+  expect(header).not.toContain('COORDINATOR-MARKER')
+})
+
+test('task-notification queued_command is not used as the sticky prompt', async () => {
+  const taskNotification: Message = {
+    type: 'attachment',
+    uuid: randomUUID(),
+    timestamp: new Date().toISOString(),
+    attachment: {
+      type: 'queued_command',
+      prompt: 'TASK-NOTIFICATION-MARKER',
+      commandMode: 'task-notification',
+    },
+  } as Message
+  const header = await stickyHeaderAfterScrollUp(
+    conversationWithTail(taskNotification),
+  )
+  expect(header).toContain('OLD-PROMPT')
+  expect(header).not.toContain('TASK-NOTIFICATION-MARKER')
+})
+
+test('human queued_command is used as the sticky prompt', async () => {
+  const humanQueued: Message = {
+    type: 'attachment',
+    uuid: randomUUID(),
+    timestamp: new Date().toISOString(),
+    attachment: {
+      type: 'queued_command',
+      prompt: 'HUMAN-QUEUED-MARKER',
+      commandMode: 'prompt',
+    },
+  } as Message
+  const header = await stickyHeaderAfterScrollUp(
+    conversationWithTail(humanQueued),
+  )
+  expect(header).toContain('HUMAN-QUEUED-MARKER')
+})
+
+test('prompt with leading system-reminder still sticks with the reminder stripped', async () => {
+  const messages = [
+    createUserMessage({
+      content:
+        '<system-reminder>memory update</system-reminder>\nREMINDER-PROMPT',
+    }),
+    createAssistantMessage({ content: replyLines('reply', 80) }),
+  ]
+  const header = await stickyHeaderAfterScrollUp(messages)
+  expect(header).toContain('REMINDER-PROMPT')
+  expect(header).not.toContain('system-reminder')
 })
 
 test('anchored jump lands on the prompt even when its clamp is stale', async () => {

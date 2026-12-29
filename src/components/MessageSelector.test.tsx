@@ -6,8 +6,12 @@ import { AppStoreContext, getDefaultAppState } from '../state/AppState.js'
 import { createStore } from '../state/store.js'
 import { setIsInteractive } from '../bootstrap/state.js'
 import { createUserMessage } from '../utils/messages.js'
+import type { Message } from '../types/message.js'
 import { Box } from '../ink.js'
-import { MessageSelector } from './MessageSelector.js'
+import {
+  MessageSelector,
+  selectableUserMessagesFilter,
+} from './MessageSelector.js'
 
 let originalInteractive: boolean
 
@@ -65,10 +69,14 @@ function screenLines(ink: InkLike): string[] {
   return lines
 }
 
-async function renderSelector() {
-  const messages = Array.from({ length: 4 }, (_, i) =>
-    createUserMessage({ content: `message ${i}` }),
-  )
+async function renderSelector(
+  customMessages?: Message[],
+) {
+  const messages =
+    customMessages ??
+    Array.from({ length: 4 }, (_, i) =>
+      createUserMessage({ content: `message ${i}` }),
+    )
   const store = createStore(getDefaultAppState())
   const stdout = makeStdout()
   const stdin = makeStdin()
@@ -124,6 +132,102 @@ test('message rows do not reserve an extra blank spacer row', async () => {
     expect(second).toBeGreaterThan(first)
     // message row + code-change metadata row, no extra blank row in between.
     expect(second - first).toBe(2)
+  } finally {
+    app.unmount()
+  }
+})
+
+test('selectableUserMessagesFilter drops non-user-authored tags and meta fields', () => {
+  const excludedTags = [
+    '<local-command-stdout>x</local-command-stdout>',
+    '<local-command-stderr>x</local-command-stderr>',
+    '<bash-stdout>x</bash-stdout>',
+    '<bash-stderr>x</bash-stderr>',
+    '<task-notification><task-id>1</task-id></task-notification>',
+    '<teammate-message teammate_id="a">hi</teammate-message>',
+    '<channel source="srv" user="u">hi</channel>',
+    '<fork-boilerplate>rules</fork-boilerplate>',
+    '<cross-session-message>hi</cross-session-message>',
+    '<local-command-caveat>note</local-command-caveat>',
+    '<user-memory-input>remember</user-memory-input>',
+  ]
+  for (const content of excludedTags) {
+    expect(
+      selectableUserMessagesFilter(
+        createUserMessage({ content }),
+      ),
+    ).toBe(false)
+  }
+
+  // Normal prompts and slash-command markers stay selectable.
+  expect(
+    selectableUserMessagesFilter(createUserMessage({ content: 'plain prompt' })),
+  ).toBe(true)
+  expect(
+    selectableUserMessagesFilter(
+      createUserMessage({
+        content:
+          '<command-name>/compact</command-name>\n<command-message>compact</command-message>\n<command-args></command-args>',
+      }),
+    ),
+  ).toBe(true)
+
+  // Meta / summary / transcript-only / synthetic messages are excluded.
+  expect(
+    selectableUserMessagesFilter(
+      createUserMessage({ content: 'secret', isMeta: true }),
+    ),
+  ).toBe(false)
+  expect(
+    selectableUserMessagesFilter(
+      createUserMessage({ content: 'summary', isCompactSummary: true }),
+    ),
+  ).toBe(false)
+  expect(
+    selectableUserMessagesFilter(
+      createUserMessage({
+        content: 'transcript only',
+        isVisibleInTranscriptOnly: true,
+      }),
+    ),
+  ).toBe(false)
+})
+
+test('pure XML prompt shows ((empty message)) instead of raw tags', async () => {
+  const messages = [
+    createUserMessage({ content: 'visible prompt' }),
+    createUserMessage({
+      content: '<ide_opened_file>src/foo.ts</ide_opened_file>',
+    }),
+  ]
+  const { app, ink } = await renderSelector(messages)
+  try {
+    const lines = screenLines(ink)
+    const joined = lines.join('\n')
+    expect(joined).toContain('visible prompt')
+    expect(joined).toContain('((empty message))')
+    expect(joined).not.toContain('ide_opened_file')
+  } finally {
+    app.unmount()
+  }
+})
+
+test('non-user tag messages are excluded from the pick list', async () => {
+  const messages = [
+    createUserMessage({ content: 'kept prompt' }),
+    createUserMessage({
+      content: '<channel source="srv" user="u">hidden channel</channel>',
+    }),
+    createUserMessage({
+      content: '<user-memory-input>hidden memory</user-memory-input>',
+    }),
+  ]
+  const { app, ink } = await renderSelector(messages)
+  try {
+    const joined = screenLines(ink).join('\n')
+    expect(joined).toContain('kept prompt')
+    expect(joined).not.toContain('hidden channel')
+    expect(joined).not.toContain('hidden memory')
   } finally {
     app.unmount()
   }

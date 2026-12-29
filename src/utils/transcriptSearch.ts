@@ -2,11 +2,12 @@ import type { RenderableMessage } from '../types/message.js'
 import {
   INTERRUPT_MESSAGE,
   INTERRUPT_MESSAGE_FOR_TOOL_USE,
+  isHumanQueuedCommand,
 } from './messages.js'
 
 const SYSTEM_REMINDER_CLOSE = '</system-reminder>'
 
-// UserTextMessage.tsx:~84 replaces these with <InterruptedByUser />
+// UserTextMessage.tsx replaces these with <InterruptedByUser />
 // (renders 'Interrupted · /issue...'). Raw text never appears on screen;
 // searching it yields phantom matches — /terr → in[terr]upted.
 const RENDERED_AS_SENTINEL = new Set([
@@ -87,11 +88,10 @@ function computeSearchText(msg: RenderableMessage): string {
         raw = msg.attachment.memories.map(m => m.content).join('\n')
       } else if (
         // Mid-turn prompts — queued while an agent is running. Render via
-        // UserTextMessage (AttachmentMessage.tsx:~348). stickyPromptText
-        // (VirtualMessageList.tsx:~103) has the same guards — mirror here.
+        // UserTextMessage (AttachmentMessage.tsx). stickyPromptText
+        // (VirtualMessageList.tsx) has the same guard — mirror here.
         msg.attachment.type === 'queued_command' &&
-        msg.attachment.commandMode !== 'task-notification' &&
-        !msg.attachment.isMeta
+        isHumanQueuedCommand(msg.attachment)
       ) {
         const p = msg.attachment.prompt
         raw =

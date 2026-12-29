@@ -374,9 +374,8 @@ export function isPromptInputModeEditable(
 
 /**
  * Whether this queued command can be pulled into the input buffer via UP/ESC.
- * System-generated commands (proactive ticks, scheduled tasks, plan
- * verification, channel messages) contain raw XML and must not leak into
- * the user's input.
+ * System-generated commands (scheduled tasks, plan verification, channel
+ * messages) contain raw XML and must not leak into the user's input.
  */
 export function isQueuedCommandEditable(cmd: QueuedCommand): boolean {
   return isPromptInputModeEditable(cmd.mode) && !cmd.isMeta

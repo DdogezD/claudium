@@ -456,7 +456,9 @@ export function createUserMessage({
   timestamp,
   imagePasteIds,
   sourceToolAssistantUUID,
+  sourceToolUseID,
   permissionMode,
+  planContent,
   origin,
 }: {
   content: string | ContentBlockParam[]
@@ -475,8 +477,12 @@ export function createUserMessage({
   imagePasteIds?: number[]
   // For tool_result messages: the UUID of the assistant message containing the matching tool_use
   sourceToolAssistantUUID?: UUID
+  /** Tags transient tool-result messages to the tool_use that produced them. */
+  sourceToolUseID?: string
   // Permission mode when message was sent (for rewind restoration)
   permissionMode?: PermissionMode
+  /** Plan text promoted onto the message for ExitPlanMode rendering. */
+  planContent?: string
   summarizeMetadata?: {
     messagesSummarized: number
     userContext?: string
@@ -502,7 +508,9 @@ export function createUserMessage({
     mcpMeta,
     imagePasteIds,
     sourceToolAssistantUUID,
+    sourceToolUseID,
     permissionMode,
+    planContent,
     origin,
   }
   return m
@@ -796,8 +804,14 @@ export function normalizeMessages(messages: Message[]): NormalizedMessage[] {
               isMeta: message.isMeta,
               isVisibleInTranscriptOnly: message.isVisibleInTranscriptOnly,
               isVirtual: message.isVirtual,
+              isCompactSummary: message.isCompactSummary,
+              summarizeMetadata: message.summarizeMetadata,
               timestamp: message.timestamp,
               imagePasteIds: imageId !== undefined ? [imageId] : undefined,
+              sourceToolAssistantUUID: message.sourceToolAssistantUUID,
+              sourceToolUseID: message.sourceToolUseID,
+              permissionMode: message.permissionMode,
+              planContent: message.planContent,
               origin: message.origin,
             }),
             uuid: isNewChain ? deriveUUID(message.uuid, index) : message.uuid,
@@ -2620,6 +2634,40 @@ export function isEmptyMessageText(text: string): boolean {
     stripPromptXMLTags(text).trim() === '' || text.trim() === NO_CONTENT_MESSAGE
   )
 }
+
+/**
+ * Strip leading <system-reminder> blocks prepended for Claude's context
+ * (memory updates, hook output, auto-mode reminders). Stops at the first
+ * unclosed block so malformed input is preserved. Only leading blocks are
+ * stripped — a reminder in the middle of a message stays in place.
+ */
+export function stripSystemReminders(text: string): string {
+  const CLOSE = '</system-reminder>'
+  let t = text.trimStart()
+  while (t.startsWith('<system-reminder>')) {
+    const end = t.indexOf(CLOSE)
+    if (end < 0) break
+    t = t.slice(end + CLOSE.length).trimStart()
+  }
+  return t
+}
+
+/**
+ * Whether a queued_command attachment carries human-typed input. Human input
+ * drained mid-turn has commandMode "prompt", no origin and no isMeta;
+ * task notifications and system/agent queued commands carry one of those.
+ */
+export function isHumanQueuedCommand(attachment: {
+  commandMode?: string
+  origin?: MessageOrigin
+  isMeta?: boolean
+}): boolean {
+  return (
+    attachment.commandMode === 'prompt' &&
+    attachment.origin === undefined &&
+    !attachment.isMeta
+  )
+}
 const STRIPPED_TAGS_RE =
   /<(commit_analysis|context|function_analysis|pr_analysis)>.*?<\/\1>\n?/gs
 
@@ -3368,12 +3416,9 @@ Read the team config to discover your teammates' names. Check the task list peri
   }
 
 
-  // skill_discovery handled here (not in the switch) so the 'skill_discovery'
-  // string literal lives inside a feature()-guarded block. A case label can't
-  // be gated, but this pattern can — same approach as teammate_mailbox above.
-
-  // eslint-disable-next-line @typescript-eslint/switch-exhaustiveness-check -- teammate_mailbox/team_context/skill_discovery/bagel_console handled above
-  // biome-ignore lint/nursery/useExhaustiveSwitchCases: teammate_mailbox/team_context/max_turns_reached/skill_discovery/bagel_console handled above, can't add case for dead code elimination
+  // teammate_mailbox/team_context/bagel_console handled above via runtime gates
+  // eslint-disable-next-line @typescript-eslint/switch-exhaustiveness-check -- teammate_mailbox/team_context/bagel_console handled above
+  // biome-ignore lint/nursery/useExhaustiveSwitchCases: teammate_mailbox/team_context/max_turns_reached/bagel_console handled above, can't add case for dead code elimination
   switch (attachment.type) {
     case 'directory': {
       return wrapMessagesInSystemReminder([
@@ -4510,6 +4555,10 @@ export function shouldShowUserMessage(
   message: NormalizedMessage,
   isTranscriptMode: boolean,
 ): boolean {
+  if (message.type === 'system') {
+    if (message.isMeta) return false
+    return true
+  }
   if (message.type !== 'user') return true
   if (message.isMeta) {
     // Channel messages stay isMeta (for snip-tag/turn-boundary/brief-mode

@@ -3,17 +3,17 @@ import type { TextBlockParam } from '@anthropic-ai/sdk/resources/index.mjs'
 import * as React from 'react'
 import { NO_CONTENT_MESSAGE } from '../../constants/messages.js'
 import {
+  CHANNEL_TAG,
   COMMAND_MESSAGE_TAG,
   LOCAL_COMMAND_CAVEAT_TAG,
   TASK_NOTIFICATION_TAG,
   TEAMMATE_MESSAGE_TAG,
-  TICK_TAG,
 } from '../../constants/xml.js'
 import { isAgentSwarmsEnabled } from '../../utils/agentSwarmsEnabled.js'
 import {
-  extractTag,
   INTERRUPT_MESSAGE,
   INTERRUPT_MESSAGE_FOR_TOOL_USE,
+  stripSystemReminders,
 } from '../../utils/messages.js'
 import { InterruptedByUser } from '../InterruptedByUser.js'
 import { MessageResponse } from '../MessageResponse.js'
@@ -45,44 +45,46 @@ export function UserTextMessage({
   isTranscriptMode,
   timestamp,
 }: Props): React.ReactNode {
-  if (param.text.trim() === NO_CONTENT_MESSAGE) {
-    return null
-  }
-
-  // Plan to implement message (cleared context flow)
+  // Plan to implement message (cleared context flow). Checked before text
+  // routing so the plan renders even when the underlying prompt is empty.
   if (planContent) {
     return <UserPlanMessage addMargin={addMargin} planContent={planContent} />
   }
 
-  if (extractTag(param.text, TICK_TAG)) {
+  // <system-reminder> blocks are prepended for Claude's context (memory
+  // updates, hook output) and must not affect tag routing or leak into the
+  // rendered prompt text.
+  const text = stripSystemReminders(param.text)
+  if (text.trim() === NO_CONTENT_MESSAGE || text === '') {
     return null
   }
+  const strippedParam = text === param.text ? param : { ...param, text }
 
   // Hide synthetic caveat messages (should be filtered by isMeta, this is defensive)
-  if (param.text.includes(`<${LOCAL_COMMAND_CAVEAT_TAG}>`)) {
+  if (text.includes(`<${LOCAL_COMMAND_CAVEAT_TAG}>`)) {
     return null
   }
 
   // Show bash output
   if (
-    param.text.startsWith('<bash-stdout') ||
-    param.text.startsWith('<bash-stderr')
+    text.startsWith('<bash-stdout') ||
+    text.startsWith('<bash-stderr')
   ) {
-    return <UserBashOutputMessage content={param.text} verbose={verbose} />
+    return <UserBashOutputMessage content={text} verbose={verbose} />
   }
 
   // Show command output
   if (
-    param.text.startsWith('<local-command-stdout') ||
-    param.text.startsWith('<local-command-stderr')
+    text.startsWith('<local-command-stdout') ||
+    text.startsWith('<local-command-stderr')
   ) {
-    return <UserLocalCommandOutputMessage content={param.text} />
+    return <UserLocalCommandOutputMessage content={text} />
   }
 
   // Handle interruption messages specially
   if (
-    param.text === INTERRUPT_MESSAGE ||
-    param.text === INTERRUPT_MESSAGE_FOR_TOOL_USE
+    text === INTERRUPT_MESSAGE ||
+    text === INTERRUPT_MESSAGE_FOR_TOOL_USE
   ) {
     return (
       <MessageResponse height={1}>
@@ -91,78 +93,67 @@ export function UserTextMessage({
     )
   }
 
-  // GitHub webhook events (check_run, review comments, pushes) delivered via
-  // bound-session routing after /subscribe-pr. The tag constant is stripped
-  // from external builds — inline the literal so the import doesn't fail.
-  // The require() below DCEs when both flags are off. startsWith (not
-  // includes) and before the includes-checks below: defense-in-depth if
-  // the sanitizer were ever weakened.
-
   // Bash inputs!
-  if (param.text.includes('<bash-input>')) {
-    return <UserBashInputMessage addMargin={addMargin} param={param} />
+  if (text.includes('<bash-input>')) {
+    return <UserBashInputMessage addMargin={addMargin} param={strippedParam} />
   }
 
   // Slash commands/
-  if (param.text.includes(`<${COMMAND_MESSAGE_TAG}>`)) {
-    return <UserCommandMessage addMargin={addMargin} param={param} />
+  if (text.includes(`<${COMMAND_MESSAGE_TAG}>`)) {
+    return <UserCommandMessage addMargin={addMargin} param={strippedParam} />
   }
 
-  if (param.text.includes('<user-memory-input>')) {
-    return <UserMemoryInputMessage addMargin={addMargin} text={param.text} />
+  if (text.includes('<user-memory-input>')) {
+    return <UserMemoryInputMessage addMargin={addMargin} text={text} />
   }
 
   // Teammate messages - only check when swarms enabled
   if (
     isAgentSwarmsEnabled() &&
-    param.text.includes(`<${TEAMMATE_MESSAGE_TAG}`)
+    text.includes(`<${TEAMMATE_MESSAGE_TAG}`)
   ) {
     return (
       <UserTeammateMessage
         addMargin={addMargin}
-        param={param}
+        param={strippedParam}
         isTranscriptMode={isTranscriptMode}
       />
     )
   }
 
   // Task notifications (agent completions, bash completions, etc.)
-  if (param.text.includes(`<${TASK_NOTIFICATION_TAG}`)) {
-    return <UserAgentNotificationMessage addMargin={addMargin} param={param} />
+  if (text.includes(`<${TASK_NOTIFICATION_TAG}`)) {
+    return (
+      <UserAgentNotificationMessage addMargin={addMargin} param={strippedParam} />
+    )
   }
 
   // MCP resource and polling update notifications
   if (
-    param.text.includes('<mcp-resource-update') ||
-    param.text.includes('<mcp-polling-update')
+    text.includes('<mcp-resource-update') ||
+    text.includes('<mcp-polling-update')
   ) {
-    return <UserResourceUpdateMessage addMargin={addMargin} param={param} />
+    return (
+      <UserResourceUpdateMessage addMargin={addMargin} param={strippedParam} />
+    )
   }
-
-  // Fork child's first message: collapse the rules/format boilerplate, show
-  // only the directive. FORK_BOILERPLATE_TAG is inlined so the import doesn't
-  // ship in external builds where false is false.
-
-  // Cross-session UDS message (from another Claude session's SendMessage).
-  // CROSS_SESSION_MESSAGE_TAG is inlined so the import doesn't ship in
-  // external builds where false is false.
 
   // Inbound channel message (MCP server push).
   if (feature('KAIROS_CHANNELS')) {
-    if (param.text.includes('<channel source="')) {
+    if (text.includes(`<${CHANNEL_TAG} source="`)) {
       /* eslint-disable @typescript-eslint/no-require-imports */
       const { UserChannelMessage } =
         require('./UserChannelMessage.js') as typeof import('./UserChannelMessage.js')
       /* eslint-enable @typescript-eslint/no-require-imports */
-      return <UserChannelMessage addMargin={addMargin} param={param} />
+      return <UserChannelMessage addMargin={addMargin} param={strippedParam} />
     }
   }
 
-  // User prompts>
+  // Plain user prompt
   return (
     <UserPromptMessage
       addMargin={addMargin}
-      param={param}
+      param={strippedParam}
       isTranscriptMode={isTranscriptMode}
       timestamp={timestamp}
     />

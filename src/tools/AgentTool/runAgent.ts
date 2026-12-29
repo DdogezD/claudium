@@ -488,7 +488,6 @@ export async function* runAgent({
           toolUseContext,
           resolvedAgentModel,
           additionalWorkingDirectories,
-          resolvedTools,
         ),
       )
 
@@ -875,9 +874,7 @@ async function getAgentSystemPrompt(
   toolUseContext: Pick<ToolUseContext, 'options'>,
   resolvedAgentModel: string,
   additionalWorkingDirectories: string[],
-  resolvedTools: readonly Tool[],
 ): Promise<string[]> {
-  const enabledToolNames = new Set(resolvedTools.map(t => t.name))
   try {
     const agentPrompt = agentDefinition.getSystemPrompt({ toolUseContext })
     const prompts = [agentPrompt]
@@ -886,14 +883,12 @@ async function getAgentSystemPrompt(
       prompts,
       resolvedAgentModel,
       additionalWorkingDirectories,
-      enabledToolNames,
     )
   } catch (_error) {
     return enhanceSystemPromptWithEnvDetails(
       [DEFAULT_AGENT_PROMPT],
       resolvedAgentModel,
       additionalWorkingDirectories,
-      enabledToolNames,
     )
   }
 }

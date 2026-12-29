@@ -26,7 +26,6 @@ import { TeammateMessageContent } from './UserTeammateMessage.js'
 import { isShutdownApproved } from '../../utils/teammateMailbox.js'
 import { CtrlOToExpand } from '../CtrlOToExpand.js'
 import { FilePathLink } from '../FilePathLink.js'
-import { feature } from 'bun:bundle'
 import { useSelectedMessageBg } from '../messageActions.js'
 
 type Props = {
@@ -125,11 +124,7 @@ export function AttachmentMessage({
     )
   }
 
-  // skill_discovery rendered here (not in the switch) so the 'skill_discovery'
-  // string literal stays inside a feature()-guarded block. A case label can't
-  // be conditionally eliminated; an if-body can.
-
-  // eslint-disable-next-line @typescript-eslint/switch-exhaustiveness-check -- teammate_mailbox/skill_discovery handled before switch
+  // eslint-disable-next-line @typescript-eslint/switch-exhaustiveness-check -- teammate_mailbox handled before switch
   switch (attachment.type) {
     case 'directory':
       return (
@@ -275,6 +270,36 @@ export function AttachmentMessage({
         typeof attachment.prompt === 'string'
           ? attachment.prompt
           : getContentText(attachment.prompt) || ''
+      const origin = attachment.origin ??
+        (attachment.commandMode === 'task-notification'
+          ? ({ kind: 'task-notification' } as const)
+          : undefined)
+      // Channel pushes are isMeta but render in the transcript. Render them
+      // even when the dev feature gate is off so transcripts recorded with
+      // channels enabled stay readable.
+      if (origin?.kind === 'channel') {
+        /* eslint-disable @typescript-eslint/no-require-imports */
+        const { UserChannelMessage } =
+          require('./UserChannelMessage.js') as typeof import('./UserChannelMessage.js')
+        /* eslint-enable @typescript-eslint/no-require-imports */
+        return (
+          <UserChannelMessage
+            addMargin={addMargin}
+            param={{ text, type: 'text' }}
+          />
+        )
+      }
+      // Coordinator/task notifications and other system-injected commands
+      // are model-facing only; never render them as user bubbles.
+      if (origin !== undefined || attachment.isMeta) {
+        return null
+      }
+      if (
+        attachment.commandMode !== undefined &&
+        attachment.commandMode !== 'prompt'
+      ) {
+        return null
+      }
       const hasImages =
         attachment.imagePasteIds && attachment.imagePasteIds.length > 0
       return (
@@ -427,12 +452,11 @@ export function AttachmentMessage({
       // a case) or render nothing (add to the array). Messages.tsx pre-filters
       // these so this branch is defense-in-depth for other render paths.
       //
-      // skill_discovery and teammate_mailbox are handled BEFORE the switch in
-      // runtime-gated blocks (feature() / isAgentSwarmsEnabled()) that TS can't
-      // narrow through — excluded here via type union (compile-time only, no emit).
+      // teammate_mailbox is handled BEFORE the switch in an
+      // isAgentSwarmsEnabled() block that TS can't narrow through — excluded
+      // here via type union (compile-time only, no emit).
       attachment.type satisfies
         | NullRenderingAttachmentType
-        | 'skill_discovery'
         | 'teammate_mailbox'
       return null
   }

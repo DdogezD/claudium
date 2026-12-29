@@ -15,7 +15,7 @@
   "scripts": {
     "build": "bun run ./scripts/build.ts",
     "compile": "bun run ./scripts/build.ts --compile",
-    "dev": "bun run ./src/entrypoints/cli.tsx"
+    "dev": "bun run --feature=KAIROS_BRIEF --feature=KAIROS_CHANNELS ./src/entrypoints/cli.tsx"
   },
   "dependencies": {
     "@alcalzone/ansi-tokenize": "^0.4.0",
