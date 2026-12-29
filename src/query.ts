@@ -1260,6 +1260,19 @@ async function* queryLoop(
       // real response — hooks evaluating it create a death spiral:
       // error → hook blocking → retry → error → …
       if (lastMessage?.isApiErrorMessage) {
+        if (!toolUseContext.agentId) {
+          const { getActiveGoal, pauseGoal, goalKindLabel } = await import(
+            './services/goal/goalState.js'
+          )
+          const activeGoal = getActiveGoal()
+          if (activeGoal) {
+            pauseGoal(undefined, 'stopped after model API error')
+            yield createSystemMessage(
+              `${goalKindLabel(activeGoal) === 'plan' ? 'Plan' : 'Goal'} paused: stopped after a model API error. Run /goal resume once the model is responding.`,
+              'warning',
+            )
+          }
+        }
         void executeStopFailureHooks(lastMessage, toolUseContext)
         return { reason: 'completed' }
       }

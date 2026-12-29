@@ -16,7 +16,8 @@ import {
   getAssistantMessageText,
   getUserMessageText,
 } from '../../utils/messages.js'
-import { getSmallFastModel } from '../../utils/model/model.js'
+import { modelSupportsStructuredOutputs } from '../../utils/betas.js'
+import { getMainLoopModel, getSmallFastModel } from '../../utils/model/model.js'
 import { asSystemPrompt } from '../../utils/systemPromptType.js'
 import { isTeammate } from '../../utils/teammate.js'
 import { queryModelWithoutStreaming } from '../api/claude.js'
@@ -34,7 +35,9 @@ import {
 } from './goalState.js'
 import { getSessionId } from '../../bootstrap/state.js'
 
-const GOAL_CHECK_TIMEOUT_MS = 30_000
+// Generous budget: long-context sessions on custom providers (e.g. 700k+ tokens)
+// regularly take longer than 30s for the checker turn to come back.
+const GOAL_CHECK_TIMEOUT_MS = 90_000
 const RECENT_MESSAGE_WINDOW = 20
 const MAX_MESSAGE_CHARS = 2_000
 const MAX_TRANSCRIPT_CHARS = 12_000
@@ -108,10 +111,9 @@ ${buildTranscript(messages)}
 Is the goal condition met?`
 }
 
-function parseGoalCheckResponse(text: string): GoalCheckResult | null {
-  const json = safeParseJSON(text, false)
-  if (!json || typeof json !== 'object' || Array.isArray(json)) return null
-  const record = json as Record<string, unknown>
+function parseGoalCheckRecord(value: unknown): GoalCheckResult | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null
+  const record = value as Record<string, unknown>
   if (typeof record.ok !== 'boolean') return null
   const reason =
     typeof record.reason === 'string' && record.reason.trim()
@@ -121,6 +123,72 @@ function parseGoalCheckResponse(text: string): GoalCheckResult | null {
     return reason ? { ok: true, reason } : { ok: true }
   }
   return { ok: false, reason: reason ?? 'The condition is not met yet.' }
+}
+
+/**
+ * Parse the checker's verdict. Non-Claude models (and third-party proxies
+ * that ignore output_config.format) often wrap JSON in markdown fences or
+ * add a sentence before/after it — extract the JSON object instead of
+ * rejecting those responses as invalid.
+ */
+export function parseGoalCheckResponse(text: string): GoalCheckResult | null {
+  const trimmed = text.trim()
+  const direct = safeParseJSON(trimmed, false)
+  if (direct !== null) {
+    const parsed = parseGoalCheckRecord(direct)
+    if (parsed) return parsed
+  }
+
+  // Strip markdown code fences if present.
+  const fenced = /```(?:json)?\s*([\s\S]*?)```/i.exec(trimmed)
+  if (fenced?.[1]) {
+    const inner = safeParseJSON(fenced[1].trim(), false)
+    const parsed = parseGoalCheckRecord(inner)
+    if (parsed) return parsed
+  }
+
+  // Fallback: scan for a balanced {...} object containing "ok".
+  for (
+    let start = trimmed.indexOf('{');
+    start !== -1;
+    start = trimmed.indexOf('{', start + 1)
+  ) {
+    let depth = 0
+    let inString = false
+    let escaped = false
+    for (let i = start; i < trimmed.length; i++) {
+      const ch = trimmed[i]!
+      if (inString) {
+        if (escaped) escaped = false
+        else if (ch === '\\') escaped = true
+        else if (ch === '"') inString = false
+        continue
+      }
+      if (ch === '"') inString = true
+      else if (ch === '{') depth++
+      else if (ch === '}') {
+        depth--
+        if (depth === 0) {
+          const candidate = safeParseJSON(trimmed.slice(start, i + 1), false)
+          const parsed = parseGoalCheckRecord(candidate)
+          if (parsed) return parsed
+          break
+        }
+      }
+    }
+  }
+  return null
+}
+
+/**
+ * Resolve the model for the completion checker. Prefer the user's configured
+ * small/fast model when it's a real provider model name; if the main session
+ * model is a provider-prefixed custom model (e.g. qoder/kimi-...) and no
+ * subagent small-fast model is configured, fall back to the main session model
+ * so we don't send a Claude-specific model ID that the custom provider rejects.
+ */
+function resolveGoalCheckModel(): string {
+  return getSmallFastModel() || getMainLoopModel()
 }
 
 /**
@@ -145,6 +213,26 @@ export async function checkGoalCompletion({
     { timeoutMs: GOAL_CHECK_TIMEOUT_MS },
   )
 
+  const model = resolveGoalCheckModel()
+  // Only request strict json_schema output when the model supports Anthropic's
+  // structured-outputs feature. Third-party providers (Kimi, DeepSeek, Qwen, …)
+  // reject or misbehave on output_config.format; our parser extracts JSON from
+  // fences/plain text for them.
+  const outputFormat = modelSupportsStructuredOutputs(model)
+    ? ({
+        type: 'json_schema' as const,
+        schema: {
+          type: 'object',
+          properties: {
+            ok: { type: 'boolean' },
+            reason: { type: 'string' },
+          },
+          required: ['ok'],
+          additionalProperties: false,
+        },
+      } as const)
+    : undefined
+
   try {
     const response = await queryModelWithoutStreaming({
       messages: [
@@ -158,7 +246,7 @@ export async function checkGoalCompletion({
       signal: combinedSignal,
       options: {
         getToolPermissionContext: async () => getEmptyToolPermissionContext(),
-        model: getSmallFastModel(),
+        model,
         toolChoice: undefined,
         isNonInteractiveSession: true,
         hasAppendSystemPrompt: false,
@@ -166,18 +254,7 @@ export async function checkGoalCompletion({
         querySource: 'goal_check',
         mcpTools: [],
         skipCacheWrite: true,
-        outputFormat: {
-          type: 'json_schema',
-          schema: {
-            type: 'object',
-            properties: {
-              ok: { type: 'boolean' },
-              reason: { type: 'string' },
-            },
-            required: ['ok'],
-            additionalProperties: false,
-          },
-        },
+        ...(outputFormat ? { outputFormat } : {}),
       },
     })
 
@@ -249,14 +326,34 @@ function limitReachedMessage(
   )
 }
 
+function isUserInterruptReason(reason: unknown): boolean {
+  return reason === 'user-cancel' || reason === 'interrupt'
+}
+
 function abortOutcome(
-  _sessionId: string,
-  _signal?: AbortSignal,
+  sessionId: string,
+  signal?: AbortSignal,
 ): GoalStopCheckOutcome {
-  // Stopping the current turn (Esc / Ctrl+C / backgrounding) must not clear
-  // or pause the goal: the goal stays active and the next user message
-  // resumes work toward it.
-  return { systemMessages: [], preventContinuation: true }
+  // Backgrounding moves the turn to the background — keep the goal active so
+  // background task completions / next turns keep working toward it.
+  if (signal?.aborted && !isUserInterruptReason(signal.reason)) {
+    return { systemMessages: [], preventContinuation: true }
+  }
+
+  // User pressed Esc / Ctrl+C: the loop really stops now, so mark the goal
+  // paused (instead of leaving it "running" while the session sits idle).
+  pauseGoal(sessionId, 'interrupted by user')
+  const goal = getGoal(sessionId)
+  const name = goal ? goalKindName(goal) : 'Goal'
+  return {
+    systemMessages: [
+      createSystemMessage(
+        `${name} paused: interrupted by user. Run /goal resume to continue.`,
+        'info',
+      ),
+    ],
+    preventContinuation: true,
+  }
 }
 
 /**
@@ -266,8 +363,10 @@ function abortOutcome(
  * - Goal met: marks it completed and emits a system message, allowing stop.
  * - Goal not met: emits a meta user message that blocks stop and gives the
  *   model guidance for the next turn.
- * - Limit reached / user abort / checker failure: pauses or skips without
- *   blocking, preventing runaway continuation loops.
+ * - User abort (Esc/Ctrl+C) / limit reached: marks the goal paused so the UI
+ *   label matches a stopped session. Backgrounding keeps it active.
+ * - Checker failure / timeout / unparseable response: emits a warning and lets
+ *   the turn end without blocking (goal stays active for the next turn).
  */
 export async function runGoalStopCheck({
   messages,
@@ -313,10 +412,7 @@ export async function runGoalStopCheck({
     logForDebugging(`[goal] checker threw: ${errorMessage(err)}`)
     return {
       systemMessages: [
-        createSystemMessage(
-          `Goal check failed: ${errorMessage(err)}`,
-          'warning',
-        ),
+        createSystemMessage(`Goal check failed: ${errorMessage(err)}`, 'warning'),
       ],
     }
   }
@@ -325,13 +421,19 @@ export async function runGoalStopCheck({
     return abortOutcome(sessionId, signal)
   }
   if (verdict.aborted) {
-    return abortOutcome(sessionId)
+    // A timeout inside checkGoalCompletion arrives as an aborted verdict with
+    // error set, or APIUserAbortError when the user cancelled. Only treat it
+    // as user-abort when the user's signal actually fired; otherwise continue.
+    if (signal?.aborted) return abortOutcome(sessionId, signal)
   }
 
   if (verdict.error) {
     return {
       systemMessages: [
-        createSystemMessage(`Goal check failed: ${verdict.error}`, 'warning'),
+        createSystemMessage(
+          `Goal check unavailable: ${verdict.error}`,
+          'warning',
+        ),
       ],
     }
   }

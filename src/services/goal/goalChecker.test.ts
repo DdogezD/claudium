@@ -5,6 +5,7 @@ import {
   buildGoalCheckPrompt,
   checkGoalCompletion,
   isGoalEligibleQuery,
+  parseGoalCheckResponse,
   runGoalStopCheck,
   type GoalChecker,
 } from './goalChecker.js'
@@ -191,7 +192,7 @@ describe('runGoalStopCheck', () => {
     expect(checker).toHaveBeenCalledTimes(2)
   })
 
-  test('does not call the checker or block after a user abort; goal stays active', async () => {
+  test('pauses the goal after a user abort (Esc/Ctrl+C) so status matches idle UI', async () => {
     setGoal('All tests pass', { sessionId: SESSION })
     const checker = mock(async (_: unknown) => ({ ok: false }))
     const controller = new AbortController()
@@ -205,21 +206,31 @@ describe('runGoalStopCheck', () => {
     expect(checker).not.toHaveBeenCalled()
     expect(outcome.blockingMessage).toBeUndefined()
     expect(outcome.preventContinuation).toBe(true)
-    expect(getGoal(SESSION)?.status).toBe('active')
+    expect(getGoal(SESSION)?.status).toBe('paused')
   })
 
-  test('reports a check failure without blocking', async () => {
-    setGoal('All tests pass', { sessionId: SESSION })
+  test('checker failure warns and stops without blocking or pausing the goal', async () => {
+    setGoal('All tests pass', { sessionId: SESSION, maxChecks: 5 })
     const outcome = await runGoalStopCheck({
       messages: assistantMessages(),
       sessionId: SESSION,
       checker: async () => ({ ok: false, error: 'API down' }),
     })
+    expect(outcome.preventContinuation).toBeUndefined()
     expect(outcome.blockingMessage).toBeUndefined()
     expect(outcome.systemMessages.map(m => m.content)).toEqual([
-      'Goal check failed: API down',
+      'Goal check unavailable: API down',
     ])
     expect(getGoal(SESSION)?.status).toBe('active')
+  })
+
+  test('parses verdicts wrapped in markdown fences or surrounding prose', () => {
+    expect(
+      parseGoalCheckResponse('```json\n{"ok": false, "reason": "tests red"}\n```'),
+    ).toEqual({ ok: false, reason: 'tests red' })
+    expect(
+      parseGoalCheckResponse('Here is my verdict: {"ok": true, "reason": "done"} done.'),
+    ).toEqual({ ok: true, reason: 'done' })
   })
 
   test('backgrounding keeps the goal active', async () => {
