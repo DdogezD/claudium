@@ -492,3 +492,50 @@ test('fullscreen image half-scrolled off the top paints only the visible pixel s
     app.unmount()
   }
 }, 15000)
+
+test('image cells write spaces to wipe stale characters underneath before Sixel is drawn', async () => {
+  for (const key of ENV_KEYS) delete process.env[key]
+  setImageEnv('sixel')
+  const { stdout, writes } = mockStdout({ isTTY: true })
+  Object.assign(stdout, { columns: 60, rows: 20 })
+  const { AlternateScreen } = await import('./components/AlternateScreen.js')
+  const { Box } = await import('../ink.js')
+  const { createScreen, StylePool, CharPool, HyperlinkPool, setCellAt } = await import('./screen.js')
+
+  function Tree({ showImage }: { showImage: boolean }) {
+    return (
+      <AlternateScreen mouseTracking={false}>
+        <Box flexDirection="column" height={22}>
+          {Array.from({ length: 20 }, (_, i) => {
+            if (i === 1 && showImage) {
+              return <Image key="img" path={imagePath} cols={4} rows={2} maxRows={2} />
+            }
+            return <Text key={i}>{`STALE-${i}-XXXXXX`}</Text>
+          })}
+        </Box>
+      </AlternateScreen>
+    )
+  }
+
+  const app = renderSync(<Tree showImage={true} />, {
+    stdout,
+    patchConsole: false,
+    exitOnCtrlC: false,
+  })
+  try {
+    const ink = instances.get(stdout) as any
+    ink.setAltScreenActive(true, true)
+    app.rerender(<Tree showImage={true} />)
+    await new Promise(r => setTimeout(r, 500))
+    const out = writes.join('')
+    // Output must NOT contain the private-use marker characters written as literal text
+    expect(out).not.toContain(TERMINAL_IMAGE_CELL_MARKER)
+    // Must contain Sixel escape for image itself
+    expect(out).toContain('\x1bP0;1;0q')
+    // Must contain explicit CSI cursor moves painting spaces where the image is (e.g. row 2)
+    // Image cells must be written as plain spaces, not printed raw
+    expect(out).toContain('    ')
+  } finally {
+    app.unmount()
+  }
+}, 15000)

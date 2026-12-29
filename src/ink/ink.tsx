@@ -761,7 +761,7 @@ export default class Ink {
       : '';
     this.needsImageLayerRedraw = false;
     if (imageLayer) {
-      // Insert right before the trailing cursor parking if altScreen is active.
+      // Draw images after character writes, just before cursor parking.
       if (this.altScreenActive) {
         const parkIdx = optimized.indexOf(this.altScreenParkPatch);
         if (parkIdx !== -1) optimized.splice(parkIdx, 0, { type: 'stdout', content: imageLayer });
@@ -1463,10 +1463,26 @@ export default class Ink {
    * altScreenActive — clicks only make sense with a fixed viewport where
    * nodeCache rects map 1:1 to terminal cells (no scrollback offset).
    */
+  /**
+   * True when a screen row has visible content (non-space glyphs or styled
+   * background fill such as an expanded item's gray background). Used by
+   * contentOnlyHit="row" so spaces inside a row and gray background areas
+   * remain clickable while blank separator rows are ignored.
+   */
+  private rowHasVisibleContent(row: number): boolean {
+    const screen = this.frontFrame.screen;
+    if (row < 0 || row >= screen.height) return false;
+    for (let col = 0; col < screen.width; col++) {
+      if (!isBlankCellAt(screen, col, row)) return true;
+      const cell = cellAt(screen, col, row);
+      if (cell && cell.styleId !== screen.emptyStyleId) return true;
+    }
+    return false;
+  }
   dispatchClick(col: number, row: number): boolean {
     if (!this.altScreenActive) return false;
     const hasContent = !isBlankCellAt(this.frontFrame.screen, col, row);
-    return dispatchClick(this.rootNode, col, row, hasContent);
+    return dispatchClick(this.rootNode, col, row, hasContent, this.rowHasVisibleContent(row));
   }
   dispatchRightClick(col: number, row: number): boolean {
     if (!this.altScreenActive) return false;
@@ -1476,7 +1492,7 @@ export default class Ink {
   dispatchHover(col: number, row: number): void {
     if (!this.altScreenActive) return;
     const hasContent = !isBlankCellAt(this.frontFrame.screen, col, row);
-    dispatchHover(this.rootNode, col, row, this.hoveredNodes, hasContent);
+    dispatchHover(this.rootNode, col, row, this.hoveredNodes, hasContent, this.rowHasVisibleContent(row));
   }
   /**
    * Clear all hover state, firing onMouseLeave for currently hovered nodes.

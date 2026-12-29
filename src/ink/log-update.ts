@@ -361,10 +361,11 @@ export class LogUpdate {
       // cells vacated by a removed image to the image layer's background
       // erase so stray single spaces don't punch holes before a redraw.
       // In alt-screen, visible image cells are painted by the graphics layer
-      // after the char diff via absolute CUP. Cells vacated by a moved or
-      // hidden image are normalized to plain spaces on the Screen and flow
-      // through the normal char diff (overwriting stale pixels).
-      if (altScreen && added && isImageCellChar(added.char)) return
+      // after the char diff via absolute CUP. Emit a plain space (with the
+      // image cell's default background) instead of the placeholder token so
+      // stale characters/pixels underneath are wiped clean — Sixel transparent
+      // pixels and partial trailing pixel columns must never expose old text.
+      // Unchanged images stay identical in the diff and are not rewritten.
 
       // Skip empty cells that don't need to overwrite existing content.
       // This prevents writing trailing spaces that would cause unnecessary
@@ -385,6 +386,9 @@ export class LogUpdate {
       moveCursorTo(screen, x, y)
 
       if (added) {
+        if (altScreen && isImageCellChar(added.char)) {
+          added = { ...added, char: ' ' }
+        }
         const targetHyperlink = added.hyperlink
         currentHyperlink = transitionHyperlink(
           screen.diff,
