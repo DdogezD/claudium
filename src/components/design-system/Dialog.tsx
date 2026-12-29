@@ -177,6 +177,7 @@ export function Dialog({
   const body =
     scrollable && insideModal && modalScrollRef && !insideScrollArea ? (
       <ScrollBox
+        startAtTop
         ref={modalScrollRef}
         flexDirection="column"
         flexShrink={1}

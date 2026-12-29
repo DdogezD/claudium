@@ -58,10 +58,14 @@ export function decodeScrollCapabilities(code: number): ScrollCapabilities {
 export function useScrollCapabilities(
   scrollRef?: RefObject<ScrollBoxHandle | null> | null,
 ): ScrollCapabilities {
+  // Depend on scrollRef.current (not just the ref object): on the first commit
+  // modal/scroll refs are still null during render, and attaching them later
+  // must re-subscribe to the real handle — otherwise useSyncExternalStore stays
+  // attached to nothing forever and scroll hints never appear.
+  const handle = scrollRef?.current ?? null
   const subscribe = useCallback(
-    (listener: () => void) =>
-      scrollRef?.current?.subscribe(listener) ?? (() => {}),
-    [scrollRef],
+    (listener: () => void) => handle?.subscribe(listener) ?? (() => {}),
+    [handle],
   )
   const code = useSyncExternalStore(subscribe, () =>
     scrollCapabilitiesCode(scrollRef?.current),

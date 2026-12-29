@@ -75,6 +75,8 @@ export type ScrollBoxProps = Except<Styles, 'textWrap' | 'overflow' | 'overflowX
    * grows. Unset manually via scrollTo/scrollBy to break the stickiness.
    */
   stickyScroll?: boolean;
+  /** When true, do NOT auto-follow to bottom on the initial transition from empty/short loading content (dialogs should open at top). */
+  startAtTop?: boolean;
 };
 
 /**
@@ -91,6 +93,7 @@ function ScrollBox({
   children,
   ref,
   stickyScroll,
+  startAtTop,
   ...style
 }: PropsWithChildren<ScrollBoxProps>): React.ReactNode {
   const domRef = useRef<DOMElement>(null);
@@ -261,6 +264,8 @@ function ScrollBox({
     overflowY: 'scroll'
   }} {...stickyScroll ? {
     stickyScroll: true
+  } : {}} {...startAtTop ? {
+    startAtTop: true
   } : {}}>
       <Box flexDirection="column" flexGrow={1} flexShrink={0} width="100%">
         {children}
