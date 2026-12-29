@@ -338,21 +338,24 @@ function PromptInput({
   const [previousModeBeforeAuto, setPreviousModeBeforeAuto] = useState<PermissionMode | null>(null);
   const autoModeOptInTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
-  // Check if cursor is on the first line of input
-  const isCursorOnFirstLine = useMemo(() => {
-    const firstNewlineIndex = input.indexOf('\n');
-    if (firstNewlineIndex === -1) {
-      return true; // No newlines, cursor is always on first line
-    }
-    return cursorOffset <= firstNewlineIndex;
-  }, [input, cursorOffset]);
-  const isCursorOnLastLine = useMemo(() => {
-    const lastNewlineIndex = input.lastIndexOf('\n');
-    if (lastNewlineIndex === -1) {
-      return true; // No newlines, cursor is always on last line
-    }
-    return cursorOffset > lastNewlineIndex;
-  }, [input, cursorOffset]);
+  const {
+    columns,
+    rows
+  } = useTerminalSize();
+  const textInputColumns = columns - 3;
+
+  // Check if cursor is on the first/last WRAPPED line so long paragraphs that
+  // soft-wrap into many rows can still move the caret with ↑/↓ instead of
+  // jumping history on every press.
+  const { isCursorOnFirstLine, isCursorOnLastLine } = useMemo(() => {
+    const c = Cursor.fromText(input, textInputColumns, cursorOffset);
+    const { line } = c.getPosition();
+    const lineCount = c.measuredText.getWrappedText().length;
+    return {
+      isCursorOnFirstLine: line === 0,
+      isCursorOnLastLine: line >= lineCount - 1
+    };
+  }, [input, textInputColumns, cursorOffset]);
 
   // Derive team info from teamContext (no filesystem I/O needed)
   // A session can only lead one team at a time
@@ -763,7 +766,10 @@ function PromptInput({
     if (atHistoryBottom && onJumpToBottom?.()) {
       return;
     }
-    if (atHistoryBottom && footerItems.length > 0) {
+    // Only enter footer pill selection when the input is empty — auto-selecting
+    // a pill with a non-empty draft steals focus from TextInput so subsequent
+    // ↑/↓ trigger footer actions (e.g. opening TasksDialog) instead of caret moves.
+    if (atHistoryBottom && input.length === 0 && footerItems.length > 0) {
       const first = footerItems[0]!;
       selectFooterItem(first);
       if (first === 'tasks' && !getGlobalConfig().hasSeenTasksHint) {
@@ -1340,14 +1346,31 @@ function PromptInput({
     isActive: feature('HISTORY_PICKER') ? !isModalOverlayActive : false
   });
 
-  // Footer indicator navigation keybindings. ↑/↓ live here (not in
-  // handleHistoryUp/Down) because TextInput focus=false when a pill is
-  // selected — its useInput is inactive, so this is the only path.
+  // With a non-empty draft, ↑/↓ belong to caret movement — never navigate
+  // footer pills or open TasksDialog from ↓ (Enter still opens a selected
+  // pill via footer:openSelected). Pill selection with an empty input and
+  // explicit click → Enter flows keep their existing behavior.
   useKeybindings({
     'footer:up': () => {
+      if (input.length > 0) {
+        if (footerItemSelected) selectFooterItem(null);
+        const c = Cursor.fromText(input, textInputColumns, cursorOffset);
+        const moved = c.up();
+        const next = moved.equals(c) ? c.upLogicalLine() : moved;
+        if (!next.equals(c)) setCursorOffset(next.offset);
+        return;
+      }
       navigateFooter(-1, true);
     },
     'footer:down': () => {
+      if (input.length > 0) {
+        if (footerItemSelected) selectFooterItem(null);
+        const c = Cursor.fromText(input, textInputColumns, cursorOffset);
+        const moved = c.down();
+        const next = moved.equals(c) ? c.downLogicalLine() : moved;
+        if (!next.equals(c)) setCursorOffset(next.offset);
+        return;
+      }
       if (tasksSelected && !isTeammateMode) {
         setShowTasksDialog(true);
         selectFooterItem(null);
@@ -1527,12 +1550,6 @@ function PromptInput({
     }
   });
   const swarmBanner = useSwarmBanner();
-  const {
-    columns,
-    rows
-  } = useTerminalSize();
-  const textInputColumns = columns - 3;
-
   // POC: click-to-position-cursor. Mouse tracking is only enabled inside
   // <AlternateScreen>, so this is dormant in the normal main-screen REPL.
   // localCol/localRow are relative to the onClick Box's top-left; the Box
@@ -1715,7 +1732,7 @@ function PromptInput({
     onImagePaste,
     columns: textInputColumns,
     maxVisibleLines,
-    disableCursorMovementForUpDownKeys: suggestions.length > 0 || !!footerItemSelected,
+    disableCursorMovementForUpDownKeys: suggestions.length > 0,
     disableEscapeDoublePress: suggestions.length > 0,
     cursorOffset,
     onChangeCursorOffset: setCursorOffset,
