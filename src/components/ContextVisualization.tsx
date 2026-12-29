@@ -94,7 +94,7 @@ export function ContextVisualization({ data }: Props): React.ReactNode {
   )
 
   return (
-    <Box flexDirection="column">
+    <Box flexDirection="column" paddingLeft={1}>
       <Box flexDirection="row" gap={2}>
         {/* Fixed size grid */}
         <Box flexDirection="column" flexShrink={0}>
@@ -126,7 +126,7 @@ export function ContextVisualization({ data }: Props): React.ReactNode {
         </Box>
 
         {/* Legend to the right */}
-        <Box flexDirection="column" gap={0} flexShrink={0}>
+        <Box flexDirection="column" flexShrink={0}>
           <Text dimColor>
             {model} · {formatTokens(totalTokens)}/{formatTokens(rawMaxTokens)}{' '}
             tokens ({percentage}%)
@@ -149,8 +149,10 @@ export function ContextVisualization({ data }: Props): React.ReactNode {
 
             return (
               <Box key={index}>
-                <Text color={cat.color}>{symbol}</Text>
-                <Text> {displayName}: </Text>
+                <Box width={2} flexShrink={0}>
+                  <Text color={cat.color}>{symbol}</Text>
+                </Box>
+                <Text>{displayName}: </Text>
                 <Text dimColor>
                   {tokenDisplay} tokens ({percentDisplay})
                 </Text>
@@ -159,8 +161,10 @@ export function ContextVisualization({ data }: Props): React.ReactNode {
           })}
           {(categories.find(c => c.name === 'Free space')?.tokens ?? 0) > 0 && (
             <Box>
-              <Text dimColor>⛶</Text>
-              <Text> Free space: </Text>
+              <Box width={2} flexShrink={0}>
+                <Text dimColor>⛶</Text>
+              </Box>
+              <Text>Free space: </Text>
               <Text dimColor>
                 {formatTokens(
                   categories.find(c => c.name === 'Free space')?.tokens || 0,
@@ -178,8 +182,10 @@ export function ContextVisualization({ data }: Props): React.ReactNode {
           )}
           {autocompactCategory && autocompactCategory.tokens > 0 && (
             <Box>
-              <Text color={autocompactCategory.color}>⛝</Text>
-              <Text dimColor> {autocompactCategory.name}: </Text>
+              <Box width={2} flexShrink={0}>
+                <Text color={autocompactCategory.color}>⛝</Text>
+              </Box>
+              <Text dimColor>{autocompactCategory.name}: </Text>
               <Text dimColor>
                 {formatTokens(autocompactCategory.tokens)} tokens (
                 {((autocompactCategory.tokens / rawMaxTokens) * 100).toFixed(1)}
@@ -190,9 +196,9 @@ export function ContextVisualization({ data }: Props): React.ReactNode {
         </Box>
       </Box>
 
-      <Box flexDirection="column" marginTop={1}>
+      <Box flexDirection="column" marginTop={1} gap={1}>
         {mcpTools.length > 0 && (
-          <Box flexDirection="column" marginTop={1}>
+          <Box flexDirection="column">
             <Box>
               <Text bold>MCP tools</Text>
               <Text dimColor>
@@ -201,22 +207,23 @@ export function ContextVisualization({ data }: Props): React.ReactNode {
               </Text>
             </Box>
             {/* Show loaded tools first */}
-            {mcpTools.some(t => t.isLoaded) && (
-              <Box flexDirection="column" marginTop={1}>
-                <Text dimColor>Loaded</Text>
-                {mcpTools
-                  .filter(t => t.isLoaded)
-                  .map((tool, i) => (
-                    <Box key={i}>
-                      <Text>└ {tool.name}: </Text>
-                      <Text dimColor>{formatTokens(tool.tokens)} tokens</Text>
+            <Box flexDirection="column" marginTop={0} gap={1}>
+              {mcpTools.some(t => t.isLoaded) && (
+                <Box flexDirection="column" marginTop={0}>
+                  <Text dimColor>Loaded</Text>
+                  {mcpTools
+                    .filter(t => t.isLoaded)
+                    .map((tool, i) => (
+                      <Box key={i}>
+                        <Text>└ {tool.name}: </Text>
+                        <Text dimColor>{formatTokens(tool.tokens)} tokens</Text>
                     </Box>
                   ))}
               </Box>
             )}
             {/* Show available (deferred) tools */}
             {hasDeferredMcpTools && mcpTools.some(t => !t.isLoaded) && (
-              <Box flexDirection="column" marginTop={1}>
+              <Box flexDirection="column" marginTop={0}>
                 <Text dimColor>Available</Text>
                 {mcpTools
                   .filter(t => !t.isLoaded)
@@ -228,40 +235,46 @@ export function ContextVisualization({ data }: Props): React.ReactNode {
               </Box>
             )}
             {/* Show all tools normally when not deferred */}
-            {!hasDeferredMcpTools &&
-              mcpTools.map((tool, i) => (
-                <Box key={i}>
-                  <Text>└ {tool.name}: </Text>
-                  <Text dimColor>{formatTokens(tool.tokens)} tokens</Text>
-                </Box>
-              ))}
+            {!hasDeferredMcpTools && (
+              <Box flexDirection="column">
+                {mcpTools.map((tool, i) => (
+                  <Box key={i}>
+                    <Text>└ {tool.name}: </Text>
+                    <Text dimColor>{formatTokens(tool.tokens)} tokens</Text>
+                  </Box>
+                ))}
+              </Box>
+            )}
+            </Box>
           </Box>
         )}
 
         {agents.length > 0 && (
-          <Box flexDirection="column" marginTop={1}>
+          <Box flexDirection="column">
             <Box>
               <Text bold>Custom agents</Text>
               <Text dimColor> · /agents</Text>
             </Box>
-            {Array.from(groupBySource(agents).entries()).map(
-              ([sourceDisplay, sourceAgents]) => (
-                <Box key={sourceDisplay} flexDirection="column" marginTop={1}>
-                  <Text dimColor>{sourceDisplay}</Text>
-                  {sourceAgents.map((agent, i) => (
-                    <Box key={i}>
-                      <Text>└ {agent.agentType}: </Text>
-                      <Text dimColor>{formatTokens(agent.tokens)} tokens</Text>
+            <Box flexDirection="column" marginTop={0} gap={1}>
+              {Array.from(groupBySource(agents).entries()).map(
+                ([sourceDisplay, sourceAgents]) => (
+                  <Box key={sourceDisplay} flexDirection="column">
+                    <Text dimColor>{sourceDisplay}</Text>
+                    {sourceAgents.map((agent, i) => (
+                      <Box key={i}>
+                        <Text>└ {agent.agentType}: </Text>
+                        <Text dimColor>{formatTokens(agent.tokens)} tokens</Text>
                     </Box>
                   ))}
                 </Box>
               ),
             )}
+            </Box>
           </Box>
         )}
 
         {memoryFiles.length > 0 && (
-          <Box flexDirection="column" marginTop={1}>
+          <Box flexDirection="column">
             <Box>
               <Text bold>Memory files</Text>
               <Text dimColor> · /memory</Text>
@@ -282,24 +295,26 @@ export function ContextVisualization({ data }: Props): React.ReactNode {
         )}
 
         {skills && skills.tokens > 0 && (
-          <Box flexDirection="column" marginTop={1}>
+          <Box flexDirection="column">
             <Box>
               <Text bold>Skills</Text>
               <Text dimColor> · /skills</Text>
             </Box>
-            {Array.from(groupBySource(skills.skillFrontmatter).entries()).map(
-              ([sourceDisplay, sourceSkills]) => (
-                <Box key={sourceDisplay} flexDirection="column" marginTop={1}>
-                  <Text dimColor>{sourceDisplay}</Text>
-                  {sourceSkills.map((skill, i) => (
-                    <Box key={i}>
-                      <Text>└ {skill.name}: </Text>
-                      <Text dimColor>{formatTokens(skill.tokens)} tokens</Text>
+            <Box flexDirection="column" marginTop={0} gap={1}>
+              {Array.from(groupBySource(skills.skillFrontmatter).entries()).map(
+                ([sourceDisplay, sourceSkills]) => (
+                  <Box key={sourceDisplay} flexDirection="column">
+                    <Text dimColor>{sourceDisplay}</Text>
+                    {sourceSkills.map((skill, i) => (
+                      <Box key={i}>
+                        <Text>└ {skill.name}: </Text>
+                        <Text dimColor>{formatTokens(skill.tokens)} tokens</Text>
                     </Box>
                   ))}
                 </Box>
               ),
             )}
+            </Box>
           </Box>
         )}
 
