@@ -4,10 +4,13 @@ import {
   cancelHint,
   closeHint,
   exitHint,
+  isLeftArrowOccupied,
   orderHints,
   scrollHint,
   type HintKind,
 } from './DialogHints.js'
+import { claimKey } from '../../keybindings/keyOccupancy.js'
+import { setTextCursorActive } from '../../ink/text-cursor-state.js'
 
 type Item = { action: string; kind?: HintKind }
 
@@ -124,4 +127,22 @@ test('scrollHint defaults to arrow keys with a scroll label', () => {
     action: 'scroll',
     kind: 'scroll',
   })
+})
+
+test('isLeftArrowOccupied: an active text caret holds ←, an idle caret does not', () => {
+  const owner = {}
+  setTextCursorActive(owner, true)
+  try {
+    expect(isLeftArrowOccupied(null)).toBe(true)
+    expect(isLeftArrowOccupied(null, [], { caretIsIdle: true })).toBe(false)
+    // Runtime key claims still occupy ← even when the caret is idle.
+    const release = claimKey('left')
+    try {
+      expect(isLeftArrowOccupied(null, [], { caretIsIdle: true })).toBe(true)
+    } finally {
+      release()
+    }
+  } finally {
+    setTextCursorActive(owner, false)
+  }
 })

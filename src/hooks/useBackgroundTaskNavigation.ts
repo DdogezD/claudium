@@ -68,6 +68,12 @@ function stepTeammateSelection(
  */
 export function useBackgroundTaskNavigation(options?: {
   onOpenBackgroundTasks?: () => void
+  /**
+   * The prompt draft is empty: its caret does no editing, so ← stays
+   * available as the "return to team lead" back key while viewing a
+   * teammate. With a non-empty draft ← moves the caret instead.
+   */
+  inputIsEmpty?: boolean
 }): { handleKeyDown: (e: KeyboardEvent) => void } {
   const tasks = useAppState(s => s.tasks)
   const viewSelectionMode = useAppState(s => s.viewSelectionMode)
@@ -152,10 +158,13 @@ export function useBackgroundTaskNavigation(options?: {
     // - If teammate is running: abort current work only (stops current turn, teammate stays alive)
     // - If teammate is not running (completed/killed/failed): exit the view back to leader
     // ← also returns to team lead when the viewed teammate is done and ← is free.
+    // The input caret only holds ← when there is a draft to edit.
     if (
       e.key === 'left' &&
       viewSelectionMode === 'viewing-agent' &&
-      !isLeftArrowOccupied(keybindingContext)
+      !isLeftArrowOccupied(keybindingContext, [], {
+        caretIsIdle: options?.inputIsEmpty ?? false,
+      })
     ) {
       const task = viewingAgentTaskId ? tasks[viewingAgentTaskId] : undefined
       if (!task || !isInProcessTeammateTask(task) || task.status !== 'running') {

@@ -55,6 +55,7 @@ afterEach(() => {
 
 type InkLike = {
   setAltScreenActive(active: boolean, mouseTracking?: boolean): void
+  dispatchClick(col: number, row: number): boolean
   frontFrame: {
     screen: {
       width: number
@@ -116,6 +117,29 @@ function makeAgentTask(id: string) {
     pendingMessages: [],
     retain: false,
     diskLoaded: false,
+  } as never
+}
+
+function makeTeammateTask(id: string, agentName: string) {
+  return {
+    ...createTaskStateBase(id, 'in_process_teammate', `teammate ${agentName}`),
+    type: 'in_process_teammate',
+    status: 'running',
+    identity: {
+      agentId: `${agentName}@team`,
+      agentName,
+      teamName: 'team',
+      planModeRequired: false,
+      parentSessionId: 'parent',
+    },
+    prompt: 'do work',
+    awaitingPlanApproval: false,
+    permissionMode: 'default',
+    pendingUserMessages: [],
+    isIdle: false,
+    shutdownRequested: false,
+    lastReportedToolCount: 0,
+    lastReportedTokenCount: 0,
   } as never
 }
 
@@ -326,6 +350,59 @@ test('down arrow selects the merged pill once and second down opens tasks', asyn
     await settle(150)
     expect(view.openedDialogs).toEqual([true])
     expect(view.store.getState().footerSelection).toBe(null)
+  } finally {
+    view.app.unmount()
+  }
+}, 15_000)
+
+// Mouse mirrors the keyboard two-step (↓ selects, Enter opens): the first
+// click on the merged pill only selects it, the second opens the dialog.
+test('first click on the merged pill selects it, second click opens the dialog', async () => {
+  const view = mountPromptInput({
+    'agent-1': makeAgentTask('agent-1'),
+    'agent-2': makeAgentTask('agent-2'),
+  })
+  try {
+    const lines = await firstPaint(view)
+    const row = lines.findIndex(line => line.includes('2 agents running'))
+    expect(row).toBeGreaterThanOrEqual(0)
+    const col = lines[row]!.indexOf('2 agents running')
+
+    expect(view.ink.dispatchClick(col, row)).toBe(true)
+    await settle(150)
+    expect(view.store.getState().footerSelection).toBe('tasks')
+    expect(view.openedDialogs.length).toBe(0)
+
+    expect(view.ink.dispatchClick(col, row)).toBe(true)
+    await settle(150)
+    expect(view.openedDialogs).toEqual([true])
+    expect(view.store.getState().footerSelection).toBe(null)
+  } finally {
+    view.app.unmount()
+  }
+}, 15_000)
+
+// Same two-step for teammate pills: first click selects the agent row,
+// second click enters the teammate view.
+test('first click on a teammate pill selects it, second click enters the view', async () => {
+  const view = mountPromptInput({
+    'tm-1': makeTeammateTask('tm-1', 'alice'),
+  })
+  try {
+    const lines = await firstPaint(view)
+    const row = lines.findIndex(line => line.includes('@alice'))
+    expect(row).toBeGreaterThanOrEqual(0)
+    const col = lines[row]!.indexOf('@alice')
+
+    expect(view.ink.dispatchClick(col, row)).toBe(true)
+    await settle(150)
+    expect(view.store.getState().footerSelection).toBe('tasks')
+    expect(view.store.getState().viewingAgentTaskId).toBeUndefined()
+
+    expect(view.ink.dispatchClick(col, row)).toBe(true)
+    await settle(150)
+    expect(view.store.getState().viewingAgentTaskId).toBe('tm-1')
+    expect(view.store.getState().viewSelectionMode).toBe('viewing-agent')
   } finally {
     view.app.unmount()
   }

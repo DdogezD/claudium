@@ -51,6 +51,10 @@ type Props = {
   onOpenTasksDialog?: (taskId?: string) => void;
   onToggleHelp?: () => void;
   onOpenContextMenu?: () => void;
+  /** Empty draft: the caret does no editing, so ← stays a back key in teammate view. */
+  inputIsEmpty?: boolean;
+  /** Select the tasks pill at an agent row (first click of the two-step mouse path). */
+  onSelectAgentPill?: (agentIndex: number) => void;
 };
 function PromptInputFooter({
   apiKeyStatus,
@@ -81,7 +85,9 @@ function PromptInputFooter({
   historyFailedMatch,
   onOpenTasksDialog,
   onToggleHelp,
-  onOpenContextMenu
+  onOpenContextMenu,
+  inputIsEmpty,
+  onSelectAgentPill
 }: Props): ReactNode {
   const settings = useSettings();
   const {
@@ -127,7 +133,7 @@ function PromptInputFooter({
   return <>
       <Box flexDirection={isNarrow ? 'column' : 'row'} justifyContent={isNarrow ? 'flex-start' : 'space-between'} paddingX={2} gap={isNarrow ? 0 : 1}>
         <Box flexDirection="column" flexShrink={isNarrow ? 0 : 1}>
-          <PromptInputFooterLeftSide exitMessage={exitMessage} vimMode={vimMode} mode={mode} toolPermissionContext={toolPermissionContext} suppressHint={suppressHint} isLoading={isLoading} tasksSelected={pillSelected} teamsSelected={teamsSelected} teammateFooterIndex={teammateFooterIndex} tmuxSelected={tmuxSelected} isPasting={isPasting} isSearching={isSearching} historyQuery={historyQuery} setHistoryQuery={setHistoryQuery} historyFailedMatch={historyFailedMatch} onOpenTasksDialog={onOpenTasksDialog} onToggleHelp={onToggleHelp} />
+          <PromptInputFooterLeftSide exitMessage={exitMessage} vimMode={vimMode} mode={mode} toolPermissionContext={toolPermissionContext} suppressHint={suppressHint} isLoading={isLoading} tasksSelected={pillSelected} teamsSelected={teamsSelected} teammateFooterIndex={teammateFooterIndex} tmuxSelected={tmuxSelected} isPasting={isPasting} isSearching={isSearching} historyQuery={historyQuery} setHistoryQuery={setHistoryQuery} historyFailedMatch={historyFailedMatch} onOpenTasksDialog={onOpenTasksDialog} onToggleHelp={onToggleHelp} inputIsEmpty={inputIsEmpty} onSelectAgentPill={onSelectAgentPill} />
           {mode === 'prompt' && !isShort && !exitMessage.show && !isPasting && statusLineShouldDisplay(settings) && <StatusLine messagesRef={messagesRef} lastAssistantMessageId={lastAssistantMessageId} vimMode={vimMode} />}
         </Box>
         <Box flexShrink={1} flexDirection="column" alignItems={isNarrow ? 'flex-start' : 'flex-end'}>

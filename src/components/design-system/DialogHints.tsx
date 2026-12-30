@@ -57,6 +57,15 @@ export type HintEntry = HintSpec | false | null | undefined
 
 const LEFT_KEY = 'left'
 
+type LeftArrowOccupiedOptions = {
+  /**
+   * The caller knows the focused input has no draft (empty), so its caret
+   * does no editing work and must not hold ← (e.g. ← returns to the team
+   * lead while viewing a teammate with an empty steering input).
+   */
+  caretIsIdle?: boolean
+}
+
 /**
  * Whether ← is currently claimed by another action (Tabs, ModelPicker,
  * Footer, Attachments, DiffDialog, ...) or a focused text input is editing.
@@ -65,8 +74,13 @@ const LEFT_KEY = 'left'
 export function isLeftArrowOccupied(
   keybindingContext: ReturnType<typeof useOptionalKeybindingContext>,
   extraContexts: KeybindingContextName[] = [],
+  options?: LeftArrowOccupiedOptions,
 ): boolean {
-  if (hasActiveTextCursor() || isKeyClaimed(LEFT_KEY)) return true
+  if (
+    (!options?.caretIsIdle && hasActiveTextCursor()) ||
+    isKeyClaimed(LEFT_KEY)
+  )
+    return true
   if (!keybindingContext) return false
   return keybindingContext.isKeystrokeOccupied(LEFT_KEY, extraContexts)
 }
@@ -78,12 +92,13 @@ export function isLeftArrowOccupied(
  */
 export function useLeftArrowOccupied(
   extraContexts: KeybindingContextName[] = [],
+  options?: LeftArrowOccupiedOptions,
 ): boolean {
   const keybindingContext = useOptionalKeybindingContext()
   useKeyClaimed(LEFT_KEY)
   useHasActiveTextCursor()
   useKeybindingRegistrationVersion()
-  return isLeftArrowOccupied(keybindingContext, extraContexts)
+  return isLeftArrowOccupied(keybindingContext, extraContexts, options)
 }
 
 type BackKeySpec =

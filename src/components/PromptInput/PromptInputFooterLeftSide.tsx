@@ -67,6 +67,10 @@ type Props = {
   historyFailedMatch: boolean
   onOpenTasksDialog?: (taskId?: string) => void
   onToggleHelp?: () => void
+  /** Empty draft: the caret does no editing, so ← stays a back key in teammate view. */
+  inputIsEmpty?: boolean
+  /** Select the tasks pill at an agent row (first click of the two-step mouse path). */
+  onSelectAgentPill?: (agentIndex: number) => void
 }
 
 export function PromptInputFooterLeftSide({
@@ -87,6 +91,8 @@ export function PromptInputFooterLeftSide({
   historyFailedMatch,
   onOpenTasksDialog,
   onToggleHelp,
+  inputIsEmpty,
+  onSelectAgentPill,
 }: Props): React.ReactNode {
   if (exitMessage.show) {
     return (
@@ -130,6 +136,8 @@ export function PromptInputFooterLeftSide({
         tmuxSelected={tmuxSelected}
         onOpenTasksDialog={onOpenTasksDialog}
         onToggleHelp={onToggleHelp}
+        inputIsEmpty={inputIsEmpty}
+        onSelectAgentPill={onSelectAgentPill}
       />
     </Box>
   )
@@ -146,6 +154,8 @@ type ModeIndicatorProps = {
   teammateFooterIndex?: number
   onOpenTasksDialog?: (taskId?: string) => void
   onToggleHelp?: () => void
+  inputIsEmpty?: boolean
+  onSelectAgentPill?: (agentIndex: number) => void
 }
 
 function ModeIndicator({
@@ -159,6 +169,8 @@ function ModeIndicator({
   teammateFooterIndex,
   onOpenTasksDialog,
   onToggleHelp,
+  inputIsEmpty,
+  onSelectAgentPill,
 }: ModeIndicatorProps): React.ReactNode {
   const modeCycleShortcut = useShortcutDisplay(
     'chat:cycleMode',
@@ -173,7 +185,11 @@ function ModeIndicator({
   const showSpinnerTree = expandedView === 'teammates'
   const hasSelection = useHasSelection()
   const selGetState = useSelection().getState
-  const leftArrowOccupied = useLeftArrowOccupied()
+  // An empty draft's caret does no editing, so ← stays available as the
+  // "return to team lead" back key (mirrors useBackgroundTaskNavigation).
+  const leftArrowOccupied = useLeftArrowOccupied([], {
+    caretIsIdle: inputIsEmpty,
+  })
   const runningTaskCount = useMemo(
     () =>
       count(
@@ -392,6 +408,7 @@ function ModeIndicator({
             teammateFooterIndex={teammateFooterIndex}
             isLeaderIdle={!isLoading}
             onOpenDialog={onOpenTasksDialog}
+            onSelectAgent={onSelectAgentPill}
           />
         </Box>
         {otherParts.length > 0 && (
@@ -418,6 +435,7 @@ function ModeIndicator({
         teammateFooterIndex={teammateFooterIndex}
         isLeaderIdle={!isLoading}
         onOpenDialog={onOpenTasksDialog}
+        onSelectAgent={onSelectAgentPill}
       />
     ) : null
 

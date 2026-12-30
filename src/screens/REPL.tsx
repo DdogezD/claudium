@@ -5393,6 +5393,7 @@ export function REPL({
     onOpenBackgroundTasks: isShowingLocalJSXCommand
       ? undefined
       : () => setShowTasksDialog(true),
+    inputIsEmpty: inputValue.length === 0,
   })
   // Auto-exit viewing mode when teammate completes or errors
   useTeammateViewAutoExit()

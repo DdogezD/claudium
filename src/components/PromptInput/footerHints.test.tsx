@@ -6,7 +6,7 @@ import instances from '../../ink/instances.js'
 import type { ScrollBoxHandle } from '../../ink/components/ScrollBox.js'
 import { AlternateScreen } from '../../ink/components/AlternateScreen.js'
 import { AppStoreContext, getDefaultAppState } from '../../state/AppState.js'
-import { createStore } from '../../state/store.js'
+import { createStore, type Store } from '../../state/store.js'
 import { getEmptyToolPermissionContext } from '../../Tool.js'
 import { getMemoryFiles } from '../../utils/claudemd.js'
 import { resetSettingsCache } from '../../utils/settings/settingsCache.js'
@@ -19,6 +19,7 @@ import type {
   KeybindingContextName,
   ParsedKeystroke,
 } from '../../keybindings/types.js'
+import type { InProcessTeammateTaskState } from '../../tasks/InProcessTeammateTask/types.js'
 
 ;(globalThis as { MACRO?: unknown }).MACRO ??= {
   VERSION: '0.0.0-test',
@@ -96,7 +97,12 @@ function screenLines(ink: InkLike): string[] {
   return lines
 }
 
-function mountPromptInput() {
+type AppStore = Store<ReturnType<typeof getDefaultAppState>>
+
+function mountPromptInput(options?: {
+  input?: string
+  setupStore?: (store: AppStore) => void
+}) {
   const store = createStore(getDefaultAppState())
   // A user-configured statusLine deliberately suppresses "? for shortcuts";
   // clear it so this test exercises the default footer hints.
@@ -104,6 +110,7 @@ function mountPromptInput() {
     ...prev,
     settings: { ...prev.settings, statusLine: undefined },
   }))
+  options?.setupStore?.(store)
   const stdout = makeStdout()
   const stdin = makeStdin()
   const scrollRef = { current: null as ScrollBoxHandle | null }
@@ -156,7 +163,7 @@ function mountPromptInput() {
                 isLoading={false}
                 verbose={false}
                 messages={[]}
-                input=""
+                input={options?.input ?? ''}
                 onInputChange={() => {}}
                 mode="prompt"
                 onModeChange={() => {}}
@@ -248,6 +255,91 @@ test('manual mode shows a clickable mode label that cycles the mode', async () =
     await settle(200)
     expect(view.store.getState().toolPermissionContext.mode).not.toBe(
       'default',
+    )
+  } finally {
+    view.app.unmount()
+  }
+}, 15_000)
+
+// Viewing a completed teammate used to always degrade the footer hint to
+// "esc to return to team lead": the prompt caret counts as holding ←, and it
+// stays active while viewing. An empty draft's caret does no editing, so ←
+// stays a back key — the hint must advertise it (mirrors
+// useBackgroundTaskNavigation's ← handler). A non-empty draft keeps ← for
+// caret movement, so the hint degrades to esc only.
+function makeCompletedTeammate(id: string): InProcessTeammateTaskState {
+  return {
+    id,
+    type: 'in_process_teammate',
+    status: 'completed',
+    description: 'finished research',
+    startTime: Date.now() - 1000,
+    endTime: Date.now(),
+    outputFile: '',
+    outputOffset: 0,
+    notified: true,
+    identity: {
+      agentId: `${id}@team`,
+      agentName: 'researcher',
+      teamName: 'team',
+      planModeRequired: false,
+      parentSessionId: 'parent',
+    },
+    prompt: 'research the codebase',
+    awaitingPlanApproval: false,
+    permissionMode: 'default',
+    pendingUserMessages: [],
+    isIdle: true,
+    shutdownRequested: false,
+    lastReportedToolCount: 0,
+    lastReportedTokenCount: 0,
+  }
+}
+
+function viewCompletedTeammate(store: AppStore): void {
+  const task = makeCompletedTeammate('teammate-1')
+  store.setState(prev => ({
+    ...prev,
+    tasks: { ...prev.tasks, [task.id]: task },
+    viewingAgentTaskId: task.id,
+    viewSelectionMode: 'viewing-agent',
+  }))
+}
+
+test('viewing a completed teammate with an empty draft shows ←/esc to return to team lead', async () => {
+  const view = mountPromptInput({ setupStore: viewCompletedTeammate })
+  try {
+    await settle(200)
+    view.ink.setAltScreenActive(true, true)
+    view.rerender()
+    await settle(150)
+
+    const lines = screenLines(view.ink)
+    expect(lines.some(l => l.includes('←/esc to return to team lead'))).toBe(
+      true,
+    )
+  } finally {
+    view.app.unmount()
+  }
+}, 15_000)
+
+test('viewing a completed teammate with a draft degrades the hint to esc only', async () => {
+  const view = mountPromptInput({
+    input: 'a draft',
+    setupStore: viewCompletedTeammate,
+  })
+  try {
+    await settle(200)
+    view.ink.setAltScreenActive(true, true)
+    view.rerender()
+    await settle(150)
+
+    const lines = screenLines(view.ink)
+    expect(lines.some(l => l.includes('←/esc to return to team lead'))).toBe(
+      false,
+    )
+    expect(lines.some(l => l.includes('esc to return to team lead'))).toBe(
+      true,
     )
   } finally {
     view.app.unmount()

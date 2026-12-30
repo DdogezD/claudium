@@ -36,6 +36,12 @@ type Props = {
   teammateFooterIndex?: number
   isLeaderIdle?: boolean
   onOpenDialog?: (taskId?: string) => void
+  /**
+   * First half of the two-step mouse path (mirrors ↓ selecting the pill):
+   * selects the tasks pill and points it at the given agent row. The second
+   * click on the same row confirms (opens the dialog / enters the view).
+   */
+  onSelectAgent?: (agentIndex: number) => void
 }
 
 export function BackgroundTaskStatus({
@@ -45,6 +51,7 @@ export function BackgroundTaskStatus({
   teammateFooterIndex = 0,
   isLeaderIdle = false,
   onOpenDialog,
+  onSelectAgent,
 }: Props): React.ReactNode {
   const setAppState = useSetAppState()
   const { columns } = useTerminalSize()
@@ -193,11 +200,17 @@ export function BackgroundTaskStatus({
                 isSelected={selectedIdx === pill.idx}
                 isViewed={viewedIdx === pill.idx}
                 isIdle={pill.isIdle}
-                onClick={() =>
-                  pill.taskId
-                    ? enterTeammateView(pill.taskId, setAppState)
-                    : exitTeammateView(setAppState)
-                }
+                onClick={() => {
+                  // Two-step like the keyboard path (↓ selects, Enter
+                  // confirms): the first click only selects the agent row,
+                  // clicking the selected row enters/exits its view.
+                  if (selectedIdx !== pill.idx) {
+                    onSelectAgent?.(pill.idx)
+                    return
+                  }
+                  if (pill.taskId) enterTeammateView(pill.taskId, setAppState)
+                  else exitTeammateView(setAppState)
+                }}
               />
             </React.Fragment>
           )
@@ -242,7 +255,24 @@ export function BackgroundTaskStatus({
   const label = [goalLabel, taskLabel].filter(Boolean).join(', ')
   return (
     <>
-      <SummaryPill selected={tasksSelected} onClick={onOpenDialog}>
+      <SummaryPill
+        selected={tasksSelected}
+        onClick={() => {
+          // Two-step like ↓ then Enter: the first click selects the pill,
+          // the second opens the dialog (and clears the selection, matching
+          // footer:openSelected).
+          if (tasksSelected) {
+            onOpenDialog?.()
+            setAppState(prev => ({ ...prev, footerSelection: null }))
+          } else {
+            setAppState(prev =>
+              prev.footerSelection === 'tasks'
+                ? prev
+                : { ...prev, footerSelection: 'tasks' },
+            )
+          }
+        }}
+      >
         {label}
       </SummaryPill>
       {pillNeedsCta(runningTasks) && (
