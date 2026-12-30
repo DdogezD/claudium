@@ -326,32 +326,42 @@ function limitReachedMessage(
   )
 }
 
-function isUserInterruptReason(reason: unknown): boolean {
-  return reason === 'user-cancel' || reason === 'interrupt'
+function isUserStopReason(reason: unknown): boolean {
+  // Only an explicit user stop (Esc / Ctrl+C aborts with 'user-cancel')
+  // pauses the goal. Submit-interrupts ('interrupt' / 'send-now': a new
+  // prompt runs next) and backgrounding ('background') keep it active.
+  return reason === 'user-cancel'
+}
+
+/**
+ * Pause an active goal because the user stopped the turn (Esc / Ctrl+C) and
+ * return the notice to surface. Returns undefined when nothing paused (no
+ * active goal, signal not aborted, or a non-stop abort reason), so the
+ * query-level listener and the stop-hook abort path never duplicate the
+ * notice.
+ */
+export function pauseGoalOnUserStop(
+  sessionId: string = getSessionId(),
+  signal?: AbortSignal,
+): SystemInformationalMessage | undefined {
+  if (!signal?.aborted || !isUserStopReason(signal.reason)) return undefined
+  const paused = pauseGoal(sessionId, 'interrupted by user')
+  if (!paused) return undefined
+  return createSystemMessage(
+    `${goalKindName(paused)} paused: interrupted by user. Run /goal resume to continue.`,
+    'info',
+  )
 }
 
 function abortOutcome(
   sessionId: string,
   signal?: AbortSignal,
 ): GoalStopCheckOutcome {
-  // Backgrounding moves the turn to the background — keep the goal active so
-  // background task completions / next turns keep working toward it.
-  if (signal?.aborted && !isUserInterruptReason(signal.reason)) {
-    return { systemMessages: [], preventContinuation: true }
-  }
-
-  // User pressed Esc / Ctrl+C: the loop really stops now, so mark the goal
-  // paused (instead of leaving it "running" while the session sits idle).
-  pauseGoal(sessionId, 'interrupted by user')
-  const goal = getGoal(sessionId)
-  const name = goal ? goalKindName(goal) : 'Goal'
+  // Backgrounding moves the turn to the background and submit-interrupts
+  // continue with a new prompt — both keep the goal active for the next turn.
+  const pauseMessage = pauseGoalOnUserStop(sessionId, signal)
   return {
-    systemMessages: [
-      createSystemMessage(
-        `${name} paused: interrupted by user. Run /goal resume to continue.`,
-        'info',
-      ),
-    ],
+    systemMessages: pauseMessage ? [pauseMessage] : [],
     preventContinuation: true,
   }
 }

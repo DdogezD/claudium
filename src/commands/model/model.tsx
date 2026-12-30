@@ -26,7 +26,6 @@ function ShowAllProfiles({
 }: {
   onDone: (result?: string) => void
 }): React.ReactNode {
-  const override = useAppState(s => s.mainLoopModelForSession ?? s.mainLoopModel)
   const effortValue = useAppState(s => s.effortValue)
   const modelProfiles = useAppState(s => s.settings.modelProfiles) ?? {}
   const effectiveModel = useMainLoopModel()
@@ -36,7 +35,7 @@ function ShowAllProfiles({
     : undefined
   const window = modelProfiles.main?.contextWindowTokens
   const mainParts = [
-    effectiveModel && override === null ? `${modelLabel} (configured)` : modelLabel,
+    modelLabel,
     window ? formatTokenCount(window) : 'auto',
     effectiveEffort ?? 'auto',
   ]

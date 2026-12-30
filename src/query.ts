@@ -102,9 +102,14 @@ import type { Terminal, Continue } from './query/transitions.js'
 import { feature } from 'bun:bundle'
 import {
   getCurrentTurnTokenBudget,
+  getSessionId,
   getTurnOutputTokens,
   incrementBudgetContinuationCount,
 } from './bootstrap/state.js'
+import {
+  isGoalEligibleQuery,
+  pauseGoalOnUserStop,
+} from './services/goal/goalChecker.js'
 import { createBudgetTracker, checkTokenBudget } from './query/tokenBudget.js'
 import { count } from './utils/array.js'
 import { StreamRepetitionGuard } from './services/antiRepetition/detector.js'
@@ -232,10 +237,36 @@ export async function* query(
   Terminal
 > {
   const consumedCommandUuids: string[] = []
-  // User aborts (Esc / Ctrl+C / backgrounding) leave an active goal active:
-  // stopping the current turn is not a goal stop. /goal clear or the /tasks
-  // stop action end a goal early.
-  const terminal: Terminal = yield* queryLoop(params, consumedCommandUuids)
+  // User stops (Esc / Ctrl+C) pause an active goal even when the abort lands
+  // mid-stream or mid-tool and queryLoop returns early without reaching the
+  // stop-hook goal check. Submit-interrupts ('interrupt' / 'send-now') and
+  // backgrounding leave the goal active: work continues in the next turn.
+  // pauseGoalOnUserStop returns undefined once the goal is paused, so the
+  // stop-hook abort path cannot emit a duplicate notice.
+  let pausedGoalMessage: ReturnType<typeof pauseGoalOnUserStop>
+  let removeGoalAbortListener: (() => void) | undefined
+  if (isGoalEligibleQuery(params.querySource, params.toolUseContext.agentId)) {
+    const signal = params.toolUseContext.abortController.signal
+    const onAbort = (): void => {
+      pausedGoalMessage ??= pauseGoalOnUserStop(getSessionId(), signal)
+    }
+    if (signal.aborted) {
+      onAbort()
+    } else {
+      signal.addEventListener('abort', onAbort, { once: true })
+      removeGoalAbortListener = () =>
+        signal.removeEventListener('abort', onAbort)
+    }
+  }
+  let terminal: Terminal
+  try {
+    terminal = yield* queryLoop(params, consumedCommandUuids)
+  } finally {
+    removeGoalAbortListener?.()
+  }
+  if (pausedGoalMessage) {
+    yield pausedGoalMessage
+  }
   // Only reached if queryLoop returned normally. Skipped on throw (error
   // propagates through yield*) and on .return() (Return completion closes
   // both generators). This gives the same asymmetric started-without-completed

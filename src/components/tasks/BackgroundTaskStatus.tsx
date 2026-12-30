@@ -129,9 +129,18 @@ export function BackgroundTaskStatus({
     [allPills],
   )
 
+  // "running" only while the session is actually working the goal; an active
+  // goal with an idle session (restored session, checker unavailable) is
+  // armed, not running.
   const goalLabel =
     goal !== undefined && goal.status !== 'completed'
-      ? `${goalKindLabel(goal)} ${goal.status === 'paused' ? 'paused' : 'running'}`
+      ? `${goalKindLabel(goal)} ${
+          goal.status === 'paused'
+            ? 'paused'
+            : isLeaderIdle
+              ? 'idle'
+              : 'running'
+        }`
       : undefined
 
   if (allTeammates || (!showSpinnerTree && isViewingTeammate)) {

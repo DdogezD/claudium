@@ -2613,11 +2613,12 @@ export function REPL({
     if (was !== now) repinScroll()
     prevDialogRef.current = focusedInputDialog
   }, [focusedInputDialog, repinScroll])
-  function onCancel() {
+  function onCancel(options?: { abortReason?: string }) {
     if (focusedInputDialog === 'elicitation') {
       // Elicitation dialog handles its own Escape, and closing it shouldn't affect any loading state.
       return
     }
+    const abortReason = options?.abortReason ?? 'user-cancel'
     logForDebugging(
       `[onCancel] focusedInputDialog=${focusedInputDialog} streamMode=${streamMode}`,
     )
@@ -2664,12 +2665,12 @@ export function REPL({
         item.reject(new Error('Prompt cancelled by user'))
       }
       setPromptQueue([])
-      abortController?.abort('user-cancel')
+      abortController?.abort(abortReason)
     } else if (activeRemote.isRemoteMode) {
       // Remote mode: send interrupt signal to CCR
       activeRemote.cancelRequest()
     } else {
-      abortController?.abort('user-cancel')
+      abortController?.abort(abortReason)
     }
 
     // Clear the controller so subsequent Escape presses don't see a stale
@@ -3463,8 +3464,10 @@ export function REPL({
         toolUseContext,
         querySource: getQuerySourceForREPL(),
         onBeforeAutoCompact: async () => {
+          // A newer query superseded this one — not a user stop, so it must
+          // not pause an active goal.
           if (queryGuard.generation !== queryGeneration)
-            abortController.abort('user-cancel')
+            abortController.abort('superseded')
           const { signal } = abortController
           if (signal.aborted || !process.stdout.isTTY) return
 
@@ -4792,7 +4795,9 @@ export function REPL({
   const handleSendQueuedNow = useCallback((): boolean => {
     const commands = dequeueEditableUserCommands()
     if (commands.length === 0) return false
-    onCancel()
+    // Abort with its own reason so the queued prompt runs next without
+    // pausing an active goal or triggering cancel rewind.
+    onCancel({ abortReason: 'send-now' })
     void executeQueuedInput(commands)
     return true
   }, [executeQueuedInput])

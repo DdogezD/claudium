@@ -6,6 +6,7 @@ import {
   checkGoalCompletion,
   isGoalEligibleQuery,
   parseGoalCheckResponse,
+  pauseGoalOnUserStop,
   runGoalStopCheck,
   type GoalChecker,
 } from './goalChecker.js'
@@ -246,6 +247,35 @@ describe('runGoalStopCheck', () => {
     expect(outcome.systemMessages).toEqual([])
     expect(outcome.blockingMessage).toBeUndefined()
     expect(getGoal(SESSION)?.status).toBe('active')
+  })
+
+  test('submit-interrupt aborts keep the goal active', async () => {
+    for (const reason of ['interrupt', 'send-now']) {
+      setGoal('All tests pass', { sessionId: SESSION })
+      const controller = new AbortController()
+      controller.abort(reason)
+      const outcome = await runGoalStopCheck({
+        messages: assistantMessages(),
+        signal: controller.signal,
+        sessionId: SESSION,
+        checker: async () => ({ ok: true }),
+      })
+      expect(outcome.systemMessages).toEqual([])
+      expect(outcome.preventContinuation).toBe(true)
+      expect(getGoal(SESSION)?.status).toBe('active')
+      clearGoal(SESSION)
+    }
+  })
+
+  test('pauseGoalOnUserStop pauses once and returns a single notice', () => {
+    setGoal('All tests pass', { sessionId: SESSION })
+    const controller = new AbortController()
+    controller.abort('user-cancel')
+    const first = pauseGoalOnUserStop(SESSION, controller.signal)
+    expect(first?.content).toContain('Goal paused: interrupted by user')
+    expect(getGoal(SESSION)?.status).toBe('paused')
+    // The stop-hook abort path must not emit a duplicate notice.
+    expect(pauseGoalOnUserStop(SESSION, controller.signal)).toBeUndefined()
   })
 })
 

@@ -119,7 +119,10 @@ function makeAgentTask(id: string) {
   } as never
 }
 
-function mountPromptInput(tasks: Record<string, unknown> = {}) {
+function mountPromptInput(
+  tasks: Record<string, unknown> = {},
+  opts: { isLoading?: boolean } = {},
+) {
   const store = createStore(getDefaultAppState())
   store.setState(prev => ({
     ...prev,
@@ -169,7 +172,7 @@ function mountPromptInput(tasks: Record<string, unknown> = {}) {
                 apiKeyStatus="valid"
                 commands={[]}
                 agents={[]}
-                isLoading={false}
+                isLoading={opts.isLoading ?? false}
                 verbose={false}
                 messages={[]}
                 input=""
@@ -232,7 +235,7 @@ test('goal and background tasks render as one footer pill with comma-joined labe
   const view = mountPromptInput({
     'agent-1': makeAgentTask('agent-1'),
     'agent-2': makeAgentTask('agent-2'),
-  })
+  }, { isLoading: true })
   try {
     const lines = await firstPaint(view)
     const pillLine = lines.find(line => line.includes('goal running'))
@@ -246,7 +249,7 @@ test('goal and background tasks render as one footer pill with comma-joined labe
 
 test('plan status uses plan noun and paused state is shown', async () => {
   setGoal('Implement the approved plan: Ship it', { kind: 'plan', title: 'Ship it' })
-  const view = mountPromptInput({ 'agent-1': makeAgentTask('agent-1') })
+  const view = mountPromptInput({ 'agent-1': makeAgentTask('agent-1') }, { isLoading: true })
   try {
     let lines = await firstPaint(view)
     let pillLine = lines.find(line => line.includes('plan running'))
@@ -267,9 +270,21 @@ test('plan status uses plan noun and paused state is shown', async () => {
   }
 }, 15_000)
 
-test('goal alone renders a pill and remains one navigation stop', async () => {
+test('idle session with an active goal shows idle instead of running', async () => {
   setGoal('All tests pass')
   const view = mountPromptInput()
+  try {
+    const lines = await firstPaint(view)
+    expect(lines.some(line => line.includes('goal idle'))).toBe(true)
+    expect(lines.some(line => line.includes('goal running'))).toBe(false)
+  } finally {
+    view.app.unmount()
+  }
+}, 15_000)
+
+test('goal alone renders a pill and remains one navigation stop', async () => {
+  setGoal('All tests pass')
+  const view = mountPromptInput({}, { isLoading: true })
   try {
     const lines = await firstPaint(view)
     const pillLine = lines.find(line => line.includes('goal running'))
