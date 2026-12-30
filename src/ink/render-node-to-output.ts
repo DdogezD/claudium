@@ -756,6 +756,11 @@ function renderNodeToOutput(
         // follow check compares against last frame's max.
         const prevScrollHeight = node.scrollHeight ?? scrollHeight
         const prevInnerHeight = node.scrollViewportHeight ?? innerHeight
+        const rawPrevScrollHeight = node.scrollHeight
+        const rawPrevInnerHeight = node.scrollViewportHeight
+        const geometryChanged =
+          rawPrevScrollHeight !== scrollHeight ||
+          rawPrevInnerHeight !== innerHeight
         const prevStickyFlag = node.stickyScroll
         node.scrollHeight = scrollHeight
         node.scrollViewportHeight = innerHeight
@@ -902,11 +907,14 @@ function renderNodeToOutput(
         if (scrollTop !== cur) node.pendingScrollDelta = undefined
         if (node.pendingScrollDelta !== undefined) scrollDrainNode = node
         scrollTop = clamped
-        // Notify only on sticky-flag or size changes (position-only scrolls
-        // already notify from the imperative scroll methods; firing here on
-        // every scrollTop change disrupts scrollAnchor/seek timing).
+        // Notify only on sticky-flag changes (position-only scrolls already
+        // notify from the imperative scroll methods; firing here on every
+        // scrollTop change disrupts scrollAnchor/seek timing).
         if (node.stickyScroll !== prevStickyFlag) {
           node.onScrollStateChange?.()
+        }
+        if (geometryChanged) {
+          node.onScrollGeometryChange?.()
         }
 
         if (content && contentYoga) {

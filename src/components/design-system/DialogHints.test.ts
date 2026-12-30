@@ -118,9 +118,9 @@ test('places scroll hints right after navigate hints and before actions', () => 
   ])
 })
 
-test('scrollHint defaults to PgUp/PgDn with a scroll label', () => {
+test('scrollHint defaults to arrow keys with a scroll label', () => {
   expect(scrollHint()).toMatchObject({
-    shortcut: 'PgUp/PgDn',
+    shortcut: '↑/↓',
     action: 'scroll',
     kind: 'scroll',
   })

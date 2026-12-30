@@ -51,6 +51,13 @@ export type ScrollBoxHandle = {
    */
   subscribe: (listener: () => void) => () => void;
   /**
+   * Subscribe to scroll-surface geometry changes (content height or measured
+   * viewport height) reported by the renderer. Unlike `subscribe`, this does
+   * not fire on scroll-position/sticky updates. Used by scroll-capability
+   * hooks, which care whether content overflows the viewport.
+   */
+  subscribeGeometry: (listener: () => void) => () => void;
+  /**
    * Set the render-time scrollTop clamp to the currently-mounted children's
    * coverage span. Called by useVirtualScroll after computing its range;
    * render-node-to-output clamps scrollTop to [min, max] so burst scrollTo
@@ -104,9 +111,13 @@ function ScrollBox({
   // domRef.current === null and silently leave stale clamp bounds behind
   // (shown as a stuck black viewport after scrollToBottom / jump-to-bottom).
   const renderNotifyQueuedRef = useRef(false);
+  const geometryNotifyQueuedRef = useRef(false);
   const setDomRef = useCallback((el: DOMElement | null) => {
     const prev = domRef.current;
-    if (prev && prev !== el) prev.onScrollStateChange = undefined;
+    if (prev && prev !== el) {
+      prev.onScrollStateChange = undefined;
+      prev.onScrollGeometryChange = undefined;
+    }
     domRef.current = el;
     if (el) {
       el.scrollTop ??= 0;
@@ -116,6 +127,14 @@ function ScrollBox({
         queueMicrotask(() => {
           renderNotifyQueuedRef.current = false;
           for (const l of listenersRef.current) l();
+        });
+      };
+      el.onScrollGeometryChange = () => {
+        if (geometryNotifyQueuedRef.current) return;
+        geometryNotifyQueuedRef.current = true;
+        queueMicrotask(() => {
+          geometryNotifyQueuedRef.current = false;
+          for (const l of geometryListenersRef.current) l();
         });
       };
     }
@@ -130,6 +149,7 @@ function ScrollBox({
   // forces a React render: sticky is attribute-observed, no DOM-only path.
   const [, forceRender] = useState(0);
   const listenersRef = useRef(new Set<() => void>());
+  const geometryListenersRef = useRef(new Set<() => void>());
   const renderQueuedRef = useRef(false);
   const notify = () => {
     for (const l of listenersRef.current) l();
@@ -223,6 +243,10 @@ function ScrollBox({
     subscribe(listener: () => void) {
       listenersRef.current.add(listener);
       return () => listenersRef.current.delete(listener);
+    },
+    subscribeGeometry(listener: () => void) {
+      geometryListenersRef.current.add(listener);
+      return () => geometryListenersRef.current.delete(listener);
     },
     setClampBounds(min, max) {
       const el = domRef.current;

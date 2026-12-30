@@ -32,9 +32,7 @@ import { isInProcessEnabled } from '../../utils/swarm/backends/registry.js'
 import { useAppState, useSetAppState } from 'src/state/AppState.js'
 import HistorySearchInput from './HistorySearchInput.js'
 import { KeyboardShortcutHint } from '../design-system/KeyboardShortcutHint.js'
-import { useScrollCapabilities } from '../../hooks/useScrollCapabilities.js'
 import { useLeftArrowOccupied } from '../design-system/DialogHints.js'
-import { ActiveScrollRefContext } from '../FullscreenLayout.js'
 import { HintRow, HintText } from '../design-system/HintBar.js'
 import { useHintAction } from '../../keybindings/useHintAction.js'
 import { exitTeammateView } from '../../state/teammateViewHelpers.js'
@@ -175,8 +173,6 @@ function ModeIndicator({
   const showSpinnerTree = expandedView === 'teammates'
   const hasSelection = useHasSelection()
   const selGetState = useSelection().getState
-  const activeScrollRef = React.useContext(ActiveScrollRefContext)
-  const { scrollable: canScroll } = useScrollCapabilities(activeScrollRef)
   const leftArrowOccupied = useLeftArrowOccupied()
   const runningTaskCount = useMemo(
     () =>
@@ -438,19 +434,6 @@ function ModeIndicator({
         conjunction="for"
         action="shortcuts"
         onClick={onToggleHelp}
-      />,
-    )
-  }
-
-  // Reflect scrollability of the surface that currently owns scroll keys.
-  // Main chat scrolls with PgUp/PgDn or wheel (Scroll context); transcript
-  // mode handles its own footer.
-  if (isFullscreenEnvEnabled() && canScroll && showHint) {
-    parts.push(
-      <KeyboardShortcutHint
-        key="scroll-hint"
-        shortcut="PgUp/PgDn"
-        action="scroll"
       />,
     )
   }

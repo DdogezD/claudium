@@ -89,6 +89,10 @@ export type DOMElement = {
   // or stickyScroll changes during paint. ScrollBox sets this to a deferred,
   // coalesced notifier so subscribers never run mid-paint.
   onScrollStateChange?: () => void
+  // Optional callback invoked by the renderer when scrollHeight or the
+  // measured viewport height changes. Separate from onScrollStateChange so
+  // scroll-capability subscribers don't depend on sticky transitions.
+  onScrollGeometryChange?: () => void
   // Only set on ink-root. The document owns focus — any node can
   // reach it by walking parentNode, like browser getRootNode().
   focusManager?: FocusManager

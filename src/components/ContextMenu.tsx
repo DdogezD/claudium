@@ -4,7 +4,6 @@ import type { CommandResultDisplay } from '../commands.js'
 import {
   useIsInsideModal,
   useModalOrTerminalSize,
-  useModalScrollRef,
 } from '../context/modalContext.js'
 import { useTerminalSize } from '../hooks/useTerminalSize.js'
 import ScrollBox, { type ScrollBoxHandle } from '../ink/components/ScrollBox.js'
@@ -94,7 +93,7 @@ export function ContextMenuView({
   const insideModal = useIsInsideModal()
   const { rows } = useModalOrTerminalSize(useTerminalSize())
   // In fullscreen modal mode, Dialog owns the ScrollBox (attached to modalScrollRef)
-  // and automatically shows the PgUp/PgDn scroll hint when content overflows.
+  // and automatically shows the ↑/↓ scroll hint when content overflows.
   // Outside fullscreen, keep a local ScrollBox for inline scrolling.
   const localScrollRef = useRef<ScrollBoxHandle>(null)
   const scrollRef = localScrollRef
@@ -166,7 +165,7 @@ export function ContextMenuView({
         color="permission"
         scrollable={false}
         hints={[
-          { shortcut: 'PgUp/PgDn', action: 'scroll', kind: 'scroll' as const },
+          { shortcut: '↑/↓', action: 'scroll', kind: 'scroll' as const },
           backHintCloseExit(handleClose),
         ]}
       >

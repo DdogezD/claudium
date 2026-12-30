@@ -1,8 +1,11 @@
-import React from 'react'
+import React, { useEffect } from 'react'
 import {
   type ExitState,
   useExitOnCtrlCDWithKeybindings,
 } from '../../hooks/useExitOnCtrlCDWithKeybindings.js'
+import type { InputEvent } from '../../ink/events/input-event.js'
+import { useStdin } from '../../ink.js'
+import { jumpBy } from '../ScrollKeybindingHandler.js'
 import {
   ScrollAreaContext,
   useIsInsideModal,
@@ -63,9 +66,10 @@ type DialogProps = {
   hints?: HintEntry[]
   /**
    * Wrap the body in a ScrollBox when inside the fullscreen modal slot, so
-   * tall dialog content scrolls (wheel/PgUp/PgDn via ScrollKeybindingHandler)
-   * instead of being clipped. Defaults to true; skipped automatically when
-   * already inside a scroll area (e.g. a Tabs tab). Pass false to clip.
+   * tall dialog content scrolls (↑/↓ fallback, plus wheel/PgUp/PgDn via
+   * ScrollKeybindingHandler) instead of being clipped. Defaults to true;
+   * skipped automatically when already inside a scroll area (e.g. a Tabs
+   * tab). Pass false to clip.
    */
   scrollable?: boolean
   /**
@@ -151,6 +155,26 @@ export function Dialog({
   const { scrollable: modalScrollable } = useScrollCapabilities(
     ownsModalScroll ? modalScrollRef : undefined,
   )
+  // ↑/↓ scroll the dialog body only when no child component consumed the key
+  // (list selection, inputs, DOM onKeyDown handlers). App broadcasts
+  // 'unhandledKey' after both the emitter and DOM dispatch pass.
+  const { internal_eventEmitter } = useStdin()
+  useEffect(() => {
+    if (!ownsModalScroll || !modalScrollable) return
+    const onUnhandledKey = (event: InputEvent): void => {
+      const { key } = event
+      if (key.ctrl || key.meta || key.shift) return
+      if (!key.upArrow && !key.downArrow) return
+      const s = modalScrollRef.current
+      if (!s || s.getScrollHeight() <= s.getViewportHeight()) return
+      event.stopImmediatePropagation()
+      jumpBy(s, key.upArrow ? -1 : 1)
+    }
+    internal_eventEmitter.on('unhandledKey', onUnhandledKey as (event: unknown) => void)
+    return () => {
+      internal_eventEmitter.off('unhandledKey', onUnhandledKey as (event: unknown) => void)
+    }
+  }, [internal_eventEmitter, ownsModalScroll, modalScrollable, modalScrollRef])
   const headerRows = subtitle ? 2 : 1
   const guideRows = hideInputGuide ? 0 : 2
   const maxBodyRows = insideModal

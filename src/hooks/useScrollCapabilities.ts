@@ -21,6 +21,10 @@ export function scrollCapabilitiesCode(
 ): number {
   if (!handle) return 0
   const viewport = handle.getViewportHeight()
+  // viewport is 0 until the first paint measures the ScrollBox. Reporting
+  // "scrollable" against an unmeasured viewport made freshly mounted short
+  // dialogs flash a scroll hint.
+  if (viewport <= 0) return 0
   const height = handle.getFreshScrollHeight
     ? handle.getFreshScrollHeight()
     : handle.getScrollHeight()
@@ -64,7 +68,15 @@ export function useScrollCapabilities(
   // attached to nothing forever and scroll hints never appear.
   const handle = scrollRef?.current ?? null
   const subscribe = useCallback(
-    (listener: () => void) => handle?.subscribe(listener) ?? (() => {}),
+    (listener: () => void) => {
+      if (!handle) return () => {}
+      const unsubScroll = handle.subscribe(listener)
+      const unsubGeometry = handle.subscribeGeometry(listener)
+      return () => {
+        unsubScroll()
+        unsubGeometry()
+      }
+    },
     [handle],
   )
   const code = useSyncExternalStore(subscribe, () =>
@@ -73,7 +85,8 @@ export function useScrollCapabilities(
 
   const [, forceUpdate] = useReducer((n: number) => n + 1, 0)
   useLayoutEffect(() => {
-    if (scrollCapabilitiesCode(scrollRef?.current) !== code) {
+    const current = scrollRef?.current ?? null
+    if (current !== handle || scrollCapabilitiesCode(current) !== code) {
       forceUpdate()
     }
   })

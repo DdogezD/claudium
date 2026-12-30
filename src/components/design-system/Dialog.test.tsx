@@ -151,8 +151,20 @@ test('fullscreen dialog body scrolls and keeps its hint row visible', async () =
 
     const before = screenLines(view.ink)
     expect(before.some(l => l.includes('Scroll test'))).toBe(true)
+    expect(before.some(l => l.includes('↑/↓ to scroll'))).toBe(true)
     expect(before.some(l => l.includes('Esc to close'))).toBe(true)
     expect(before.some(l => l.includes('row-0'))).toBe(true)
+
+    // Arrow keys scroll the dialog body by one row when nothing else
+    // consumes them.
+    view.stdin.write('\x1b[B')
+    await settle(200)
+    view.stdin.write('\x1b[B')
+    await settle(200)
+    expect(handle!.getScrollTop()).toBe(2)
+    view.stdin.write('\x1b[A')
+    await settle(200)
+    expect(handle!.getScrollTop()).toBe(1)
 
     handle!.scrollBy(10)
     await settle(250)
@@ -160,6 +172,83 @@ test('fullscreen dialog body scrolls and keeps its hint row visible', async () =
     expect(after.some(l => l.includes('row-0'))).toBe(false)
     // Hint row stays pinned outside the scroll area.
     expect(after.some(l => l.includes('Esc to close'))).toBe(true)
+  } finally {
+    view.app.unmount()
+  }
+}, 20_000)
+
+test('short dialog body does not advertise scrolling', async () => {
+  const onClose = mock(() => {})
+  const view = mountModalDialog(
+    <Dialog
+      title="Short test"
+      onCancel={onClose}
+      hints={[
+        { shortcut: 'Esc', action: 'close', kind: 'close', onClick: onClose },
+      ]}
+    >
+      <Text>tiny body</Text>
+    </Dialog>,
+  )
+  try {
+    await settle(250)
+    view.ink.setAltScreenActive(true, true)
+    view.rerender()
+    await settle(250)
+    const lines = screenLines(view.ink)
+    expect(lines.some(l => l.includes('Short test'))).toBe(true)
+    expect(lines.some(l => l.includes('to scroll'))).toBe(false)
+  } finally {
+    view.app.unmount()
+  }
+}, 20_000)
+
+test('arrow scroll yields to a focused DOM key handler in the dialog body', async () => {
+  let presses = 0
+  function Body(): React.ReactNode {
+    return (
+      <Box
+        flexDirection="column"
+        tabIndex={0}
+        autoFocus
+        onKeyDown={e => {
+          if (e.key === 'down') {
+            e.preventDefault()
+            presses++
+          }
+        }}
+      >
+        {Array.from({ length: 60 }, (_, i) => (
+          <Text key={i}>row-{i}</Text>
+        ))}
+      </Box>
+    )
+  }
+  const onClose = mock(() => {})
+  const view = mountModalDialog(
+    <Dialog
+      title="Keyed test"
+      onCancel={onClose}
+      hints={[
+        { shortcut: 'Esc', action: 'close', kind: 'close', onClick: onClose },
+      ]}
+    >
+      <Body />
+    </Dialog>,
+  )
+  try {
+    await settle(250)
+    view.ink.setAltScreenActive(true, true)
+    view.rerender()
+    await settle(250)
+    const handle = view.modalScrollRef.current
+    expect(handle).not.toBeNull()
+    expect(handle!.getScrollHeight()).toBeGreaterThan(handle!.getViewportHeight())
+
+    view.stdin.write('\x1b[B')
+    await settle(200)
+    expect(presses).toBe(1)
+    expect(handle!.getScrollTop()).toBe(0)
   } finally {
     view.app.unmount()
   }
@@ -298,56 +387,37 @@ test('back hint resolves occupancy from active keybinding contexts', async () =>
   }
 }, 20_000)
 
-test('ActiveScrollRefContext reaches bottom slot and tracks content growth', async () => {
-  const { ActiveScrollRefContext } = await import('../FullscreenLayout.js')
-  const { useScrollCapabilities } = await import('../../hooks/useScrollCapabilities.js')
-  const seen: boolean[] = []
-
-  function Probe(): React.ReactNode {
-    const ref = React.useContext(ActiveScrollRefContext)
-    const { scrollable } = useScrollCapabilities(ref)
-    seen.push(scrollable)
-    return null
-  }
-
-  const store = createStore(getDefaultAppState())
-  const stdout = makeStdout(80, 20)
-  const stdin = makeStdin()
-  const scrollRef = React.createRef<ScrollBoxHandle>()
-  const modalScrollRef = React.createRef<ScrollBoxHandle>()
-  const renderTree = (rows: number) => (
-    <AppStoreContext.Provider value={store}>
-      <AlternateScreen mouseTracking={true}>
-        <FullscreenLayout
-          scrollRef={scrollRef}
-          modalScrollRef={modalScrollRef}
-          scrollable={
-            <Box flexDirection="column">
-              {Array.from({ length: rows }, (_, i) => (
-                <Text key={i}>line {i}</Text>
-              ))}
-            </Box>
-          }
-          modal={null}
-          bottom={<Probe />}
-        />
-      </AlternateScreen>
-    </AppStoreContext.Provider>
+test('dialog scroll hint appears when content grows past the viewport', async () => {
+  const onClose = mock(() => {})
+  const render = (rows: number) => (
+    <Dialog
+      title="Grow test"
+      onCancel={onClose}
+      hints={[
+        { shortcut: 'Esc', action: 'close', kind: 'close', onClick: onClose },
+      ]}
+    >
+      <Box flexDirection="column">
+        {Array.from({ length: rows }, (_, i) => (
+          <Text key={i}>row-{i}</Text>
+        ))}
+      </Box>
+    </Dialog>
   )
-
-  const app = renderSync(renderTree(3), {
-    stdout,
-    stdin,
-    patchConsole: false,
-    exitOnCtrlC: false,
-  })
+  const view = mountModalDialog(render(2))
   try {
     await settle(250)
-    expect(seen[seen.length - 1]).toBe(false)
-    app.rerender(renderTree(80))
-    await settle(400)
-    expect(seen[seen.length - 1]).toBe(true)
+    view.ink.setAltScreenActive(true, true)
+    view.rerender(render(2))
+    await settle(250)
+    expect(screenLines(view.ink).some(l => l.includes('to scroll'))).toBe(false)
+
+    view.rerender(render(60))
+    await settle(300)
+    expect(screenLines(view.ink).some(l => l.includes('↑/↓ to scroll'))).toBe(
+      true,
+    )
   } finally {
-    app.unmount()
+    view.app.unmount()
   }
 }, 20_000)

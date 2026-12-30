@@ -10,6 +10,7 @@ import { logError } from '../../utils/log.js';
 import { EventEmitter } from '../events/emitter.js';
 import instances from '../instances.js';
 import { InputEvent } from '../events/input-event.js';
+import type { KeyboardEvent as InkKeyboardEvent } from '../events/keyboard-event.js';
 import { TerminalFocusEvent } from '../events/terminal-focus-event.js';
 import { INITIAL_STATE, type ParsedInput, type ParsedKey, type ParsedMouse, parseMultipleKeypresses } from '../parse-keypress.js';
 import reconciler from '../reconciler.js';
@@ -94,8 +95,9 @@ type Props = {
   // magnifiers track the input. Optional so testing.tsx doesn't stub it.
   readonly onCursorDeclaration?: CursorDeclarationSetter;
   // Dispatch a keyboard event through the DOM tree. Called for each
-  // parsed key alongside the legacy EventEmitter path.
-  readonly dispatchKeyboardEvent: (parsedKey: ParsedKey) => void;
+  // parsed key alongside the legacy EventEmitter path. Returns the
+  // KeyboardEvent so callers can tell whether a DOM handler consumed it.
+  readonly dispatchKeyboardEvent: (parsedKey: ParsedKey) => InkKeyboardEvent;
 };
 
 // Multi-click detection thresholds. 500ms is the macOS default; a small
@@ -570,7 +572,15 @@ export function processKeysInBatch(app: App, items: ParsedInput[], _unused1: und
     app.internal_eventEmitter.emit('input', event);
 
     // Also dispatch through the DOM tree so onKeyDown handlers fire.
-    app.props.dispatchKeyboardEvent(item);
+    const domEvent = app.props.dispatchKeyboardEvent(item);
+
+    // Neither the emitter listeners nor a DOM onKeyDown handler consumed the
+    // key. Broadcast it so surfaces (e.g. a scrollable Dialog body) can act
+    // as a last-resort fallback without preempting any component's handler.
+    const domConsumed = !!domEvent && (domEvent.defaultPrevented || domEvent.didStopImmediatePropagation());
+    if (!event.didStopImmediatePropagation() && !domConsumed) {
+      app.internal_eventEmitter.emit('unhandledKey', event);
+    }
   }
 }
 

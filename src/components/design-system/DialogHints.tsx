@@ -169,8 +169,9 @@ export function exitHint(options: DismissHintOptions = {}): HintSpec {
 }
 
 /**
- * Scroll hint for a scrollable surface: shows the configured page-scroll keys
- * when available, plus "wheel". Only render when the surface can scroll.
+ * Scroll hint for a scrollable surface. Only render when the surface can
+ * scroll. Arrow keys scroll dialog bodies as a fallback when no child
+ * component consumes them.
  */
 export function scrollHint(
   options: {
@@ -179,7 +180,7 @@ export function scrollHint(
     action?: string
   } = {},
 ): HintSpec {
-  const { onClick, shortcut = 'PgUp/PgDn', action = 'scroll' } = options
+  const { onClick, shortcut = '↑/↓', action = 'scroll' } = options
   return {
     shortcut,
     action,

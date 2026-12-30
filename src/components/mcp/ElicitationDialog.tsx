@@ -613,7 +613,7 @@ function ElicitationFormDialog({
   )
 
   useInput(
-    (_input, key) => {
+    (_input, key, event) => {
       // Text fields handle their own character input; we only intercept
       // navigation keys and backspace-on-empty here.
       if (
@@ -624,6 +624,11 @@ function ElicitationFormDialog({
         !key.backspace
       ) {
         return
+      }
+      // Navigation arrows belong to the form; keep them from falling through
+      // to the Dialog's arrow-scroll fallback.
+      if (key.upArrow || key.downArrow) {
+        event.stopImmediatePropagation()
       }
 
       // Expanded multi-select accordion

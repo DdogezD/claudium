@@ -42,16 +42,6 @@ export const ScrollChromeContext = createContext<{
   setStickyPrompt: (p: StickyPrompt | null) => void
 }>({ setStickyPrompt: () => {} })
 
-/**
- * ScrollBox currently driven by wheel / PgUp / PgDn: the modal's ScrollBox
- * while a modal is showing, else the main transcript ScrollBox. The ref
- * object's identity only changes when modal presence toggles, so the main
- * footer can subscribe to it without per-frame re-renders.
- */
-export const ActiveScrollRefContext = createContext<
-  React.RefObject<ScrollBoxHandle | null> | null
->(null)
-
 type Props = {
   /** Content that scrolls (messages, tool output) */
   scrollable: ReactNode
@@ -424,7 +414,6 @@ export function FullscreenLayout({
     const padCollapsed = sticky != null && overlay == null
     return (
       <PromptOverlayProvider>
-        <ActiveScrollRefContext value={modal != null ? (modalScrollRef ?? scrollRef ?? null) : (scrollRef ?? null)}>
         <Box flexGrow={1} flexDirection="column" overflow="hidden">
           {headerPrompt && (
             <StickyPromptHeader
@@ -512,7 +501,6 @@ export function FullscreenLayout({
             </Box>
           </ModalContext>
         )}
-        </ActiveScrollRefContext>
       </PromptOverlayProvider>
     )
   }

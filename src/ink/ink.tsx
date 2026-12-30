@@ -1502,7 +1502,7 @@ export default class Ink {
   clearHover(): void {
     clearHoverNodes(this.hoveredNodes);
   }
-  dispatchKeyboardEvent(parsedKey: ParsedKey): void {
+  dispatchKeyboardEvent(parsedKey: ParsedKey): KeyboardEvent {
     const target = this.focusManager.activeElement ?? this.rootNode;
     const event = new KeyboardEvent(parsedKey);
     dispatcher.dispatchDiscrete(target, event);
@@ -1516,6 +1516,7 @@ export default class Ink {
         this.focusManager.focusNext(this.rootNode);
       }
     }
+    return event;
   }
   /**
    * Look up the URL at (col, row) in the current front frame. Checks for
