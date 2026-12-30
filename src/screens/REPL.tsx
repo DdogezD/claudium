@@ -125,6 +125,7 @@ import {
 import type {
   PromptInputMode,
   QueuedCommand,
+  SubmittedPromptDraft,
   VimMode,
 } from '../types/textInputTypes.js'
 import {
@@ -164,7 +165,6 @@ import { useFpsMetrics } from '../context/fpsMetrics.js'
 import { useDeferredHookMessages } from '../hooks/useDeferredHookMessages.js'
 import {
   addToHistory,
-  removeLastFromHistory,
   expandPastedTextRefs,
   parseReferences,
 } from '../history.js'
@@ -291,6 +291,7 @@ import { gracefulShutdownSync } from '../utils/gracefulShutdown.js'
 import {
   handlePromptSubmit,
   type PromptInputHelpers,
+  type PromptRecovery,
 } from '../utils/handlePromptSubmit.js'
 import { useQueueProcessor } from '../hooks/useQueueProcessor.js'
 import { useMailboxBridge } from '../hooks/useMailboxBridge.js'
@@ -1285,9 +1286,7 @@ export function REPL({
   const abortControllerRef = useRef<AbortController | null>(null)
   abortControllerRef.current = abortController
 
-  // Ref for the synchronous restore callback — set after restoreMessageSync is
-  // defined, read in the onQuery finally block for auto-restore on interrupt.
-  const restoreMessageSyncRef = useRef<(m: UserMessage) => void>(() => {})
+  const rewindConversationToRef = useRef<(m: UserMessage) => void>(() => {})
 
   // Ref to the fullscreen layout's scroll box for keyboard scrolling.
   // Null when fullscreen mode is disabled (ref never attached).
@@ -2632,7 +2631,7 @@ export function REPL({
           ? { ...prev, autoCompactNotice: undefined }
           : prev,
       )
-      notice.cancel()
+      notice.cancel(abortReason)
     }
     skipIdleCheckRef.current = false
 
@@ -2689,19 +2688,7 @@ export function REPL({
     if (!result) return
     setInputValue(result.text)
     setInputMode('prompt')
-
-    // Restore images from queued commands to pastedContents
-    if (result.images.length > 0) {
-      setPastedContents(prev => {
-        const newContents = {
-          ...prev,
-        }
-        for (const image of result.images) {
-          newContents[image.id] = image
-        }
-        return newContents
-      })
-    }
+    setPastedContents(prev => ({ ...prev, ...result.pastedContents }))
   }, [setInputValue, setInputMode, inputValue, setPastedContents])
 
   // CancelRequestHandler props - rendered inside KeybindingSetup
@@ -3475,7 +3462,7 @@ export function REPL({
           const notice = {
             queryGeneration,
             onPainted: () => painted.resolve(true),
-            cancel: () => abortController.abort('user-cancel'),
+            cancel: (reason: string) => abortController.abort(reason),
           }
           const stopWaiting = () => painted.resolve(false)
           const clearNotice = () => {
@@ -3575,6 +3562,7 @@ export function REPL({
       ) => Promise<boolean>,
       input?: string,
       effort?: EffortValue,
+      recovery?: PromptRecovery,
     ): Promise<void> => {
       // If this is a teammate, mark them as active when starting a turn
       if (isAgentSwarmsEnabled()) {
@@ -3734,37 +3722,26 @@ export function REPL({
           setAbortController(null)
         }
 
-        // Auto-restore: if the user interrupted before any meaningful response
-        // arrived, rewind the conversation and restore their prompt — same as
-        // opening the message selector and picking the last message.
-        // This runs OUTSIDE the queryGuard.end() check because onCancel calls
-        // forceEnd(), which bumps the generation so end() returns false above.
-        // Guards: reason === 'user-cancel' (onCancel/Esc; programmatic aborts
-        // use 'background'/'interrupt' and must not rewind — note abort() with
-        // no args sets reason to a DOMException, not undefined), !isActive (no
-        // newer query started — cancel+resubmit race), empty input (don't
-        // clobber text typed during loading), no queued commands (user queued
-        // B while A was loading → they've moved on, don't restore A; also
-        // avoids removeLastFromHistory removing B's entry instead of A's),
-        // not viewing a teammate (messagesRef is the main conversation — the
-        // old Up-arrow quick-restore had this guard, preserve it).
+        // forceEnd() advances the generation once; anything later belongs
+        // to a newer turn, even if it has already finished.
         if (
+          recovery &&
           abortController.signal.reason === 'user-cancel' &&
           !queryGuard.isActive &&
+          queryGuard.generation <= thisGeneration + 1 &&
           inputValueRef.current === '' &&
           getCommandQueueLength() === 0 &&
           !store.getState().viewingAgentTaskId
         ) {
           const msgs = messagesRef.current
-          const lastUserMsg = msgs.findLast(selectableUserMessagesFilter)
-          if (lastUserMsg) {
-            const idx = msgs.lastIndexOf(lastUserMsg)
-            if (messagesAfterAreOnlySynthetic(msgs, idx)) {
-              // The submit is being undone — undo its history entry too,
-              // otherwise Up-arrow shows the restored text twice.
-              removeLastFromHistory()
-              restoreMessageSyncRef.current(lastUserMsg)
-            }
+          const idx = msgs.lastIndexOf(recovery.message)
+          if (idx !== -1 && messagesAfterAreOnlySynthetic(msgs, idx)) {
+            const { draft } = recovery
+            draft.undoHistory?.()
+            rewindConversationToRef.current(recovery.message)
+            setInputValue(draft.text)
+            setInputMode(draft.mode)
+            setPastedContents(draft.pastedContents)
           }
         }
       }
@@ -3776,6 +3753,7 @@ export function REPL({
       queryGuard,
       mrOnBeforeQuery,
       mrOnTurnComplete,
+      setInputValue,
     ],
   )
 
@@ -3870,7 +3848,7 @@ export function REPL({
           setCursorOffset: () => {},
           clearBuffer: () => {},
           resetHistory: () => {},
-        })
+        }, { submittedDraft: initialMsg.submittedDraft })
       } else {
         // Plan messages or complex content (images, etc.) - send directly to model
         // Plan messages use onQuery to preserve planContent metadata for rendering
@@ -3913,6 +3891,8 @@ export function REPL({
       helpers: PromptInputHelpers,
       options?: {
         fromKeybinding?: boolean
+        fromPrompt?: boolean
+        submittedDraft?: SubmittedPromptDraft
       },
     ) => {
       // Re-pin scroll to bottom on submit so the user always sees the new
@@ -4148,20 +4128,21 @@ export function REPL({
         }
       }
 
-      // Add to history for direct user submissions.
-      // Queued command processing (executeQueuedInput) doesn't call onSubmit,
-      // so notifications and already-queued user input won't be added to history here.
-      // Skip history for keybinding-triggered commands (user didn't type the command).
-      if (!options?.fromKeybinding) {
-        addToHistory({
-          display: prependModeCharacterToInput(input, inputMode),
-          pastedContents,
-        })
-        // Add the just-submitted command to the front of the ghost-text
-        // cache so it's suggested immediately (not after the 60s TTL).
-        if (inputMode === 'bash') {
-          prependToShellHistoryCache(input.trim())
-        }
+      // Only an actual prompt submission has an editable draft to recover.
+      const submittedDraft = options?.fromPrompt
+        ? {
+            text: input,
+            mode: inputMode,
+            pastedContents,
+            undoHistory: addToHistory({
+              display: prependModeCharacterToInput(input, inputMode),
+              pastedContents,
+            }),
+          }
+        : options?.submittedDraft
+      if (options?.fromPrompt && inputMode === 'bash') {
+        // Keep shell ghost-text current without waiting for the cache TTL.
+        prependToShellHistoryCache(input.trim())
       }
 
       // Restore stash if present, but NOT for slash commands or when loading.
@@ -4322,6 +4303,7 @@ export function REPL({
         queryGuard,
         isExternalLoading,
         mode: inputMode,
+        submittedDraft,
         commands,
         onInputChange: setInputValue,
         setPastedContents,
@@ -4563,9 +4545,8 @@ export function REPL({
     [setMessages, setAppState],
   )
 
-  // Synchronous rewind + input population. Used directly by auto-restore on
-  // interrupt (so React batches with the abort's setMessages → single render,
-  // no flicker). MessageSelector wraps this in setImmediate via handleRestoreMessage.
+  rewindConversationToRef.current = rewindConversationTo
+
   const restoreMessageSync = useCallback(
     (message: UserMessage) => {
       rewindConversationTo(message)
@@ -4601,7 +4582,6 @@ export function REPL({
     },
     [rewindConversationTo, setInputValue],
   )
-  restoreMessageSyncRef.current = restoreMessageSync
 
   // MessageSelector path: defer via setImmediate so the "Interrupted" message
   // renders to static output before rewind — otherwise it remains vestigial

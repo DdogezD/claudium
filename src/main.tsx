@@ -2119,7 +2119,13 @@ async function run(): Promise<CommanderCommand> {
       initialMessage: inputPrompt ? {
         message: createUserMessage({
           content: String(inputPrompt)
-        })
+        }),
+        submittedDraft: {
+          text: String(inputPrompt),
+          mode: 'prompt',
+          pastedContents: {},
+          undoHistory: addToHistory(String(inputPrompt))
+        }
       } : null,
       effortValue: parseEffortValue(options.effort) ?? getInitialEffortSetting(),
       activeOverlays: new Set<string>(),
@@ -2127,10 +2133,6 @@ async function run(): Promise<CommanderCommand> {
       teamContext: computeInitialTeamContext?.()
     };
 
-    // Add CLI initial prompt to history
-    if (inputPrompt) {
-      addToHistory(String(inputPrompt));
-    }
     const initialTools = mcpTools;
 
     // Increment numStartups synchronously — first-render readers like

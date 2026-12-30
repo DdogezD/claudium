@@ -293,12 +293,20 @@ export type EditablePromptInputMode = Exclude<
  */
 export type QueuePriority = 'now' | 'next' | 'later'
 
+export type SubmittedPromptDraft = {
+  text: string
+  mode: PromptInputMode
+  pastedContents: Record<number, PastedContent>
+  undoHistory?: () => void
+}
+
 /**
  * Queued command type
  */
 export type QueuedCommand = {
   value: string | Array<ContentBlockParam>
   mode: PromptInputMode
+  submittedDraft?: SubmittedPromptDraft
   /** Defaults to the priority implied by `mode` when enqueued. */
   priority?: QueuePriority
   uuid?: UUID

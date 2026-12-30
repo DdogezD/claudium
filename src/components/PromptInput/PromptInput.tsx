@@ -135,6 +135,7 @@ type Props = {
   onExit: () => void;
   onSubmit: (input: string, helpers: PromptInputHelpers, options?: {
     fromKeybinding?: boolean;
+    fromPrompt?: boolean;
   }) => Promise<void>;
   onAgentSubmit?: (input: string, task: InProcessTeammateTaskState | LocalAgentTaskState, helpers: PromptInputHelpers) => Promise<void>;
   isSearchingHistory: boolean;
@@ -799,7 +800,7 @@ function PromptInput({
   const setSuggestionsState = useCallback((updater: typeof suggestionsState | ((prev: typeof suggestionsState) => typeof suggestionsState)) => {
     setSuggestionsStateRaw(prev => typeof updater === 'function' ? updater(prev) : updater);
   }, []);
-  const onSubmit = useCallback(async (inputParam: string, isSubmittingSlashCommand = false) => {
+  const onSubmit = useCallback(async (inputParam: string, isSubmittingSlashCommand = false, fromPrompt = true) => {
     inputParam = inputParam.trimEnd();
 
     // Don't submit if a footer indicator is being opened. Read fresh from
@@ -890,7 +891,7 @@ function PromptInput({
       setCursorOffset,
       clearBuffer,
       resetHistory
-    });
+    }, { fromPrompt });
   }, [teamContext, store, footerItems, isLoading, queuedCommands, onSendQueuedNow, suggestionsState.suggestions, onSubmitProp, onAgentSubmit, clearBuffer, resetHistory, pastedContents, removeNotification]);
   const {
     suggestions,
@@ -1028,18 +1029,7 @@ function PromptInput({
     onModeChange('prompt'); // Always prompt mode for queued commands
     setCursorOffset(result.cursorOffset);
 
-    // Restore images from queued commands to pastedContents
-    if (result.images.length > 0) {
-      setPastedContents(prev => {
-        const newContents = {
-          ...prev
-        };
-        for (const image of result.images) {
-          newContents[image.id] = image;
-        }
-        return newContents;
-      });
-    }
+    setPastedContents(prev => ({ ...prev, ...result.pastedContents }));
     return true;
   }, [trackAndSetInput, onModeChange, input, cursorOffset, setPastedContents]);
 
@@ -1659,7 +1649,7 @@ function PromptInput({
               // Resume-style commands want to start a turn right away, same
               // as submitting from the prompt.
               onModeChange('prompt');
-              void onSubmit(next, true);
+              void onSubmit(next, true, false);
               return;
             }
             onModeChange('prompt');

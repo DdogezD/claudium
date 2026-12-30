@@ -19,6 +19,7 @@ import type { AllowedPrompt } from '../tools/ExitPlanModeTool/ExitPlanModeV2Tool
 import type { AgentId } from '../types/ids.js'
 import type { Message, UserMessage } from '../types/message.js'
 import type { LoadedPlugin, PluginError } from '../types/plugin.js'
+import type { SubmittedPromptDraft } from '../types/textInputTypes.js'
 import type { DeepImmutable } from '../types/utils.js'
 import {
   type AttributionState,
@@ -64,7 +65,7 @@ export type AppState = DeepImmutable<{
   autoCompactNotice?: {
     queryGeneration: number
     onPainted: () => void
-    cancel: () => void
+    cancel: (reason: string) => void
   }
   toolPermissionContext: ToolPermissionContext
   spinnerTip?: string
@@ -261,6 +262,7 @@ export type AppState = DeepImmutable<{
   // When set, REPL will process the message and trigger a query
   initialMessage: {
     message: UserMessage
+    submittedDraft?: SubmittedPromptDraft
     clearContext?: boolean
     mode?: PermissionMode
     // Session-scoped permission rules from plan mode (e.g., "run tests", "install dependencies")

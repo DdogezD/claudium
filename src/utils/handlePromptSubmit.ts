@@ -10,11 +10,12 @@ import type { IDESelection } from '../hooks/useIdeSelection.js'
 import type { AppState } from '../state/AppState.js'
 import type { SetToolJSXFn } from '../Tool.js'
 import type { LocalJSXCommandOnDone } from '../types/command.js'
-import type { Message } from '../types/message.js'
+import type { Message, UserMessage } from '../types/message.js'
 import {
   isValidImagePaste,
   type PromptInputMode,
   type QueuedCommand,
+  type SubmittedPromptDraft,
 } from '../types/textInputTypes.js'
 import { createAbortController } from './abortController.js'
 import type { PastedContent } from './config.js'
@@ -33,6 +34,11 @@ import { runWithWorkload } from './workloadContext.js'
 
 function exit(): void {
   gracefulShutdownSync(0)
+}
+
+export type PromptRecovery = {
+  message: UserMessage
+  draft: SubmittedPromptDraft
 }
 
 type BaseExecutionParams = {
@@ -68,6 +74,7 @@ type BaseExecutionParams = {
     onBeforeQuery?: (input: string, newMessages: Message[]) => Promise<boolean>,
     input?: string,
     effort?: EffortValue,
+    recovery?: PromptRecovery,
   ) => Promise<void>
   setAppState: (updater: (prev: AppState) => AppState) => void
   onBeforeQuery?: (input: string, newMessages: Message[]) => Promise<boolean>
@@ -93,6 +100,7 @@ export type HandlePromptSubmitParams = BaseExecutionParams & {
   input?: string
   mode?: PromptInputMode
   pastedContents?: Record<number, PastedContent>
+  submittedDraft?: SubmittedPromptDraft
   helpers: PromptInputHelpers
   onInputChange: (value: string) => void
   setPastedContents: React.Dispatch<
@@ -325,6 +333,7 @@ export async function handlePromptSubmit(
       value: finalInput.trim(),
       mode,
       pastedContents: hasImages ? pastedContents : undefined,
+      submittedDraft: params.submittedDraft,
       skipSlashCommands,
       uuid,
     })
@@ -347,6 +356,7 @@ export async function handlePromptSubmit(
     value: finalInput,
     mode,
     pastedContents: hasImages ? pastedContents : undefined,
+    submittedDraft: params.submittedDraft,
     skipSlashCommands,
     uuid,
   }
@@ -424,6 +434,7 @@ async function executeUserInput(params: ExecuteUserInputParams): Promise<void> {
     queryCheckpoint('query_process_user_input_start')
 
     const newMessages: Message[] = []
+    let recovery: PromptRecovery | undefined
     let shouldQuery = false
     let allowedTools: string[] | undefined
     let model: string | undefined
@@ -495,6 +506,12 @@ async function executeUserInput(params: ExecuteUserInputParams): Promise<void> {
             if (m.type === 'user') m.origin = origin
           }
         }
+        if (cmd.submittedDraft && result.shouldQuery) {
+          const [message] = result.messages
+          if (message?.type === 'user' && !message.isMeta) {
+            recovery = { message, draft: cmd.submittedDraft }
+          }
+        }
         newMessages.push(...result.messages)
         if (isFirst) {
           shouldQuery = result.shouldQuery
@@ -551,6 +568,7 @@ async function executeUserInput(params: ExecuteUserInputParams): Promise<void> {
           shouldCallBeforeQuery ? onBeforeQuery : undefined,
           primaryInput,
           effort,
+          recovery,
         )
       } else {
         // Local slash commands that skip messages (e.g., /model, /theme).

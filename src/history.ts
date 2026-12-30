@@ -118,12 +118,9 @@ async function* makeLogEntryReader(): AsyncGenerator<LogEntry> {
     for await (const line of readLinesReverse(historyPath)) {
       try {
         const entry = deserializeLogEntry(line)
-        // removeLastFromHistory slow path: entry was flushed before removal,
-        // so filter here so both getHistory (Up-arrow) and makeHistoryReader
-        // (ctrl+r search) skip it consistently.
         if (
           entry.sessionId === currentSession &&
-          skippedTimestamps.has(entry.timestamp)
+          undoneEntries.has(historyEntryKey(entry))
         ) {
           continue
         }
@@ -282,11 +279,11 @@ let pendingEntries: LogEntry[] = []
 let isWriting = false
 let currentFlushPromise: Promise<void> | null = null
 let cleanupRegistered = false
-let lastAddedEntry: LogEntry | null = null
-// Timestamps of entries already flushed to disk that should be skipped when
-// reading. Used by removeLastFromHistory when the entry has raced past the
-// pending buffer. Session-scoped (module state resets on process restart).
-const skippedTimestamps = new Set<number>()
+const undoneEntries = new Set<string>()
+
+function historyEntryKey(entry: LogEntry): string {
+  return `${entry.sessionId}:${entry.timestamp}:${entry.display}`
+}
 
 // Core flush logic - writes pending entries to disk
 async function immediateFlushHistory(): Promise<void> {
@@ -352,9 +349,7 @@ async function flushPromptHistory(retries: number): Promise<void> {
   }
 }
 
-async function addToPromptHistory(
-  command: HistoryEntry | string,
-): Promise<void> {
+function addToPromptHistory(command: HistoryEntry | string): LogEntry {
   const entry =
     typeof command === 'string'
       ? { display: command, pastedContents: {} }
@@ -403,12 +398,14 @@ async function addToPromptHistory(
   }
 
   pendingEntries.push(logEntry)
-  lastAddedEntry = logEntry
   currentFlushPromise = flushPromptHistory(0)
   void currentFlushPromise
+  return logEntry
 }
 
-export function addToHistory(command: HistoryEntry | string): void {
+export function addToHistory(
+  command: HistoryEntry | string,
+): (() => void) | undefined {
   // Skip history when running in a tmux session spawned by Claudium Tungsten tool.
   // This prevents verification/test sessions from polluting the user's real command history.
   if (isEnvTruthy(process.env.CLAUDE_CODE_SKIP_PROMPT_HISTORY)) {
@@ -430,35 +427,18 @@ export function addToHistory(command: HistoryEntry | string): void {
     })
   }
 
-  void addToPromptHistory(command)
+  const entry = addToPromptHistory(command)
+  return () => {
+    const idx = pendingEntries.lastIndexOf(entry)
+    if (idx !== -1) {
+      pendingEntries.splice(idx, 1)
+    } else {
+      undoneEntries.add(historyEntryKey(entry))
+    }
+  }
 }
 
 export function clearPendingHistoryEntries(): void {
   pendingEntries = []
-  lastAddedEntry = null
-  skippedTimestamps.clear()
-}
-
-/**
- * Undo the most recent addToHistory call. Used by auto-restore-on-interrupt:
- * when Esc rewinds the conversation before any response arrives, the submit is
- * semantically undone — the history entry should be too, otherwise Up-arrow
- * shows the restored text twice (once from the input box, once from disk).
- *
- * Fast path pops from the pending buffer. If the async flush already won the
- * race (TTFT is typically >> disk write latency), the entry's timestamp is
- * added to a skip-set consulted by getHistory. One-shot: clears the tracked
- * entry so a second call is a no-op.
- */
-export function removeLastFromHistory(): void {
-  if (!lastAddedEntry) return
-  const entry = lastAddedEntry
-  lastAddedEntry = null
-
-  const idx = pendingEntries.lastIndexOf(entry)
-  if (idx !== -1) {
-    pendingEntries.splice(idx, 1)
-  } else {
-    skippedTimestamps.add(entry.timestamp)
-  }
+  undoneEntries.clear()
 }

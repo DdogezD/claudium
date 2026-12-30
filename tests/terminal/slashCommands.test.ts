@@ -317,6 +317,39 @@ test(
 
 
 test(
+  "Esc restores a typed goal command but not a goal resumed from the tasks menu",
+  async () => {
+    const s = await boot({ cols: 150, extraEnv: { ANTHROPIC_MODEL: "slow-model" } })
+    const inputLine = (screen: string) =>
+      screen.split("\n").findLast(line => line.startsWith("❯"))?.trimEnd()
+
+    await runCommand(s, "/goal Example criterion")
+    await s.waitForRequest(
+      request => request.body?.stream === true && JSON.stringify(request.body.messages).includes("Goal set: Example criterion"),
+      10000,
+    )
+    await s.expectText("esc to interrupt", 5000)
+    await s.write(keys.escape, 150)
+    const paused = await s.expectText("goal paused", 5000)
+    expect(inputLine(paused)).toMatch(/^❯\s+\/goal Example criterion$/)
+
+    await s.write("\x15", 120)
+    await runCommand(s, "/tasks")
+    await s.expectText("r to resume", 8000)
+    await s.write("r", 150)
+    await s.waitForRequest(
+      request => request.body?.stream === true && JSON.stringify(request.body.messages).includes("Goal resumed: Example criterion"),
+      10000,
+    )
+    await s.expectText("esc to interrupt", 5000)
+    await s.write(keys.escape, 150)
+    const resumedThenPaused = await s.expectText("goal paused", 5000)
+    expect(inputLine(resumedThenPaused)).toBe("❯")
+  },
+  45000,
+)
+
+test(
   "/goal with tasks shows the goal first above the task list without an extra gutter",
   async () => {
     const listId = "terminal-layout-list"

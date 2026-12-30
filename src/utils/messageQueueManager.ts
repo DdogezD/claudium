@@ -1,5 +1,4 @@
 import { feature } from 'bun:bundle'
-import type { ContentBlockParam } from '@anthropic-ai/sdk/resources/messages.mjs'
 import { getSessionId } from '../bootstrap/state.js'
 import type { AppState } from '../state/AppState.js'
 import type {
@@ -11,10 +10,9 @@ import type {
   PromptInputMode,
   QueuedCommand,
   QueuePriority,
+  SubmittedPromptDraft,
 } from '../types/textInputTypes.js'
 import type { PastedContent } from './config.js'
-import { extractTextContent } from './messages.js'
-import { objectGroupBy } from './objectGroupBy.js'
 import { recordQueueOperation } from './sessionStorage.js'
 import { createSignal } from './signal.js'
 
@@ -158,7 +156,7 @@ export function dequeueEditableUserCommands(): QueuedCommand[] {
   const taken: QueuedCommand[] = []
   for (let i = 0; i < commandQueue.length; i++) {
     const cmd = commandQueue[i]!
-    if (cmd.agentId === undefined && isQueuedCommandEditable(cmd)) {
+    if (isQueuedCommandEditable(cmd)) {
       taken.push(cmd)
     }
   }
@@ -376,11 +374,17 @@ export function isPromptInputModeEditable(
 
 /**
  * Whether this queued command can be pulled into the input buffer via UP/ESC.
- * System-generated commands (scheduled tasks, plan verification, channel
- * messages) contain raw XML and must not leak into the user's input.
+ * Only submissions from this terminal have a local draft to restore.
  */
-export function isQueuedCommandEditable(cmd: QueuedCommand): boolean {
-  return isPromptInputModeEditable(cmd.mode) && !cmd.isMeta
+export function isQueuedCommandEditable(
+  cmd: QueuedCommand,
+): cmd is QueuedCommand & { submittedDraft: SubmittedPromptDraft } {
+  return (
+    cmd.agentId === undefined &&
+    cmd.submittedDraft !== undefined &&
+    isPromptInputModeEditable(cmd.mode) &&
+    !cmd.isMeta
+  )
 }
 
 /**
@@ -397,113 +401,46 @@ export function isQueuedCommandVisible(cmd: QueuedCommand): boolean {
   return isQueuedCommandEditable(cmd)
 }
 
-/**
- * Extract text from a queued command value.
- * For strings, returns the string.
- * For ContentBlockParam[], extracts text from text blocks.
- */
-function extractTextFromValue(value: string | ContentBlockParam[]): string {
-  return typeof value === 'string' ? value : extractTextContent(value, '\n')
-}
-
-/**
- * Extract images from ContentBlockParam[] and convert to PastedContent format.
- * Returns empty array for string values or if no images found.
- */
-function extractImagesFromValue(
-  value: string | ContentBlockParam[],
-  startId: number,
-): PastedContent[] {
-  if (typeof value === 'string') {
-    return []
-  }
-
-  const images: PastedContent[] = []
-  let imageIndex = 0
-  for (const block of value) {
-    if (block.type === 'image' && block.source.type === 'base64') {
-      images.push({
-        id: startId + imageIndex,
-        type: 'image',
-        content: block.source.data,
-        mediaType: block.source.media_type,
-        filename: `image${imageIndex + 1}`,
-      })
-      imageIndex++
-    }
-  }
-  return images
-}
-
 export type PopAllEditableResult = {
   text: string
   cursorOffset: number
-  images: PastedContent[]
+  pastedContents: Record<number, PastedContent>
 }
 
 /**
  * Pop all editable commands and combine them with current input for editing.
- * Notification modes (task-notification) are left in the queue
- * to be auto-processed later.
- * Returns object with combined text, cursor offset, and images to restore.
- * Returns undefined if no editable commands in queue.
+ * Non-editable commands remain queued for normal processing.
  */
 export function popAllEditable(
   currentInput: string,
   currentCursorOffset: number,
 ): PopAllEditableResult | undefined {
-  if (commandQueue.length === 0) {
-    return undefined
-  }
-
-  const { editable = [], nonEditable = [] } = objectGroupBy(
-    [...commandQueue],
-    cmd => (isQueuedCommandEditable(cmd) ? 'editable' : 'nonEditable'),
-  )
-
-  if (editable.length === 0) {
-    return undefined
-  }
-
-  // Extract text from queued commands (handles both strings and ContentBlockParam[])
-  const queuedTexts = editable.map(cmd => extractTextFromValue(cmd.value))
-  const newInput = [...queuedTexts, currentInput].filter(Boolean).join('\n')
-
-  // Calculate cursor offset: length of joined queued commands + 1 + current cursor offset
-  const cursorOffset = queuedTexts.join('\n').length + 1 + currentCursorOffset
-
-  // Extract images from queued commands
-  const images: PastedContent[] = []
-  let nextImageId = Date.now() // Use timestamp as base for unique IDs
-  for (const cmd of editable) {
-    // handlePromptSubmit queues images in pastedContents (value is a string).
-    // Preserve the original PastedContent id so imageStore lookups still work.
-    if (cmd.pastedContents) {
-      for (const content of Object.values(cmd.pastedContents)) {
-        if (content.type === 'image') {
-          images.push(content)
-        }
-      }
+  const retained: QueuedCommand[] = []
+  const queuedTexts: string[] = []
+  const pastedContents: Record<number, PastedContent> = {}
+  for (const command of commandQueue) {
+    if (isQueuedCommandEditable(command)) {
+      const draft = command.submittedDraft
+      draft.undoHistory?.()
+      queuedTexts.push(draft.text)
+      Object.assign(pastedContents, draft.pastedContents)
+      logOperation('popAll', draft.text)
+    } else {
+      retained.push(command)
     }
-    // Bridge/remote commands may embed images directly in ContentBlockParam[].
-    const cmdImages = extractImagesFromValue(cmd.value, nextImageId)
-    images.push(...cmdImages)
-    nextImageId += cmdImages.length
   }
+  if (!queuedTexts.length) return undefined
 
-  for (const command of editable) {
-    logOperation(
-      'popAll',
-      typeof command.value === 'string' ? command.value : undefined,
-    )
-  }
-
-  // Replace queue contents with only the non-editable commands
+  const prefix = queuedTexts.join('\n')
+  const text = currentInput ? `${prefix}\n${currentInput}` : prefix
+  const cursorOffset = currentInput
+    ? prefix.length + 1 + currentCursorOffset
+    : prefix.length
   commandQueue.length = 0
-  commandQueue.push(...nonEditable)
+  commandQueue.push(...retained)
   notifySubscribers()
 
-  return { text: newInput, cursorOffset, images }
+  return { text, cursorOffset, pastedContents }
 }
 
 // ============================================================================

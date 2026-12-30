@@ -83,6 +83,48 @@ test(
 )
 
 test(
+  "Esc restores the original queued draft after sending it immediately",
+  async () => {
+    const s = await boot({ extraEnv: { ANTHROPIC_MODEL: "slow-model" } })
+    const queued = "Explain the literal <task-notification> marker"
+    await s.write("first running turn")
+    await s.write(keys.enter)
+    await s.waitForRequest(request =>
+      request.body?.stream === true && JSON.stringify(request.body.messages).includes("first running turn"),
+    )
+    await s.write(queued)
+    await s.write(keys.enter)
+    await s.expectText(/Enter to send|enter to send/i, 5000)
+    await s.write(keys.enter)
+    await s.waitForRequest(request =>
+      request.body?.stream === true && JSON.stringify(request.body.messages).includes(queued),
+    )
+    await s.expectText("esc to interrupt", 5000)
+    await s.write(keys.escape, 150)
+    const screen = await s.expectText(`❯\u00a0${queued}`, 5000)
+    expect(screen.split("\n").findLast(line => line.startsWith("❯"))?.trimEnd()).toBe(`❯\u00a0${queued}`)
+  },
+  40000,
+)
+
+test(
+  "Esc restores a prompt supplied as a CLI argument",
+  async () => {
+    const prompt = "initial CLI prompt"
+    const s = await setupTerminal({ args: [prompt], extraEnv: { ANTHROPIC_MODEL: "slow-model" } })
+    active = s
+    await s.waitForRequest(request =>
+      request.body?.stream === true && JSON.stringify(request.body.messages).includes(prompt),
+    )
+    await s.expectText("esc to interrupt", 5000)
+    await s.write(keys.escape, 150)
+    const screen = await s.expectText(`❯\u00a0${prompt}`, 5000)
+    expect(screen.split("\n").findLast(line => line.startsWith("❯"))?.trimEnd()).toBe(`❯\u00a0${prompt}`)
+  },
+  30000,
+)
+
+test(
   "double Ctrl+C asks for confirmation and exits",
   async () => {
     const s = await boot()

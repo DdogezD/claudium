@@ -29,7 +29,8 @@ import type { PromptInputMode, VimMode } from '../types/textInputTypes.js'
 import {
   clearCommandQueue,
   enqueuePendingNotification,
-  hasCommandsInQueue,
+  getCommandQueue,
+  isQueuedCommandEditable,
 } from '../utils/messageQueueManager.js'
 import { emitTaskTerminatedSdk } from '../utils/sdkEventQueue.js'
 
@@ -78,7 +79,7 @@ export function CancelRequestHandler(props: CancelRequestHandlerProps): null {
   } = props
   const store = useAppStateStore()
   const setAppState = useSetAppState()
-  const queuedCommandsLength = useCommandQueue().length
+  const hasQueuedCommands = useCommandQueue().some(isQueuedCommandEditable)
   const { addNotification, removeNotification } = useNotifications()
   const lastKillAgentsPressRef = useRef<number>(0)
   const viewSelectionMode = useAppState(s => s.viewSelectionMode)
@@ -93,11 +94,9 @@ export function CancelRequestHandler(props: CancelRequestHandlerProps): null {
     }
 
     // Priority 2: Pop queue when Claude is idle (no running task to cancel)
-    if (hasCommandsInQueue()) {
-      if (popCommandFromQueue) {
-        popCommandFromQueue()
-        return
-      }
+    if (popCommandFromQueue && getCommandQueue().some(isQueuedCommandEditable)) {
+      popCommandFromQueue()
+      return
     }
 
     // Fallback: nothing to cancel or pop (shouldn't reach here if isActive is correct)
@@ -117,7 +116,6 @@ export function CancelRequestHandler(props: CancelRequestHandlerProps): null {
   // Local JSX commands (like /model, /btw) handle their own input
   const isOverlayActive = useIsOverlayActive()
   const canCancelRunningTask = abortSignal !== undefined && !abortSignal.aborted
-  const hasQueuedCommands = queuedCommandsLength > 0
   // When in bash/background mode with empty input, escape should exit the mode
   // rather than cancel the request. Let PromptInput handle mode exit.
   // This only applies to Escape, not Ctrl+C which should always cancel.
