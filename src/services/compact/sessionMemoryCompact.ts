@@ -416,7 +416,6 @@ function createCompactionResultFromSessionMemory(
   messagesToKeep: Message[],
   hookResults: HookResultMessage[],
   transcriptPath: string,
-  agentId?: AgentId,
 ): CompactionResult {
   const preCompactTokenCount = tokenCountFromLastAPIResponse(messages)
 
@@ -457,7 +456,7 @@ function createCompactionResultFromSessionMemory(
     }),
   ]
 
-  const planAttachment = createPlanAttachmentIfNeeded(agentId)
+  const planAttachment = createPlanAttachmentIfNeeded()
   const attachments = planAttachment ? [planAttachment] : []
 
   return {
@@ -482,17 +481,15 @@ function createCompactionResultFromSessionMemory(
  * Try to use session memory for compaction instead of traditional compaction.
  * Returns null if session memory compaction cannot be used.
  *
- * Handles two scenarios:
- * 1. Normal case: lastSummarizedMessageId is set, keep only messages after that ID
- * 2. Resumed session: lastSummarizedMessageId is not set but session memory has content,
- *    keep all messages but use session memory as the summary
+ * Only reuse session memory when its checkpoint is present in this context.
  */
 export async function trySessionMemoryCompaction(
   messages: Message[],
   agentId?: AgentId,
   autoCompactThreshold?: number,
 ): Promise<CompactionResult | null> {
-  if (!shouldUseSessionMemoryCompaction()) {
+  // The session memory file and extraction cursor belong to the main thread.
+  if (agentId || !shouldUseSessionMemoryCompaction()) {
     return null
   }
 
@@ -503,6 +500,12 @@ export async function trySessionMemoryCompaction(
   await waitForSessionMemoryExtraction()
 
   const lastSummarizedMessageId = getLastSummarizedMessageId()
+  if (!lastSummarizedMessageId) return null
+  const lastSummarizedIndex = messages.findIndex(
+    msg => msg.uuid === lastSummarizedMessageId,
+  )
+  if (lastSummarizedIndex === -1) return null
+
   const sessionMemory = await getSessionMemoryContent()
 
   // No session memory file exists at all
@@ -517,26 +520,6 @@ export async function trySessionMemoryCompaction(
   }
 
   try {
-    let lastSummarizedIndex: number
-
-    if (lastSummarizedMessageId) {
-      // Normal case: we know exactly which messages have been summarized
-      lastSummarizedIndex = messages.findIndex(
-        msg => msg.uuid === lastSummarizedMessageId,
-      )
-
-      if (lastSummarizedIndex === -1) {
-        // The summarized message ID doesn't exist in current messages
-        // This can happen if messages were modified - fall back to legacy compact
-        // since we can't determine the boundary between summarized and unsummarized messages
-        return null
-      }
-    } else {
-      // Resumed session case: session memory has content but we don't know the boundary
-      // Set lastSummarizedIndex to last message so startIndex becomes messages.length (no messages kept initially)
-      lastSummarizedIndex = messages.length - 1
-    }
-
     // Calculate the starting index for messages to keep
     // This starts from lastSummarizedIndex, expands to meet minimums,
     // and adjusts to not split tool_use/tool_result pairs
@@ -566,7 +549,6 @@ export async function trySessionMemoryCompaction(
       messagesToKeep,
       hookResults,
       transcriptPath,
-      agentId,
     )
 
     const postCompactMessages = buildPostCompactMessages(compactionResult)

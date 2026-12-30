@@ -70,6 +70,7 @@ import {
 } from '../../utils/sessionActivity.js'
 import { processSessionStartHooks } from '../../utils/sessionStart.js'
 import {
+  getAgentTranscriptPath,
   getTranscriptPath,
   reAppendSessionMetadata,
 } from '../../utils/sessionStorage.js'
@@ -599,7 +600,9 @@ export async function compactConversation(
       ].sort()
     }
 
-    const transcriptPath = getTranscriptPath()
+    const transcriptPath = context.agentId
+      ? getAgentTranscriptPath(context.agentId)
+      : getTranscriptPath()
     const summaryMessages: UserMessage[] = [
       createUserMessage({
         content: getCompactUserSummaryMessage(
@@ -932,7 +935,9 @@ export async function partialCompactConversation(
       ].sort()
     }
 
-    const transcriptPath = getTranscriptPath()
+    const transcriptPath = context.agentId
+      ? getAgentTranscriptPath(context.agentId)
+      : getTranscriptPath()
     const summaryMessages: UserMessage[] = [
       createUserMessage({
         content: getCompactUserSummaryMessage(summary, false, transcriptPath),

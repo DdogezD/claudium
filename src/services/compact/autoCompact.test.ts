@@ -6,6 +6,8 @@ import { asSystemPrompt } from '../../utils/systemPromptType.js'
 import { tokenCountForSubmittedContext } from '../../utils/tokens.js'
 import { autoCompactIfNeeded, getAutoCompactThreshold, type AutoCompactTrackingState } from './autoCompact.js'
 import * as compact from './compact.js'
+import * as sessionMemoryUtils from '../SessionMemory/sessionMemoryUtils.js'
+import { getCompactUserSummaryMessage } from './prompt.js'
 import * as sessionMemory from './sessionMemoryCompact.js'
 
 const overrides = {
@@ -16,6 +18,7 @@ const overrides = {
   CLAUDE_AUTOCOMPACT_PCT_OVERRIDE: '',
   DISABLE_COMPACT: '',
   DISABLE_AUTO_COMPACT: '',
+  ENABLE_CLAUDE_CODE_SM_COMPACT: '',
 }
 const previousEnv = Object.fromEntries(Object.keys(overrides).map(key => [key, process.env[key]]))
 const result: compact.CompactionResult = {
@@ -178,6 +181,30 @@ test('clears the notice and skips compaction if disabled while waiting for it', 
   expect(await promise).toEqual({ wasCompacted: false })
   expect(memory).not.toHaveBeenCalled()
   expect(clearNotice).toHaveBeenCalledTimes(1)
+})
+
+test('archived transcript is only a targeted fallback after compaction', () => {
+  const summary = getCompactUserSummaryMessage('Keep the current task.', true, '/tmp/session.jsonl', true)
+  expect(summary).toContain('Keep the current task.')
+  expect(summary).toContain('Recent messages are preserved verbatim.')
+  expect(summary).toContain('necessary and missing')
+  expect(summary).toContain('/tmp/session.jsonl')
+  expect(summary).toContain('only the matching lines or a small surrounding range')
+  expect(summary).not.toContain('read the full transcript')
+})
+
+test('does not reuse session memory without a checkpoint in the same conversation', async () => {
+  process.env.ENABLE_CLAUDE_CODE_SM_COMPACT = '1'
+  const messages = [createAssistantMessage({ content: 'Newer than the old memory.' })]
+  const checkpoint = spyOn(sessionMemoryUtils, 'getLastSummarizedMessageId').mockReturnValue(undefined)
+  const readMemory = spyOn(sessionMemoryUtils, 'getSessionMemoryContent').mockResolvedValue('# Old session memory')
+
+  expect(await sessionMemory.trySessionMemoryCompaction(messages)).toBeNull()
+  checkpoint.mockReturnValue('unrelated-message')
+  expect(await sessionMemory.trySessionMemoryCompaction(messages)).toBeNull()
+  checkpoint.mockReturnValue(messages[0]!.uuid)
+  expect(await sessionMemory.trySessionMemoryCompaction(messages, 'test-agent' as never)).toBeNull()
+  expect(readMemory).not.toHaveBeenCalled()
 })
 
 test('does not report low usage, circuit-breaking, disabled, or already cancelled requests', async () => {
