@@ -19,7 +19,8 @@ type Props = {
     options?: { display?: CommandResultDisplay; nextInput?: string },
   ) => void
   onBack?: () => void
-  onStop?: () => void
+  onPause?: () => void
+  onClear?: () => void
   onResume?: () => void
   onEditGoal?: (condition: string) => void
 }
@@ -28,7 +29,8 @@ export function GoalDetailDialog({
   goal,
   onDone,
   onBack,
-  onStop,
+  onPause,
+  onClear,
   onResume,
   onEditGoal,
 }: Props): React.ReactNode {
@@ -50,9 +52,12 @@ export function GoalDetailDialog({
     if (e.key === ' ') {
       e.preventDefault()
       handleClose()
-    } else if (e.key === 'x' && onStop) {
+    } else if (e.key === 'p' && onPause) {
       e.preventDefault()
-      onStop()
+      onPause()
+    } else if (e.key === 'x' && onClear) {
+      e.preventDefault()
+      onClear()
     } else if (e.key === 'r' && onResume) {
       e.preventDefault()
       onResume()
@@ -84,19 +89,25 @@ export function GoalDetailDialog({
             kind: 'action',
             onClick: onResume,
           },
+          onPause && {
+            shortcut: 'p',
+            action: 'pause',
+            kind: 'action',
+            onClick: onPause,
+          },
           onEditGoal && {
             shortcut: 'e',
             action: `edit ${noun}`,
             kind: 'action',
             onClick: () => onEditGoal(goal.condition),
           },
-          closeHint({ onClick: handleClose }),
-          onStop && {
+          onClear && {
             shortcut: 'x',
-            action: 'stop',
+            action: 'clear',
             kind: 'action',
-            onClick: onStop,
+            onClick: onClear,
           },
+          closeHint({ onClick: handleClose }),
         ]}
       >
         <Box flexDirection="column">

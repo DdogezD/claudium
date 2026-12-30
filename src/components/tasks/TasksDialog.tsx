@@ -39,6 +39,7 @@ import { TEAM_LEAD_NAME } from 'src/utils/swarm/constants.js'
 import type { CommandResultDisplay } from '../../commands.js'
 import { useRegisterOverlay } from '../../context/overlayContext.js'
 import {
+  clearGoal,
   getGoal,
   goalKindLabel,
   pauseGoal,
@@ -153,7 +154,7 @@ export function TasksDialog({
   const typedTasks = tasks as Record<string, TaskState> | undefined
   const sessionGoal = useSyncExternalStore(subscribeGoalChanges, () => getGoal())
   const goalItem = buildGoalTaskItem(sessionGoal)
-  const [goalStopConfirm, setGoalStopConfirm] = useState(false)
+  const [goalClearConfirm, setGoalClearConfirm] = useState(false)
 
   // Track if we skipped list view on mount (for back button behavior)
   const skippedListOnMount = useRef(false)
@@ -285,8 +286,9 @@ export function TasksDialog({
     { context: 'Confirmation', isActive: viewState.mode === 'list' },
   )
 
-  // Component-specific shortcuts (x=stop, f=foreground, right=zoom) shown in UI.
-  // These are task-type and status dependent, not standard dialog keybindings.
+  // Component-specific shortcuts (x=stop tasks / pause goal, f=foreground,
+  // right=zoom) shown in UI. These are task-type and status dependent, not
+  // standard dialog keybindings.
   // Extracted so the clickable input-guide hints run the same handlers as keys.
   const handleCancel = () =>
     onDone('Tasks dialog dismissed', { display: 'system' })
@@ -352,22 +354,30 @@ export function TasksDialog({
       current.status === 'running'
     ) {
       void killConsolidationTask(current.id)
-    } else if (current.type === 'goal') {
-      if (current.status === 'paused') return
-      const noun = goalKindLabel(current.goal)
-      if (!goalStopConfirm) {
-        setGoalStopConfirm(true)
-        return
-      }
-      setGoalStopConfirm(false)
-      pauseGoal(undefined, 'Stopped from /tasks')
-      onDone(
-        noun === 'plan'
-          ? 'Plan stopped. Press r to resume.'
-          : 'Goal stopped. Run /goal <condition> to set another.',
-        { display: 'system' },
-      )
     }
+  }
+  const pauseSelectedGoal = () => {
+    const current = currentListSelection
+    if (current?.type !== 'goal' || current.status === 'paused') return
+    pauseGoal(undefined, 'Stopped from /tasks')
+    onDone(
+      `${goalKindLabel(current.goal) === 'plan' ? 'Plan' : 'Goal'} paused. Run /goal resume to continue.`,
+      { display: 'system' },
+    )
+  }
+  const clearSelectedGoal = () => {
+    const current = currentListSelection
+    if (current?.type !== 'goal') return
+    if (!goalClearConfirm) {
+      setGoalClearConfirm(true)
+      return
+    }
+    setGoalClearConfirm(false)
+    const noun = goalKindLabel(current.goal)
+    clearGoal()
+    onDone(`${noun === 'plan' ? 'Plan' : 'Goal'} cleared.`, {
+      display: 'system',
+    })
   }
   const killAllAgentsShortcutAction = useHintAction(
     'chat:killAgents',
@@ -390,9 +400,19 @@ export function TasksDialog({
 
     if (e.key === 'x') {
       e.preventDefault()
-      stopSelected()
+      if (currentSelection.type === 'goal') {
+        clearSelectedGoal()
+      } else {
+        stopSelected()
+      }
     } else {
-      setGoalStopConfirm(false)
+      setGoalClearConfirm(false)
+    }
+
+    if (e.key === 'p' && currentSelection.type === 'goal') {
+      e.preventDefault()
+      pauseSelectedGoal()
+      return
     }
 
     if (e.key === 'r' && currentSelection.type === 'goal') {
@@ -509,19 +529,23 @@ export function TasksDialog({
               }
             : undefined
         }
-        onStop={
+        onPause={
           goalItem.status === 'active'
             ? () => {
                 pauseGoal(undefined, 'Stopped from /tasks')
                 onDone(
-                  noun === 'plan'
-                    ? 'Plan stopped. Press r to resume.'
-                    : 'Goal stopped. Run /goal <condition> to set another.',
+                  `${noun === 'plan' ? 'Plan' : 'Goal'} paused. Run /goal resume to continue.`,
                   { display: 'system' },
                 )
               }
             : undefined
         }
+        onClear={() => {
+          clearGoal()
+          onDone(`${noun === 'plan' ? 'Plan' : 'Goal'} cleared.`, {
+            display: 'system',
+          })
+        }}
       />
     )
   }
@@ -670,6 +694,17 @@ export function TasksDialog({
         ]
       : []),
     ...(currentSelection?.type === 'goal' &&
+    currentSelection.status !== 'paused'
+      ? [
+          {
+            shortcut: 'p',
+            action: 'pause',
+            kind: 'action' as const,
+            onClick: pauseSelectedGoal,
+          },
+        ]
+      : []),
+    ...(currentSelection?.type === 'goal' &&
     currentSelection.status !== 'paused' &&
     currentSelection.kind !== 'plan'
       ? [
@@ -681,28 +716,33 @@ export function TasksDialog({
           },
         ]
       : []),
-    ...(currentSelection?.type === 'goal' &&
-    currentSelection.status !== 'paused' &&
-    goalStopConfirm
+    ...(currentSelection?.type === 'goal' && goalClearConfirm
       ? [
           {
             shortcut: 'x',
-            action: 'confirm stop',
+            action: 'confirm clear',
             kind: 'action' as const,
-            onClick: stopSelected,
+            onClick: clearSelectedGoal,
           },
         ]
       : []),
-    ...(((currentSelection?.type === 'local_bash' ||
+    ...(currentSelection?.type === 'goal' && !goalClearConfirm
+      ? [
+          {
+            shortcut: 'x',
+            action: 'clear',
+            kind: 'action' as const,
+            onClick: clearSelectedGoal,
+          },
+        ]
+      : []),
+    ...((currentSelection?.type === 'local_bash' ||
       currentSelection?.type === 'local_agent' ||
       currentSelection?.type === 'in_process_teammate' ||
       currentSelection?.type === 'local_workflow' ||
       currentSelection?.type === 'monitor_mcp' ||
       currentSelection?.type === 'memory_consolidation') &&
-    currentSelection.status === 'running') ||
-    (currentSelection?.type === 'goal' &&
-      currentSelection.status !== 'paused' &&
-      !goalStopConfirm)
+    currentSelection.status === 'running'
       ? [
           {
             shortcut: 'x',
@@ -775,7 +815,7 @@ export function TasksDialog({
                       <Text dimColor>
                         {' · '}
                         {goalItem.status === 'paused' ? 'paused' : 'active'}
-                        {goalStopConfirm ? ' · press x again to stop' : ''}
+                        {goalClearConfirm ? ' · press x again to clear' : ''}
                       </Text>
                     </Text>
                   </Box>

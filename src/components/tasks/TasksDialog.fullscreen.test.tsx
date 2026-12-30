@@ -1,4 +1,4 @@
-import { beforeEach, expect, test } from 'bun:test'
+import { beforeEach, expect, mock, test } from 'bun:test'
 import { PassThrough, Writable } from 'node:stream'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
@@ -15,6 +15,11 @@ import { createTaskStateBase } from '../../Task.js'
 import { getTaskOutputPath } from '../../utils/task/diskOutput.js'
 import { FullscreenLayout } from '../FullscreenLayout.js'
 import { TasksDialog } from './TasksDialog.js'
+import {
+  clearGoal,
+  getGoal,
+  setGoal,
+} from '../../services/goal/goalState.js'
 
 ;(globalThis as { MACRO?: unknown }).MACRO ??= {
   VERSION: '0.0.0-test',
@@ -128,5 +133,160 @@ test('fullscreen tasks detail keeps its key hints visible on a short terminal', 
     expect(lines.some(l => l.includes('to go back'))).toBe(true)
   } finally {
     app.unmount()
+  }
+}, 20_000)
+
+function mountTasksDialog(
+  onDone: (result?: string, options?: any) => void,
+  tasks: Record<string, unknown> = {},
+) {
+  const store = createStore(getDefaultAppState())
+  store.setState(prev => ({ ...prev, tasks: tasks as never }))
+  const stdout = makeStdout(100, 30)
+  const stdin = makeStdin()
+  const scrollRef = React.createRef<ScrollBoxHandle>()
+  const modalScrollRef = React.createRef<ScrollBoxHandle>()
+  const element = (
+    <AppStoreContext.Provider value={store}>
+      <AlternateScreen mouseTracking={true}>
+        <FullscreenLayout
+          scrollRef={scrollRef}
+          modalScrollRef={modalScrollRef as never}
+          scrollable={<></>}
+          modal={<TasksDialog onDone={onDone} />}
+          bottom={<></>}
+        />
+      </AlternateScreen>
+    </AppStoreContext.Provider>
+  )
+  const app = renderSync(element, {
+    stdout,
+    stdin,
+    patchConsole: false,
+    exitOnCtrlC: false,
+  })
+  const ink = instances.get(stdout) as any
+  const settle = () => new Promise(r => setTimeout(r, 200))
+  const paint = async () => {
+    await settle()
+    ink.setAltScreenActive(true, true)
+    app.rerender(element)
+    await settle()
+  }
+  return {
+    app,
+    stdin,
+    ink,
+    store,
+    paint,
+    lines: () => screenLines(ink),
+  }
+}
+
+test('p pauses and x clears an active goal from the goal details dialog', async () => {
+  clearGoal()
+  setGoal('All tests pass')
+  const onDone = mock(() => {})
+  const view = mountTasksDialog(onDone)
+  try {
+    await view.paint()
+    const lines = view.lines()
+    expect(lines.some(l => l.includes('Goal details'))).toBe(true)
+    expect(lines.some(l => l.includes('p to pause'))).toBe(true)
+    expect(lines.some(l => l.includes('x to clear'))).toBe(true)
+
+    view.stdin.write('p')
+    await new Promise(r => setTimeout(r, 200))
+    expect(getGoal()?.status).toBe('paused')
+    expect(onDone).toHaveBeenNthCalledWith(
+      1,
+      'Goal paused. Run /goal resume to continue.',
+      { display: 'system' },
+    )
+
+    view.stdin.write('x')
+    await new Promise(r => setTimeout(r, 200))
+    expect(getGoal()).toBeUndefined()
+    expect(onDone).toHaveBeenNthCalledWith(2, 'Goal cleared.', {
+      display: 'system',
+    })
+  } finally {
+    view.app.unmount()
+    clearGoal()
+  }
+}, 20_000)
+
+test('p pauses a goal and x clears it after confirming in the /tasks list', async () => {
+  clearGoal()
+  setGoal('All tests pass')
+  const onDone = mock(() => {})
+  const base = createTaskStateBase('shell-2', 'local_bash', 'run something')
+  const view = mountTasksDialog(onDone, {
+    'shell-2': {
+      ...base,
+      status: 'running',
+      command: 'echo hello',
+      completionStatusSentInAttachment: false,
+      shellCommand: null,
+      lastReportedTotalLines: 0,
+      isBackgrounded: true,
+    },
+  })
+  try {
+    await view.paint()
+    let lines = view.lines()
+    expect(lines.some(l => l.includes('All tests pass'))).toBe(true)
+    expect(lines.some(l => l.includes('p to pause'))).toBe(true)
+    expect(lines.some(l => l.includes('x to clear'))).toBe(true)
+
+    // x arms the clear confirmation; a second x clears the goal.
+    view.stdin.write('x')
+    await new Promise(r => setTimeout(r, 200))
+    expect(getGoal()?.status).toBe('active')
+    expect(onDone).not.toHaveBeenCalled()
+    lines = view.lines()
+    expect(lines.some(l => l.includes('press x again to clear'))).toBe(true)
+    expect(lines.some(l => l.includes('x to confirm clear'))).toBe(true)
+
+    view.stdin.write('x')
+    await new Promise(r => setTimeout(r, 200))
+    expect(getGoal()).toBeUndefined()
+    expect(onDone).toHaveBeenCalledWith('Goal cleared.', {
+      display: 'system',
+    })
+  } finally {
+    view.app.unmount()
+    clearGoal()
+  }
+}, 20_000)
+
+test('p pauses an active goal from the /tasks list', async () => {
+  clearGoal()
+  setGoal('All tests pass')
+  const onDone = mock(() => {})
+  const base = createTaskStateBase('shell-3', 'local_bash', 'run something')
+  const view = mountTasksDialog(onDone, {
+    'shell-3': {
+      ...base,
+      status: 'running',
+      command: 'echo hello',
+      completionStatusSentInAttachment: false,
+      shellCommand: null,
+      lastReportedTotalLines: 0,
+      isBackgrounded: true,
+    },
+  })
+  try {
+    await view.paint()
+    view.stdin.write('p')
+    await new Promise(r => setTimeout(r, 200))
+    expect(getGoal()?.status).toBe('paused')
+    expect(onDone).toHaveBeenCalledWith(
+      'Goal paused. Run /goal resume to continue.',
+      { display: 'system' },
+    )
+  } finally {
+    view.app.unmount()
+    clearGoal()
   }
 }, 20_000)
