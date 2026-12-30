@@ -11,6 +11,7 @@ import { createUserMessage } from '../../utils/messages.js'
 import * as hooksModule from '../../utils/hooks.js'
 import * as messagesModule from '../../utils/messages.js'
 import * as forkedAgentModule from '../../utils/forkedAgent.js'
+import * as claudeModule from '../api/claude.js'
 import {
   CompactBlockedByHookError,
   compactConversation,
@@ -177,6 +178,14 @@ describe('compactConversation blocked by PreCompact hook', () => {
     // Make the summary path fail immediately so we only assert that the code
     // progressed past the hook gate into the summary attempt.
     forkedAgent.mockRejectedValue(new Error('summary-attempted'))
+    // Block the streaming fallback too: when the fork rejects, compact falls
+    // through to queryModelWithStreaming, which goes through withStreamingVCR
+    // and would record a synthetic fixture to fixtures/ on cache miss.
+    spyOn(claudeModule, 'queryModelWithStreaming').mockReturnValue(
+      (async function* () {
+        throw new Error('summary-attempted')
+      })() as never,
+    )
     const { context } = makeContext()
 
     let caught: unknown

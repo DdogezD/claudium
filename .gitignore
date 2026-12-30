@@ -4,3 +4,7 @@ claudium-cli
 claudium-cli-dev
 .claude/
 CLAUDE.md
+
+# VCR recordings written when a test run reaches the API path without a
+cached fixture (src/services/vcr.ts). Local byproduct; not tracked.
+fixtures/
