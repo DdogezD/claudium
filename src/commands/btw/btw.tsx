@@ -4,10 +4,10 @@ import { useInterval } from 'usehooks-ts'
 import type { CommandResultDisplay } from '../../commands.js'
 import { Markdown } from '../../components/Markdown.js'
 import { SpinnerGlyph } from '../../components/Spinner/SpinnerGlyph.js'
-import { DOWN_ARROW, UP_ARROW } from '../../constants/figures.js'
 import { getSystemPrompt } from '../../constants/prompts.js'
 import { useModalOrTerminalSize } from '../../context/modalContext.js'
 import { getSystemContext, getUserContext } from '../../context.js'
+import { useScrollCapabilities } from '../../hooks/useScrollCapabilities.js'
 import { useTerminalSize } from '../../hooks/useTerminalSize.js'
 import ScrollBox, {
   type ScrollBoxHandle,
@@ -27,6 +27,7 @@ import { getMessagesAfterCompactBoundary } from '../../utils/messages.js'
 import type { ProcessUserInputContext } from '../../utils/processUserInput/processUserInput.js'
 import { runSideQuestion } from '../../utils/sideQuestion.js'
 import { asSystemPrompt } from '../../utils/systemPromptType.js'
+import { BtwFooter } from './BtwFooter.js'
 
 type BtwComponentProps = {
   question: string
@@ -50,6 +51,7 @@ function BtwSideQuestion({
   const [error, setError] = useState<string | null>(null)
   const [frame, setFrame] = useState(0)
   const scrollRef = useRef<ScrollBoxHandle>(null)
+  const { scrollable } = useScrollCapabilities(scrollRef)
   const { rows } = useModalOrTerminalSize(useTerminalSize())
 
   // Animate spinner while loading
@@ -137,12 +139,10 @@ function BtwSideQuestion({
         </ScrollBox>
       </Box>
       {(response || error) && (
-        <Box marginTop={1}>
-          <Text dimColor>
-            {UP_ARROW}/{DOWN_ARROW} to scroll · Space, Enter, or Escape to
-            dismiss
-          </Text>
-        </Box>
+        <BtwFooter
+          scrollable={scrollable}
+          onDismiss={() => onDone(undefined, { display: 'skip' })}
+        />
       )}
     </Box>
   )
