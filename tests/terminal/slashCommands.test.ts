@@ -42,6 +42,34 @@ async function runCommand(s: TerminalSession, command: string) {
 }
 
 test(
+  "/compact carries original wording that the generated summary did not include",
+  async () => {
+    const s = await boot()
+    const original = "Keep the literal spelling: colour."
+    await s.write(original)
+    await s.write(keys.enter)
+    await s.expectText(`Reply: ${original}`, 10000)
+    await s.expectText("? for shortcuts", 5000)
+
+    await runCommand(s, "/compact")
+    await s.expectText(/Conversation compacted|Compacted \(/, 15000)
+    await s.expectText("? for shortcuts", 5000)
+    const followUp = "Check the preserved wording"
+    await s.write(followUp)
+    await s.write(keys.enter)
+    const request = await s.waitForRequest(request =>
+      request.body?.stream === true && JSON.stringify(request.body.messages.at(-1)).includes(followUp),
+    )
+    const sent = JSON.stringify(request.body.messages)
+    expect(sent).toContain("Selected earlier conversation excerpts")
+    expect(sent).toContain(JSON.stringify(`Earlier user message: ${JSON.stringify(original)}`).slice(1, -1))
+    expect(sent).toContain(JSON.stringify(`Assistant reply: ${JSON.stringify(`Reply: ${original}`)}`).slice(1, -1))
+    expect(sent).toContain("Fixture compact summary.")
+  },
+  40000,
+)
+
+test(
   "autocomplete filters commands, changes the selected row and completes with Tab",
   async () => {
     const s = await boot()

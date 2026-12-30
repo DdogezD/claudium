@@ -6,9 +6,20 @@ import { APIUserAbortError } from '@anthropic-ai/sdk'
 import { markPostCompaction } from 'src/bootstrap/state.js'
 import { getInvokedSkillsForAgent } from '../../bootstrap/state.js'
 import type { QuerySource } from '../../constants/querySource.js'
+import {
+  CHANNEL_TAG,
+  COMMAND_MESSAGE_TAG,
+  COMMAND_NAME_TAG,
+  FORK_BOILERPLATE_TAG,
+  TASK_NOTIFICATION_TAG,
+  TEAMMATE_MESSAGE_TAG,
+  TERMINAL_OUTPUT_TAGS,
+} from '../../constants/xml.js'
 import type { CanUseToolFn } from '../../hooks/useCanUseTool.js'
 import type { Tool, ToolUseContext } from '../../Tool.js'
 import type { LocalAgentTaskState } from '../../tasks/LocalAgentTask/LocalAgentTask.js'
+import type { Output as AskUserQuestionOutput } from '../../tools/AskUserQuestionTool/AskUserQuestionTool.js'
+import { ASK_USER_QUESTION_TOOL_NAME } from '../../tools/AskUserQuestionTool/prompt.js'
 import { FileReadTool } from '../../tools/FileReadTool/FileReadTool.js'
 import {
   FILE_READ_TOOL_NAME,
@@ -56,10 +67,12 @@ import { MEMORY_TYPE_VALUES } from '../../utils/memory/types.js'
 import {
   createCompactBoundaryMessage,
   createUserMessage,
+  extractTextContent,
   getAssistantMessageText,
   getLastAssistantMessage,
   getMessagesAfterCompactBoundary,
   isCompactBoundaryMessage,
+  isSyntheticMessage,
   normalizeMessagesForAPI,
 } from '../../utils/messages.js'
 import { expandPath } from '../../utils/path.js'
@@ -120,6 +133,154 @@ export const POST_COMPACT_MAX_TOKENS_PER_FILE = 5_000
 export const POST_COMPACT_MAX_TOKENS_PER_SKILL = 5_000
 export const POST_COMPACT_SKILLS_TOKEN_BUDGET = 25_000
 const MAX_COMPACT_STREAMING_RETRIES = 2
+const COMPACT_HISTORY_MAX_BYTES = 12_000
+const COMPACT_REPLY_EDGE_CHARS = 600
+const COMPACT_HISTORY_GENERATED_TAGS = [
+  ...TERMINAL_OUTPUT_TAGS,
+  CHANNEL_TAG,
+  COMMAND_MESSAGE_TAG,
+  COMMAND_NAME_TAG,
+  FORK_BOILERPLATE_TAG,
+  TASK_NOTIFICATION_TAG,
+  TEAMMATE_MESSAGE_TAG,
+  'cross-session-message',
+  'user-memory-input',
+]
+
+export function buildCompactHistoryExcerpt(
+  messages: Message[],
+  agentId?: AgentId,
+): string {
+  const entries: string[][] = []
+  const questionsById = new Map<
+    string,
+    { questions: string[]; lines: string[] }
+  >()
+  let reply: { id: string; texts: string[] } | undefined
+
+  function finishReply(): void {
+    if (!reply) return
+    const text = reply.texts.join('\n')
+    reply = undefined
+    if (!text.trim()) return
+    const edge = COMPACT_REPLY_EDGE_CHARS
+    const excerpt =
+      text.length > edge * 2
+        ? `${JSON.stringify(text.slice(0, edge))} [middle omitted] ${JSON.stringify(text.slice(-edge))}`
+        : JSON.stringify(text)
+    entries.push([`Assistant reply: ${excerpt}`])
+  }
+
+  for (const message of getMessagesAfterCompactBoundary(messages)) {
+    if (message.type === 'assistant') {
+      if (reply && reply.id !== message.message.id) finishReply()
+      if (
+        message.isMeta || message.isVirtual || message.isApiErrorMessage ||
+        isSyntheticMessage(message)
+      ) continue
+      for (const block of message.message.content) {
+        if (block.type !== 'tool_use' || block.name !== ASK_USER_QUESTION_TOOL_NAME) continue
+        const input = block.input as { questions?: { question?: unknown }[] } | null
+        if (!Array.isArray(input?.questions)) continue
+        const questions = input.questions.flatMap(item =>
+          typeof item?.question === 'string' ? [item.question] : [],
+        )
+        if (!questions.length) continue
+        const lines: string[] = []
+        entries.push(lines)
+        questionsById.set(block.id, { questions, lines })
+      }
+      const reason = message.message.stop_reason
+      if (reason === 'end_turn' || reason === 'stop_sequence') {
+        const text = extractTextContent(message.message.content, '\n')
+        if (text) {
+          reply ??= { id: message.message.id, texts: [] }
+          reply.texts.push(text)
+        }
+      }
+      continue
+    }
+    if (message.type !== 'user') continue
+    finishReply()
+    if (
+      message.isMeta || message.isVirtual || message.isCompactSummary ||
+      message.isVisibleInTranscriptOnly || message.planContent ||
+      (message.origin && message.origin.kind !== 'human') || isSyntheticMessage(message)
+    ) continue
+
+    const content = message.message.content
+    if (Array.isArray(content)) {
+      const results = content.filter(block => block.type === 'tool_result')
+      if (results.length) {
+        for (const result of results) {
+          const pending = questionsById.get(result.tool_use_id)
+          if (!pending) continue
+          questionsById.delete(result.tool_use_id)
+          if (result.is_error) continue
+          const output = message.toolUseResult as AskUserQuestionOutput | undefined
+          // Subagent tool results drop toolUseResult; fall back to the
+          // serialized "question"="answer" text sent to the model.
+          const fallbackText =
+            typeof result.content === 'string'
+              ? result.content
+              : Array.isArray(result.content)
+                ? extractTextContent(result.content, '\n')
+                : ''
+          for (const question of pending.questions) {
+            pending.lines.push(`Assistant question: ${JSON.stringify(question)}`)
+            let answer: string | undefined
+            let notes: string | undefined
+            if (output?.answers && Object.hasOwn(output.answers, question)) {
+              const value = output.answers[question]
+              if (typeof value === 'string') answer = value
+              const annotation = output.annotations?.[question]?.notes
+              if (typeof annotation === 'string' && annotation) notes = annotation
+            } else {
+              const match = new RegExp(
+                `"${question.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"="([^"]*)"`,
+              ).exec(fallbackText)
+              if (match?.[1] !== undefined) answer = match[1]
+            }
+            if (answer !== undefined) {
+              pending.lines.push(`User answer: ${JSON.stringify(answer)}`)
+            }
+            if (notes) pending.lines.push(`User notes: ${JSON.stringify(notes)}`)
+          }
+        }
+        continue
+      }
+    }
+    const texts = typeof content === 'string'
+      ? [content]
+      : content.filter(block => block.type === 'text').map(block => block.text)
+    if (texts.some(text => {
+      const start = text.trimStart()
+      return COMPACT_HISTORY_GENERATED_TAGS.some(tag =>
+        start.startsWith(`<${tag}>`) || start.startsWith(`<${tag} `),
+      )
+    })) continue
+    const text = texts.join('\n')
+    if (text.trim() && text.length <= COMPACT_HISTORY_MAX_BYTES) {
+      const label = agentId && !message.origin
+        ? 'Earlier agent input'
+        : 'Earlier user message'
+      entries.push([`${label}: ${JSON.stringify(text)}`])
+    }
+  }
+  finishReply()
+
+  const retained: string[] = []
+  let remaining = COMPACT_HISTORY_MAX_BYTES
+  for (const lines of entries.reverse()) {
+    if (!lines.length) continue
+    const entry = lines.join('\n')
+    const size = Buffer.byteLength(entry) + 1
+    if (size > remaining) continue
+    retained.push(entry)
+    remaining -= size
+  }
+  return retained.reverse().join('\n')
+}
 
 /**
  * Strip image blocks from user messages before sending for compaction.
@@ -609,6 +770,8 @@ export async function compactConversation(
           summary,
           suppressFollowUpQuestions,
           transcriptPath,
+          false,
+          buildCompactHistoryExcerpt(messagesToSummarize, context.agentId),
         ),
         isCompactSummary: true,
         isVisibleInTranscriptOnly: true,

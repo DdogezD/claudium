@@ -1,7 +1,7 @@
 import { afterEach, beforeAll, beforeEach, expect, mock, spyOn, test } from 'bun:test'
 import type { ToolUseContext } from '../../Tool.js'
 import * as config from '../../utils/config.js'
-import { createAssistantMessage, createCompactBoundaryMessage } from '../../utils/messages.js'
+import { createAssistantMessage, createCompactBoundaryMessage, createUserMessage } from '../../utils/messages.js'
 import { asSystemPrompt } from '../../utils/systemPromptType.js'
 import { tokenCountForSubmittedContext } from '../../utils/tokens.js'
 import { autoCompactIfNeeded, getAutoCompactThreshold, type AutoCompactTrackingState } from './autoCompact.js'
@@ -181,6 +181,94 @@ test('clears the notice and skips compaction if disabled while waiting for it', 
   expect(await promise).toEqual({ wasCompacted: false })
   expect(memory).not.toHaveBeenCalled()
   expect(clearNotice).toHaveBeenCalledTimes(1)
+})
+
+test('copies earlier user wording, answered tool questions, and closing replies in order', () => {
+  const beforeTools = createAssistantMessage({ content: 'I will use a tool.' })
+  beforeTools.message.stop_reason = 'tool_use'
+  const ask = createAssistantMessage({ content: [{
+    type: 'tool_use', id: 'ask-1', name: 'AskUserQuestion',
+    input: { questions: [{ question: 'Which wording?' }] },
+  }] })
+  const answer = createUserMessage({
+    content: [{ type: 'tool_result', tool_use_id: 'ask-1', content: 'Generated result wrapper' }],
+    toolUseResult: { answers: { 'Which wording?': 'Exactly this.' } },
+  })
+  const rawToolResult = createUserMessage({
+    content: [{ type: 'tool_result', tool_use_id: 'bash-1', content: 'Do not quote this output' }],
+    toolUseResult: { answers: { 'Fake question?': 'Fake answer.' } },
+  })
+  const reply = createAssistantMessage({ content: 'First block.' })
+  reply.message.stop_reason = 'end_turn'
+  const replyContinuation = createAssistantMessage({ content: 'Last block.' })
+  replyContinuation.message.id = reply.message.id
+  replyContinuation.message.stop_reason = 'end_turn'
+  const human = 'Keep  these spaces.\nDisplay the literal <task-notification> tag.'
+
+  const excerpt = compact.buildCompactHistoryExcerpt([
+    createUserMessage({ content: human }), beforeTools, ask, answer, rawToolResult,
+    reply, replyContinuation,
+  ])
+  expect(excerpt).toBe([
+    `Earlier user message: ${JSON.stringify(human)}`,
+    'Assistant question: "Which wording?"',
+    'User answer: "Exactly this."',
+    'Assistant reply: "First block.\\nLast block."',
+  ].join('\n'))
+  const continuation = getCompactUserSummaryMessage('Summary body', true, undefined, false, excerpt)
+  expect(continuation).toContain('not new requests')
+  expect(continuation).toContain('a one-time approval covered only the action it answered')
+  expect(continuation).toContain(`${excerpt}\n\nEnd of earlier conversation excerpts.\n\nSummary body`)
+})
+
+test('recovers answers from serialized text when toolUseResult is stripped', () => {
+  const ask = createAssistantMessage({ content: [{
+    type: 'tool_use', id: 'ask-2', name: 'AskUserQuestion',
+    input: { questions: [{ question: 'Which branch?' }] },
+  }] })
+  const answer = createUserMessage({
+    content: [{ type: 'tool_result', tool_use_id: 'ask-2', content:
+      'User has answered your questions: "Which branch?"="feature/x". You can now continue.' }],
+  })
+  expect(compact.buildCompactHistoryExcerpt([ask, answer])).toBe(
+    'Assistant question: "Which branch?"\nUser answer: "feature/x"',
+  )
+})
+
+test('does not quote a prior summary, synthetic turns, or another session as the user', () => {
+  const excerpt = compact.buildCompactHistoryExcerpt([
+    createUserMessage({ content: 'from before the boundary' }),
+    createCompactBoundaryMessage('auto', 50_000),
+    createUserMessage({ content: 'prior summary', isCompactSummary: true }),
+    createUserMessage({ content: 'generated directive', isMeta: true }),
+    createUserMessage({ content: 'implement this plan', planContent: 'plan' }),
+    createUserMessage({ content: 'task alert', origin: { kind: 'task-notification' } }),
+    createUserMessage({ content: '<cross-session-message>not from the user</cross-session-message>' }),
+    createUserMessage({ content: [
+      { type: 'text', text: '<command-name>/goal resume</command-name>' },
+      { type: 'text', text: 'generated status' },
+    ] }),
+    createUserMessage({ content: 'Keep this current turn.' }),
+  ])
+  expect(excerpt).toBe('Earlier user message: "Keep this current turn."')
+})
+
+test('bounds the carried text and keeps the beginning and end of a long closing reply', () => {
+  const reply = createAssistantMessage({ content: `START${'b'.repeat(800)}MIDDLE${'c'.repeat(800)}END` })
+  reply.message.stop_reason = 'end_turn'
+  const excerpt = compact.buildCompactHistoryExcerpt([
+    createUserMessage({ content: `large older turn ${'中'.repeat(5_000)}` }),
+    ...Array.from({ length: 20 }, (_, i) => createUserMessage({ content: `turn ${i} ${'a'.repeat(900)}` })),
+    reply,
+  ])
+  expect(Buffer.byteLength(excerpt)).toBeLessThanOrEqual(12_000)
+  expect(excerpt).not.toContain('large older turn')
+  expect(excerpt).not.toContain('Earlier user message: "turn 0 ')
+  expect(excerpt).toContain('Earlier user message: "turn 19 ')
+  expect(excerpt).toContain('Assistant reply: "START')
+  expect(excerpt).toContain('[middle omitted]')
+  expect(excerpt).not.toContain('MIDDLE')
+  expect(excerpt.endsWith('END"')).toBe(true)
 })
 
 test('archived transcript is only a targeted fallback after compaction', () => {

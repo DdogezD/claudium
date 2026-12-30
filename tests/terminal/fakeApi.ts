@@ -143,13 +143,17 @@ export class FakeApiServer {
     const streamCount = streamMatch ? Number(streamMatch[1]) : 0
     const streamIntervalMs = streamMatch ? Number(streamMatch[2]) : 0
     const streamChunkChars = streamMatch?.[3] ? Number(streamMatch[3]) : 24
-    const replyText = hasImage
-      ? userText
-        ? `Got image and text: ${userText}`
-        : 'Got the image.'
-      : userText
-        ? `Reply: ${userText}`
-        : 'Reply from fixture.'
+    const isCompaction = userText.startsWith('CRITICAL: Respond with TEXT ONLY.') &&
+      userText.includes('Your task is to create a detailed summary of the conversation so far')
+    const replyText = isCompaction
+      ? '<summary>Fixture compact summary.</summary>'
+      : hasImage
+        ? userText
+          ? `Got image and text: ${userText}`
+          : 'Got the image.'
+        : userText
+          ? `Reply: ${userText}`
+          : 'Reply from fixture.'
 
     const head = [
       {
