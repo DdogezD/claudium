@@ -66,6 +66,22 @@ type LeftArrowOccupiedOptions = {
   caretIsIdle?: boolean
 }
 
+function leftArrowOccupied(
+  keybindingContext: ReturnType<typeof useOptionalKeybindingContext>,
+  extraContexts: KeybindingContextName[],
+  options: LeftArrowOccupiedOptions | undefined,
+  caretActive: boolean,
+  keyClaimed: boolean,
+  registrationVersion: number,
+): boolean {
+  // Passed so React Compiler keys the memoized result on live keybinding
+  // registrations; the value itself is not otherwise needed.
+  void registrationVersion
+  if ((!options?.caretIsIdle && caretActive) || keyClaimed) return true
+  if (!keybindingContext) return false
+  return keybindingContext.isKeystrokeOccupied(LEFT_KEY, extraContexts)
+}
+
 /**
  * Whether ← is currently claimed by another action (Tabs, ModelPicker,
  * Footer, Attachments, DiffDialog, ...) or a focused text input is editing.
@@ -76,29 +92,39 @@ export function isLeftArrowOccupied(
   extraContexts: KeybindingContextName[] = [],
   options?: LeftArrowOccupiedOptions,
 ): boolean {
-  if (
-    (!options?.caretIsIdle && hasActiveTextCursor()) ||
-    isKeyClaimed(LEFT_KEY)
+  return leftArrowOccupied(
+    keybindingContext,
+    extraContexts,
+    options,
+    hasActiveTextCursor(),
+    isKeyClaimed(LEFT_KEY),
+    0,
   )
-    return true
-  if (!keybindingContext) return false
-  return keybindingContext.isKeystrokeOccupied(LEFT_KEY, extraContexts)
 }
 
 /**
  * Hook variant of isLeftArrowOccupied for hint rows. Subscribes to keybinding
  * and runtime key claims so the hint flips when a modal's Tabs/ModelPicker
- * context or a value-cycling control mounts or unmounts.
+ * context or a value-cycling control mounts or unmounts. The reactive values
+ * feed the result directly so React Compiler's memoization sees them as
+ * dependencies instead of caching an impure global read.
  */
 export function useLeftArrowOccupied(
   extraContexts: KeybindingContextName[] = [],
   options?: LeftArrowOccupiedOptions,
 ): boolean {
   const keybindingContext = useOptionalKeybindingContext()
-  useKeyClaimed(LEFT_KEY)
-  useHasActiveTextCursor()
-  useKeybindingRegistrationVersion()
-  return isLeftArrowOccupied(keybindingContext, extraContexts, options)
+  const caretActive = useHasActiveTextCursor()
+  const keyClaimed = useKeyClaimed(LEFT_KEY)
+  const registrationVersion = useKeybindingRegistrationVersion()
+  return leftArrowOccupied(
+    keybindingContext,
+    extraContexts,
+    options,
+    caretActive,
+    keyClaimed,
+    registrationVersion,
+  )
 }
 
 type BackKeySpec =
@@ -247,10 +273,11 @@ function useBackShortcut(
       ? keybindingContext.getDisplayText(keybinding.action, keybinding.context) ??
         keybinding.fallback
       : (keybinding?.fallback ?? 'Esc')
+  const caretActive = useHasActiveTextCursor()
   const leftOccupied = useLeftArrowOccupied(backKeyContexts)
   // forceLeftBack is for pages that themselves bind ← to this back action
   // (e.g. DiffDialog detail mode binds ← via diff:previousSource to go back).
-  const leftBlocked = hasActiveTextCursor() || (leftOccupied && !forceLeftBack)
+  const leftBlocked = caretActive || (leftOccupied && !forceLeftBack)
   return leftBlocked ? escText : `←/${escText}`
 }
 
