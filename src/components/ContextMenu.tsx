@@ -140,7 +140,11 @@ export function ContextMenuView({
     }
   }
 
-  const contentHeight = insideModal ? 0 : Math.max(3, rows - 6)
+  // Inline mode renders in the normal screen flow below the transcript and
+  // prompt echo. Leave room for that chrome (banner, echo, divider, title)
+  // plus the hint row so the hints stay on-screen; maxHeight lets short
+  // reports shrink to their content instead of padding blank rows.
+  const contentHeight = Math.max(3, rows - 11)
 
   if (insideModal) {
     return (
@@ -169,11 +173,14 @@ export function ContextMenuView({
           backHintCloseExit(handleClose),
         ]}
       >
-        <Box height={contentHeight} flexDirection="column">
-          <ScrollBox ref={scrollRef} flexDirection="column" flexGrow={1}>
-            {content}
-          </ScrollBox>
-        </Box>
+        <ScrollBox
+          ref={scrollRef}
+          flexDirection="column"
+          flexShrink={1}
+          maxHeight={contentHeight}
+        >
+          {content}
+        </ScrollBox>
       </Dialog>
     </Box>
   )
