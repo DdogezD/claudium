@@ -10,6 +10,7 @@ import {
 import { color } from '../../components/design-system/color.js'
 import { getShortcutDisplay } from '../../keybindings/shortcutFormat.js'
 import { isKairosCronEnabled } from '../../tools/ScheduleCronTool/prompt.js'
+import { isAdvisorEnabled } from '../../utils/advisor.js'
 import { is1PApiCustomer } from '../../utils/auth.js'
 import { countConcurrentSessions } from '../../utils/concurrentSessions.js'
 import { getGlobalConfig } from '../../utils/config.js'
@@ -247,6 +248,55 @@ const externalTips: Tip[] = [
       'Ask Claudium to create a todo list when working on complex tasks to track progress and remain on track',
     cooldownSessions: 20,
     isRelevant: async () => true,
+  },
+  {
+    id: 'todo-list-toggle',
+    content: async () =>
+      `Press ${getShortcutDisplay('app:toggleTodos', 'Global', 'ctrl+t')} to expand or collapse the todo list`,
+    cooldownSessions: 15,
+    isRelevant: async () => true,
+  },
+  {
+    id: 'goal-command',
+    content: async () =>
+      'Use /goal <condition> to have Claudium keep working across turns until the condition is met',
+    cooldownSessions: 15,
+    isRelevant: async () => true,
+  },
+  {
+    id: 'plan-keep-working',
+    content: async () =>
+      'Approve a plan with "Yes, and keep working until done" to have Claudium keep implementing it until the plan is complete',
+    cooldownSessions: 15,
+    isRelevant: async () => true,
+  },
+  {
+    id: 'goal-resume',
+    content: async () =>
+      'A paused goal can be resumed with /goal resume or from /tasks',
+    cooldownSessions: 10,
+    isRelevant: async () => true,
+  },
+  {
+    id: 'context-usage-map',
+    content: async () =>
+      'Use /context, or click the context indicator in the footer, to see where your context window is going',
+    cooldownSessions: 20,
+    isRelevant: async () => true,
+  },
+  {
+    id: 'queue-send-now',
+    content: async () =>
+      'Press Enter on the empty prompt to send queued messages immediately while Claudium is working',
+    cooldownSessions: 15,
+    isRelevant: async () => true,
+  },
+  {
+    id: 'advisor-model',
+    content: async () =>
+      'Configure an advisor model in settings.json (modelProfiles.advisor) to get a second opinion on tricky decisions',
+    cooldownSessions: 20,
+    isRelevant: async () => !isAdvisorEnabled(),
   },
   // vscode-command-install — IDE integrations stripped
   {
