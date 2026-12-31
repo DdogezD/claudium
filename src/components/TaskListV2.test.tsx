@@ -91,9 +91,9 @@ function makeTask(id: string, subject: string, status: Task['status']): Task {
   }
 }
 
-async function mount(element: React.ReactNode) {
+async function mount(element: React.ReactNode, columns?: number, rows?: number) {
   const store = createStore(getDefaultAppState())
-  const stdout = makeStdout()
+  const stdout = makeStdout(columns, rows)
   const stdin = makeStdin()
   const app = renderSync(
     <AppStoreContext.Provider value={store}>{element}</AppStoreContext.Provider>,
@@ -124,7 +124,7 @@ function SpinnerLikeList({
   return wrapInMessageResponse ? <MessageResponse>{list}</MessageResponse> : list
 }
 
-test('goal and tasks share one gutter with the goal first', async () => {
+test('tasks form one indented branch beneath the goal', async () => {
   setGoal('All tests pass', { sessionId: getSessionId() })
   const tasks = [
     makeTask('1', 'Write regression tests', 'in_progress'),
@@ -137,17 +137,14 @@ test('goal and tasks share one gutter with the goal first', async () => {
     </Box>,
   )
   const gutterRows = lines.filter(line => line.includes('⎿'))
-  expect(gutterRows.length).toBe(1)
-  expect(gutterRows[0]).toContain('Goal: All tests pass')
-  const goalRow = lines.findIndex(line => line.includes('Goal:'))
-  const firstTaskRow = lines.findIndex(line =>
-    line.includes('Write regression tests'),
-  )
-  expect(goalRow).toBeGreaterThanOrEqual(0)
-  expect(firstTaskRow).toBeGreaterThan(goalRow)
+  expect(gutterRows).toHaveLength(2)
+  expect(gutterRows[0]).toMatch(/^  ⎿\s+Goal: All tests pass/)
+  expect(gutterRows[1]).toMatch(/^ {5}⎿\s+\S+ Write regression tests/)
+  const firstTaskRow = lines.indexOf(gutterRows[1]!)
+  expect(lines[firstTaskRow + 1]).toMatch(/^ {8}\S+ Update docs/)
 })
 
-test('plan goal renders the Plan: label and title before tasks', async () => {
+test('a plan shows its title above the nested task branch', async () => {
   setGoal('Implement the approved plan: Ship it', {
     sessionId: getSessionId(),
     kind: 'plan',
@@ -159,13 +156,10 @@ test('plan goal renders the Plan: label and title before tasks', async () => {
       <SpinnerLikeList tasks={tasks} />
     </Box>,
   )
-  expect(lines.filter(line => line.includes('⎿')).length).toBe(1)
   const planRow = lines.findIndex(line => line.includes('Plan:'))
   expect(planRow).toBeGreaterThanOrEqual(0)
-  expect(lines[planRow]).toContain('Ship it')
-  expect(lines.findIndex(line => line.includes('Ship the release'))).toBeGreaterThan(
-    planRow,
-  )
+  expect(lines[planRow]).toMatch(/^  ⎿\s+Plan: Ship it/)
+  expect(lines[planRow + 1]).toMatch(/^ {5}⎿\s+\S+ Ship the release/)
 })
 
 test('goal with no tasks renders a single gutter and the goal text', async () => {
@@ -177,6 +171,16 @@ test('goal with no tasks renders a single gutter and the goal text', async () =>
   )
   expect(lines.filter(line => line.includes('⎿')).length).toBe(1)
   expect(lines.some(line => line.includes('Goal: All tests pass'))).toBe(true)
+})
+
+test('a short viewport that hides the task rows does not show an empty branch', async () => {
+  setGoal('All tests pass', { sessionId: getSessionId() })
+  const tasks = [makeTask('1', 'Write regression tests', 'pending')]
+  const { lines } = await mount(<SpinnerLikeList tasks={tasks} />, 100, 10)
+  const gutterRows = lines.filter(line => line.includes('⎿'))
+  expect(gutterRows).toHaveLength(1)
+  expect(gutterRows[0]).toContain('Goal: All tests pass')
+  expect(lines.some(line => line.includes('Write regression tests'))).toBe(false)
 })
 
 test('tasks without a goal render one gutter and no goal text', async () => {
@@ -191,7 +195,7 @@ test('tasks without a goal render one gutter and no goal text', async () => {
   expect(lines.some(line => line.includes('Plan:'))).toBe(false)
 })
 
-test('standalone list counts only tasks and shows the goal above them', async () => {
+test('standalone list puts its task count and rows in the goal branch', async () => {
   setGoal('All tests pass', { sessionId: getSessionId() })
   const tasks = [
     makeTask('1', 'Write regression tests', 'completed'),
@@ -207,15 +211,11 @@ test('standalone list counts only tasks and shows the goal above them', async ()
       />
     </Box>,
   )
-  expect(lines.some(line => line.includes('3 tasks (1 done, 1 in progress, 1 open)'))).toBe(
-    true,
-  )
   const goalRow = lines.findIndex(line => line.includes('Goal: All tests pass'))
-  const firstTaskRow = lines.findIndex(line =>
-    line.includes('Write regression tests'),
-  )
   expect(goalRow).toBeGreaterThanOrEqual(0)
-  expect(firstTaskRow).toBeGreaterThan(goalRow)
-  // Standalone rows sit in the same marginLeft={2} column as the header.
-  expect(lines[goalRow]!.search(/\S/)).toBe(lines[firstTaskRow]!.search(/\S/))
+  expect(lines[goalRow]).toMatch(/^  ⎿\s+Goal: All tests pass/)
+  expect(lines[goalRow + 1]).toMatch(
+    /^ {5}⎿\s+3 tasks \(1 done, 1 in progress, 1 open\)/,
+  )
+  expect(lines[goalRow + 2]).toMatch(/^ {8}\S+ Write regression tests/)
 })

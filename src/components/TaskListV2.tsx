@@ -18,11 +18,11 @@ import { isTodoV2Enabled, type Task } from '../utils/tasks.js'
 import type { Theme } from '../utils/theme.js'
 import ThemedText from './design-system/ThemedText.js'
 import { GoalStatusItem } from './GoalStatusRow.js'
+import { MessageResponse } from './MessageResponse.js'
 
 type Props = {
   tasks: Task[]
   isStandalone?: boolean
-  /** Active goal/plan to render as the first item of the list. */
   goal?: GoalState
 }
 
@@ -101,14 +101,9 @@ export function TaskListV2({
     return () => clearTimeout(timer)
   }, [tasks])
 
-  if (tasks.length === 0) {
-    // A goal/plan is independent of the todo list: show it even when no tasks
-    // are visible (or todo display is disabled).
-    return activeGoal ? <GoalStatusItem goal={activeGoal} /> : null
-  }
-
-  if (!isTodoV2Enabled()) {
-    return null
+  const goalStatus = activeGoal && <GoalStatusItem goal={activeGoal} />
+  if (tasks.length === 0 || !isTodoV2Enabled()) {
+    return goalStatus ?? null
   }
 
   // Build a map of teammate name -> theme color
@@ -224,9 +219,24 @@ export function TaskListV2({
     hiddenSummary = ` … +${parts.join(', ')}`
   }
 
-  const content = (
-    <>
-      {activeGoal && <GoalStatusItem goal={activeGoal} />}
+  const taskList = (
+    <Box flexDirection="column">
+      {isStandalone && (
+        <Text dimColor>
+          <Text bold>{tasks.length}</Text>
+          {' tasks ('}
+          <Text bold>{completedCount}</Text>
+          {' done, '}
+          {inProgressCount > 0 && (
+            <>
+              <Text bold>{inProgressCount}</Text>
+              {' in progress, '}
+            </>
+          )}
+          <Text bold>{pendingCount}</Text>
+          {' open)'}
+        </Text>
+      )}
       {visibleTasks.map(task => (
         <TaskItem
           key={task.id}
@@ -239,34 +249,30 @@ export function TaskListV2({
         />
       ))}
       {maxDisplay > 0 && hiddenSummary && <Text dimColor>{hiddenSummary}</Text>}
-    </>
+    </Box>
   )
 
-  if (isStandalone) {
-    return (
-      <Box flexDirection="column" marginTop={1} marginLeft={2}>
-        <Box>
-          <Text dimColor>
-            <Text bold>{tasks.length}</Text>
-            {' tasks ('}
-            <Text bold>{completedCount}</Text>
-            {' done, '}
-            {inProgressCount > 0 && (
-              <>
-                <Text bold>{inProgressCount}</Text>
-                {' in progress, '}
-              </>
-            )}
-            <Text bold>{pendingCount}</Text>
-            {' open)'}
-          </Text>
-        </Box>
-        {content}
+  if (goalStatus) {
+    const content = (
+      <Box flexDirection="column">
+        {goalStatus}
+        {(isStandalone || maxDisplay > 0) && (
+          <MessageResponse branch>{taskList}</MessageResponse>
+        )}
       </Box>
     )
+    return isStandalone ? (
+      <Box flexDirection="column" marginTop={1}>
+        <MessageResponse>{content}</MessageResponse>
+      </Box>
+    ) : content
   }
 
-  return <Box flexDirection="column">{content}</Box>
+  return isStandalone ? (
+    <Box flexDirection="column" marginTop={1} marginLeft={2}>
+      {taskList}
+    </Box>
+  ) : taskList
 }
 
 type TaskItemProps = {

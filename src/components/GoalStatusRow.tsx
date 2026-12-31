@@ -70,10 +70,9 @@ export function wrapGoalStatusDetail(
 }
 
 /**
- * Goal status row content without its own MessageResponse gutter. Used as the
- * first item inside the todo list (or wrapped by GoalStatusRow when no tasks
- * are shown). Long conditions wrap across lines and are elided past three
- * lines.
+ * Goal status row without its own MessageResponse gutter. The todo branch
+ * can follow it inside the same response. Long conditions wrap across lines
+ * and are elided past three lines.
  */
 export function GoalStatusItem({
   goal,

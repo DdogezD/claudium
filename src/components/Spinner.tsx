@@ -342,6 +342,10 @@ function SpinnerWithVerbInner({
     }
   }
 
+  const nextTaskStatus = nextTask && (
+    <Text dimColor>Next: {nextTask.subject}</Text>
+  )
+
   return (
     <Box flexDirection="column" width="100%" alignItems="flex-start">
       <SpinnerAnimationRow
@@ -389,13 +393,13 @@ function SpinnerWithVerbInner({
               <MessageResponse>
                 <Box flexDirection="column" width="100%">
                   {activeGoal && <GoalStatusItem goal={activeGoal} />}
+                  {activeGoal && nextTaskStatus && (
+                    <MessageResponse branch>{nextTaskStatus}</MessageResponse>
+                  )}
                   {budgetText && <Text dimColor>{budgetText}</Text>}
-                  {(nextTask || effectiveTip) && (
-                    <Text dimColor>
-                      {nextTask
-                        ? `Next: ${nextTask.subject}`
-                        : `Tip: ${effectiveTip}`}
-                    </Text>
+                  {!activeGoal && nextTaskStatus}
+                  {!nextTask && effectiveTip && (
+                    <Text dimColor>Tip: {effectiveTip}</Text>
                   )}
                 </Box>
               </MessageResponse>

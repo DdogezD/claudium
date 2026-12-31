@@ -6,18 +6,23 @@ import { Ratchet } from './design-system/Ratchet.js'
 type Props = {
   children: React.ReactNode
   height?: number
+  branch?: boolean
 }
 
-export function MessageResponse({ children, height }: Props): React.ReactNode {
+export function MessageResponse({
+  children,
+  height,
+  branch = false,
+}: Props): React.ReactNode {
   const isMessageResponse = useContext(MessageResponseContext)
-  if (isMessageResponse) {
+  if (isMessageResponse && !branch) {
     return children
   }
   const content = (
     <MessageResponseProvider>
       <Box flexDirection="row" height={height} overflowY="hidden">
         <NoSelect fromLeftEdge flexShrink={0}>
-          <Text dimColor>{'  '}⎿ &nbsp;</Text>
+          <Text dimColor>{branch ? '' : '  '}⎿ &nbsp;</Text>
         </NoSelect>
         <Box flexShrink={1} flexGrow={1}>
           {children}
@@ -25,7 +30,7 @@ export function MessageResponse({ children, height }: Props): React.ReactNode {
       </Box>
     </MessageResponseProvider>
   )
-  if (height !== undefined) {
+  if (height !== undefined || branch) {
     return content
   }
   return <Ratchet lock="offscreen">{content}</Ratchet>
@@ -33,7 +38,8 @@ export function MessageResponse({ children, height }: Props): React.ReactNode {
 
 // This is a context that is used to determine if the message response
 // is rendered as a descendant of another MessageResponse. We use it
-// to avoid rendering nested ⎿ characters.
+// to avoid accidental nested ⎿ characters. Explicit branches still render
+// their gutter, aligned with the parent response's content.
 const MessageResponseContext = React.createContext(false)
 
 function MessageResponseProvider({

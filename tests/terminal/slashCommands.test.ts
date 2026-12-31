@@ -378,7 +378,7 @@ test(
 )
 
 test(
-  "/goal with tasks shows the goal first above the task list without an extra gutter",
+  "/goal puts the idle task list in a branch beneath the goal",
   async () => {
     const listId = "terminal-layout-list"
     const tasks = [
@@ -425,26 +425,23 @@ test(
     )
     const secondTaskRow = lines.findIndex(line => line.includes("Update docs"))
     const thirdTaskRow = lines.findIndex(line => line.includes("Ship it"))
-    expect(headerRow).toBeGreaterThanOrEqual(0)
-    expect(goalRow).toBeGreaterThan(headerRow)
-    expect(firstTaskRow).toBeGreaterThan(goalRow)
-    expect(secondTaskRow).toBeGreaterThan(firstTaskRow)
-    expect(thirdTaskRow).toBeGreaterThan(secondTaskRow)
-    // Standalone idle list rows share the header's indentation and have no
-    // MessageResponse gutter.
-    const indent = (line: string) => line.search(/\S/)
-    expect(indent(lines[goalRow]!)).toBe(indent(lines[headerRow]!))
-    expect(indent(lines[firstTaskRow]!)).toBe(indent(lines[headerRow]!))
-    expect(
-      lines.slice(headerRow, thirdTaskRow + 1).some(line => line.includes("⎿")),
-    ).toBe(false)
+    expect(goalRow).toBeGreaterThanOrEqual(0)
+    expect(headerRow).toBe(goalRow + 1)
+    expect(firstTaskRow).toBe(headerRow + 1)
+    expect(secondTaskRow).toBe(firstTaskRow + 1)
+    expect(thirdTaskRow).toBe(secondTaskRow + 1)
+    expect(lines[goalRow]).toMatch(/^  ⎿\s+Goal: All tests pass/)
+    expect(lines[headerRow]).toMatch(/^ {5}⎿\s+3 tasks/)
+    for (const row of [firstTaskRow, secondTaskRow, thirdTaskRow]) {
+      expect(lines[row]).toMatch(/^ {8}[^\s⎿]/)
+    }
     expect(s.proc.exitCode).toBeNull()
   },
   55000,
 )
 
 test(
-  "/goal while running renders one gutter row with Goal first and tasks below",
+  "/goal while running nests the expanded task list and collapsed Next hint",
   async () => {
     const listId = "terminal-layout-spinner"
     const tasks = [
@@ -509,13 +506,19 @@ test(
     for (const row of taskRows) {
       expect(row).toBeGreaterThan(goalRow)
     }
-    const lastTaskRow = Math.max(...taskRows)
-    // The whole goal+tasks block shares a single ⎿ gutter on the goal row.
-    const gutterRows = lines
-      .slice(goalRow, lastTaskRow + 1)
-      .filter(line => line.includes("⎿"))
-    expect(gutterRows.length).toBe(1)
-    expect(gutterRows[0]).toContain("Goal: All tests pass")
+    expect(lines[goalRow]).toMatch(/^  ⎿\s+Goal: All tests pass/)
+    expect(lines[taskRows[0]!]).toMatch(/^ {5}⎿\s+\S+ Write regression tests/)
+    for (const row of taskRows.slice(1)) {
+      expect(lines[row]).toMatch(/^ {8}[^\s⎿]/)
+    }
+
+    await s.write(keys.ctrlT, 250)
+    const collapsed = (await s.expectText("Next: Ship it", 5000)).split("\n")
+    const collapsedGoalRow = collapsed.findIndex(line =>
+      /^  ⎿\s+Goal: All tests pass/.test(line),
+    )
+    expect(collapsedGoalRow).toBeGreaterThanOrEqual(0)
+    expect(collapsed[collapsedGoalRow + 1]).toMatch(/^ {5}⎿\s+Next: Ship it/)
 
     await s.write(keys.ctrlC, 150)
     await s.expectText("Interrupted", 10000)
