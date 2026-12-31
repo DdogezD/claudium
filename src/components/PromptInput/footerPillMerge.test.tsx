@@ -294,13 +294,13 @@ test('plan status uses plan noun and paused state is shown', async () => {
   }
 }, 15_000)
 
-test('idle session with an active goal shows idle instead of running', async () => {
+test('an active goal shows running even when the session is idle', async () => {
   setGoal('All tests pass')
   const view = mountPromptInput()
   try {
     const lines = await firstPaint(view)
-    expect(lines.some(line => line.includes('goal idle'))).toBe(true)
-    expect(lines.some(line => line.includes('goal running'))).toBe(false)
+    expect(lines.some(line => line.includes('goal running'))).toBe(true)
+    expect(lines.some(line => line.includes('goal idle'))).toBe(false)
   } finally {
     view.app.unmount()
   }

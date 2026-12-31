@@ -41,6 +41,9 @@ async function runCommand(s: TerminalSession, command: string) {
   await s.write(keys.enter, 100)
 }
 
+const inputLine = (screen: string) =>
+  screen.split("\n").findLast(line => line.startsWith("❯"))?.trimEnd()
+
 test(
   "/compact carries original wording that the generated summary did not include",
   async () => {
@@ -345,11 +348,9 @@ test(
 
 
 test(
-  "Esc restores a typed goal command but not a goal resumed from the tasks menu",
+  "Esc pauses a running goal and restores the typed goal command",
   async () => {
     const s = await boot({ cols: 150, extraEnv: { ANTHROPIC_MODEL: "slow-model" } })
-    const inputLine = (screen: string) =>
-      screen.split("\n").findLast(line => line.startsWith("❯"))?.trimEnd()
 
     await runCommand(s, "/goal Example criterion")
     await s.waitForRequest(
@@ -358,10 +359,51 @@ test(
     )
     await s.expectText("esc to interrupt", 5000)
     await s.write(keys.escape, 150)
-    const paused = await s.expectText("goal paused", 5000)
-    expect(inputLine(paused)).toMatch(/^❯\s+\/goal Example criterion$/)
 
+    const deadline = Date.now() + 5000
+    let restored = ""
+    while (Date.now() < deadline) {
+      const line = inputLine(await s.snap()) ?? ""
+      if (/^❯\s+\/goal Example criterion$/.test(line)) {
+        restored = line
+        break
+      }
+      await sleep(50)
+    }
+    expect(restored).toMatch(/^❯\s+\/goal Example criterion$/)
+    // The stopped goal is paused (resumable), never idle.
+    await s.expectText("goal paused", 5000)
+    expect(await s.waitForGone("goal running", 5000)).toBe(true)
+    expect(await s.waitForGone("goal idle", 5000)).toBe(true)
+
+    // The goal state was paused, not cleared.
     await s.write("\x15", 120)
+    await runCommand(s, "/goal")
+    await s.expectText("Status: paused (interrupted by user)", 8000)
+  },
+  45000,
+)
+
+test(
+  "Esc pauses a goal resumed from the tasks menu without restoring a draft",
+  async () => {
+    const s = await boot({
+      cols: 150,
+      // Slow main model keeps the resumed run interruptible; the fast
+      // subagent model lets the kickoff's goal check fail quickly.
+      extraEnv: {
+        ANTHROPIC_MODEL: "slow-model",
+        ANTHROPIC_SMALL_FAST_MODEL: "fixture-model",
+      },
+    })
+
+    await runCommand(s, "/goal Example criterion")
+    await s.expectText("Goal set: Example criterion", 15000)
+    // The kickoff turn ends and the checker cannot parse a verdict from the
+    // fixture API, so the goal pauses instead of idling.
+    await s.expectText("Goal paused: check unavailable", 30000)
+    await s.expectText("goal paused", 5000)
+
     await runCommand(s, "/tasks")
     await s.expectText("r to resume", 8000)
     await s.write("r", 150)
@@ -371,14 +413,17 @@ test(
     )
     await s.expectText("esc to interrupt", 5000)
     await s.write(keys.escape, 150)
-    const resumedThenPaused = await s.expectText("goal paused", 5000)
-    expect(inputLine(resumedThenPaused)).toBe("❯")
+    await s.expectText("Interrupted", 8000)
+    await s.expectText("goal paused", 5000)
+    expect(await s.waitForGone("goal running", 5000)).toBe(true)
+    // A resumed goal has no user-typed draft to restore.
+    expect(inputLine(await s.snap())).toBe("❯")
   },
-  45000,
+  60000,
 )
 
 test(
-  "/goal puts the idle task list in a branch beneath the goal",
+  "an active goal pauses when the completion check is unavailable",
   async () => {
     const listId = "terminal-layout-list"
     const tasks = [
@@ -411,30 +456,31 @@ test(
 
     await runCommand(s, "/goal All tests pass")
     await s.expectText("Goal set: All tests pass", 15000)
-    await s.expectText("Goal: All tests pass", 20000)
-    await s.expectText("3 tasks (1 done, 1 in progress, 1 open)", 10000)
+    // The fixture API cannot give the checker a parseable verdict, so the
+    // goal cannot keep running: it pauses instead of showing idle.
+    await s.expectText("Goal paused: check unavailable", 20000)
+    await s.expectText("goal paused", 5000)
+    expect(await s.waitForGone("goal running", 5000)).toBe(true)
+    expect(await s.waitForGone("goal idle", 5000)).toBe(true)
     await sleep(200)
 
+    // A paused goal has no active branch; the idle task list stands alone.
     const lines = (await s.snap()).split("\n")
+    expect(lines.some(line => /⎿\s+Goal:/.test(line))).toBe(false)
     const headerRow = lines.findIndex(line =>
       line.includes("3 tasks (1 done, 1 in progress, 1 open)"),
     )
-    const goalRow = lines.findIndex(line => line.includes("Goal: All tests pass"))
     const firstTaskRow = lines.findIndex(line =>
       line.includes("Write regression tests"),
     )
     const secondTaskRow = lines.findIndex(line => line.includes("Update docs"))
     const thirdTaskRow = lines.findIndex(line => line.includes("Ship it"))
-    expect(goalRow).toBeGreaterThanOrEqual(0)
-    expect(headerRow).toBe(goalRow + 1)
+    expect(headerRow).toBeGreaterThanOrEqual(0)
     expect(firstTaskRow).toBe(headerRow + 1)
     expect(secondTaskRow).toBe(firstTaskRow + 1)
     expect(thirdTaskRow).toBe(secondTaskRow + 1)
-    expect(lines[goalRow]).toMatch(/^  ⎿\s+Goal: All tests pass/)
-    expect(lines[headerRow]).toMatch(/^ {5}⎿\s+3 tasks/)
-    for (const row of [firstTaskRow, secondTaskRow, thirdTaskRow]) {
-      expect(lines[row]).toMatch(/^ {8}[^\s⎿]/)
-    }
+    expect(lines[headerRow]).toMatch(/^ {2}3 tasks/)
+    expect(lines[firstTaskRow]).toMatch(/^ {2}\S+ Write regression tests/)
     expect(s.proc.exitCode).toBeNull()
   },
   55000,
@@ -450,7 +496,12 @@ test(
       { id: "3", subject: "Ship it", status: "pending" },
     ]
     const s = await bootWithTasks({
-      extraEnv: { CLAUDE_CODE_TASK_LIST_ID: listId },
+      extraEnv: {
+        CLAUDE_CODE_TASK_LIST_ID: listId,
+        // Slow main model holds the kickoff stream open while the goal is
+        // running so the expanded task list stays visible.
+        ANTHROPIC_MODEL: "slow-model",
+      },
       seed: ({ cfg }) => {
         const dir = join(cfg, "tasks", listId)
         mkdirSync(dir, { recursive: true })
@@ -478,6 +529,10 @@ test(
 
     await s.write("SLOW_STREAM layout", 120)
     await s.expectText("SLOW_STREAM layout", 5000)
+    await s.write(keys.enter, 100)
+    await sleep(300)
+    // Enter on the empty input runs the queued prompt now, interrupting the
+    // held kickoff; send-now keeps the goal active.
     await s.write(keys.enter, 100)
     await s.waitForRequest(
       request =>
@@ -521,7 +576,10 @@ test(
     expect(collapsed[collapsedGoalRow + 1]).toMatch(/^ {5}⎿\s+Next: Ship it/)
 
     await s.write(keys.ctrlC, 150)
-    await s.expectText("Interrupted", 10000)
+    // Ctrl+C pauses the goal: it stays paused (resumable), never idle.
+    await s.expectText("goal paused", 10000)
+    expect(await s.waitForGone("goal running", 5000)).toBe(true)
+    expect(await s.waitForGone("goal idle", 5000)).toBe(true)
     expect(s.proc.exitCode).toBeNull()
   },
   60000,

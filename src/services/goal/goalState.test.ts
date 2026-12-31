@@ -232,16 +232,41 @@ describe('goal state lifecycle', () => {
 })
 
 describe('hydrateGoal and subscriptions', () => {
-  test('hydrateGoal restores active and paused goals without writing', () => {
+  test('hydrateGoal restores active goals as paused for another session without writing', () => {
     const template = setGoal('Template', { sessionId: 'template-session' })
     const active: GoalState = { ...template, condition: 'active goal' }
     const paused: GoalState = { ...template, condition: 'paused goal', status: 'paused' }
     const target = 'hydrate-target'
     hydrateGoal(target, active)
-    expect(getGoal(target)).toEqual(active)
+    expect(getGoal(target)).toMatchObject({
+      condition: 'active goal',
+      status: 'paused',
+      reason: 'restored from a previous session',
+    })
     expect(persistedEntries()).toHaveLength(0)
     hydrateGoal(target, paused)
-    expect(getGoal(target)?.status).toBe('paused')
+    expect(getGoal(target)).toMatchObject({
+      condition: 'paused goal',
+      status: 'paused',
+    })
+  })
+
+  test('hydrateGoal persists the paused status for the current session', () => {
+    const template = setGoal('Template')
+    clearGoal()
+    const active: GoalState = {
+      ...template,
+      condition: 'restored goal',
+      status: 'active',
+      reason: undefined,
+    }
+    hydrateGoal(getSessionId(), active)
+    const goal = getGoal()
+    expect(goal?.status).toBe('paused')
+    expect(goal?.reason).toBe('restored from a previous session')
+    const entries = persistedEntries().filter(e => e.type === 'goal-state')
+    expect(entries.at(-1)?.goal?.status).toBe('paused')
+    expect(entries.at(-1)?.goal?.condition).toBe('restored goal')
   })
 
   test('hydrateGoal ignores null, undefined and completed goals', () => {

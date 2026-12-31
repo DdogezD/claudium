@@ -328,8 +328,9 @@ function limitReachedMessage(
 
 function isUserStopReason(reason: unknown): boolean {
   // Only an explicit user stop (Esc / Ctrl+C aborts with 'user-cancel')
-  // pauses the goal. Submit-interrupts ('interrupt' / 'send-now': a new
-  // prompt runs next) and backgrounding ('background') keep it active.
+  // pauses the goal so it can be resumed with /goal resume. Submit-interrupts
+  // ('interrupt' / 'send-now': a new prompt runs next) and backgrounding
+  // ('background') keep it active.
   return reason === 'user-cancel'
 }
 
@@ -373,10 +374,11 @@ function abortOutcome(
  * - Goal met: marks it completed and emits a system message, allowing stop.
  * - Goal not met: emits a meta user message that blocks stop and gives the
  *   model guidance for the next turn.
- * - User abort (Esc/Ctrl+C) / limit reached: marks the goal paused so the UI
- *   label matches a stopped session. Backgrounding keeps it active.
- * - Checker failure / timeout / unparseable response: emits a warning and lets
- *   the turn end without blocking (goal stays active for the next turn).
+ * - User abort (Esc/Ctrl+C) / limit reached: pauses the goal so it can be
+ *   resumed. Backgrounding keeps it active.
+ * - Checker failure / timeout / unparseable response: pauses the goal — it
+ *   cannot make progress without a verdict, so the UI must not claim it is
+ *   still running.
  */
 export async function runGoalStopCheck({
   messages,
@@ -419,10 +421,15 @@ export async function runGoalStopCheck({
     if (signal?.aborted) {
       return abortOutcome(sessionId, signal)
     }
-    logForDebugging(`[goal] checker threw: ${errorMessage(err)}`)
+    const detail = errorMessage(err)
+    logForDebugging(`[goal] checker threw: ${detail}`)
+    pauseGoal(sessionId, `check failed: ${detail}`)
     return {
       systemMessages: [
-        createSystemMessage(`Goal check failed: ${errorMessage(err)}`, 'warning'),
+        createSystemMessage(
+          `${goalKindName(checkedGoal)} paused: check failed (${detail}). Run /goal resume to continue.`,
+          'warning',
+        ),
       ],
     }
   }
@@ -438,10 +445,11 @@ export async function runGoalStopCheck({
   }
 
   if (verdict.error) {
+    pauseGoal(sessionId, `check unavailable: ${verdict.error}`)
     return {
       systemMessages: [
         createSystemMessage(
-          `Goal check unavailable: ${verdict.error}`,
+          `${goalKindName(checkedGoal)} paused: check unavailable (${verdict.error}). Run /goal resume to continue.`,
           'warning',
         ),
       ],

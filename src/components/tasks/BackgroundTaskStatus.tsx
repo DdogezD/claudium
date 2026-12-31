@@ -136,18 +136,12 @@ export function BackgroundTaskStatus({
     [allPills],
   )
 
-  // "running" only while the session is actually working the goal; an active
-  // goal with an idle session (restored session, checker unavailable) is
-  // armed, not running.
+  // An active goal always reads "running": the stop hook keeps driving it
+  // until it is met, paused (cannot continue), or stopped. There is no idle
+  // state — a goal that cannot make progress is paused instead.
   const goalLabel =
     goal !== undefined && goal.status !== 'completed'
-      ? `${goalKindLabel(goal)} ${
-          goal.status === 'paused'
-            ? 'paused'
-            : isLeaderIdle
-              ? 'idle'
-              : 'running'
-        }`
+      ? `${goalKindLabel(goal)} ${goal.status === 'paused' ? 'paused' : 'running'}`
       : undefined
 
   if (allTeammates || (!showSpinnerTree && isViewingTeammate)) {

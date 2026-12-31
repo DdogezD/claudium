@@ -305,7 +305,7 @@ async function waitForMetadata(
         .at(-1)
       if (
         goal?.condition === "All tests pass" &&
-        goal?.status === "active" &&
+        goal?.status === "paused" &&
         permission?.mode === "plan"
       ) {
         return entries
@@ -343,7 +343,7 @@ async function exitCleanly(proc: CliProcess): Promise<void> {
 }
 
 test(
-  "SIGKILL then -r restores goal row and plan mode footer",
+  "SIGKILL then -r restores the goal as paused and plan mode footer",
   async () => {
     const env = createEnvironment()
     activeEnv = env
@@ -373,16 +373,19 @@ test(
 
     const resumed = env.spawn(["-r", sessionId])
     await boot(resumed, false)
-    await resumed.expectText("Goal: All tests pass", 10000)
+    // A restored goal cannot run on its own in the resumed session, so it
+    // comes back paused instead of active/idle.
+    await resumed.expectText("goal paused", 10000)
     const screen = await resumed.expectText("plan mode on", 10000)
-    expect(screen).toContain("Goal: All tests pass")
+    expect(screen).toContain("goal paused")
+    expect(screen).not.toContain("Goal: All tests pass")
     await exitCleanly(resumed)
   },
   90000,
 )
 
 test(
-  "normal exit then -r restores goal row and plan mode footer",
+  "normal exit then -r restores the goal as paused and plan mode footer",
   async () => {
     const env = createEnvironment()
     activeEnv = env
@@ -392,7 +395,7 @@ test(
 
     const resumed = env.spawn(["-r", sessionId])
     await boot(resumed, false)
-    await resumed.expectText("Goal: All tests pass", 10000)
+    await resumed.expectText("goal paused", 10000)
     await resumed.expectText("plan mode on", 10000)
     await exitCleanly(resumed)
   },
@@ -415,6 +418,7 @@ test(
     const screen = await fork.snap()
     expect(screen).not.toContain("Goal:")
     expect(screen).not.toContain("Goal: All tests pass")
+    expect(screen).not.toContain("goal paused")
     expect(screen).not.toContain("plan mode on")
     await exitCleanly(fork)
   },

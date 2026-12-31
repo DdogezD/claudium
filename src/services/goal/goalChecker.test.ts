@@ -193,7 +193,7 @@ describe('runGoalStopCheck', () => {
     expect(checker).toHaveBeenCalledTimes(2)
   })
 
-  test('pauses the goal after a user abort (Esc/Ctrl+C) so status matches idle UI', async () => {
+  test('pauses the goal after a user abort (Esc/Ctrl+C) so it can be resumed', async () => {
     setGoal('All tests pass', { sessionId: SESSION })
     const checker = mock(async (_: unknown) => ({ ok: false }))
     const controller = new AbortController()
@@ -207,10 +207,13 @@ describe('runGoalStopCheck', () => {
     expect(checker).not.toHaveBeenCalled()
     expect(outcome.blockingMessage).toBeUndefined()
     expect(outcome.preventContinuation).toBe(true)
+    expect(outcome.systemMessages.map(m => m.content)).toEqual([
+      'Goal paused: interrupted by user. Run /goal resume to continue.',
+    ])
     expect(getGoal(SESSION)?.status).toBe('paused')
   })
 
-  test('checker failure warns and stops without blocking or pausing the goal', async () => {
+  test('checker failure pauses the goal instead of leaving it active', async () => {
     setGoal('All tests pass', { sessionId: SESSION, maxChecks: 5 })
     const outcome = await runGoalStopCheck({
       messages: assistantMessages(),
@@ -220,9 +223,28 @@ describe('runGoalStopCheck', () => {
     expect(outcome.preventContinuation).toBeUndefined()
     expect(outcome.blockingMessage).toBeUndefined()
     expect(outcome.systemMessages.map(m => m.content)).toEqual([
-      'Goal check unavailable: API down',
+      'Goal paused: check unavailable (API down). Run /goal resume to continue.',
     ])
-    expect(getGoal(SESSION)?.status).toBe('active')
+    const goal = getGoal(SESSION)
+    expect(goal?.status).toBe('paused')
+    expect(goal?.reason).toBe('check unavailable: API down')
+  })
+
+  test('checker that throws pauses the goal', async () => {
+    setGoal('All tests pass', { sessionId: SESSION })
+    const outcome = await runGoalStopCheck({
+      messages: assistantMessages(),
+      sessionId: SESSION,
+      checker: async () => {
+        throw new Error('boom')
+      },
+    })
+    expect(outcome.systemMessages.map(m => m.content)).toEqual([
+      'Goal paused: check failed (boom). Run /goal resume to continue.',
+    ])
+    const goal = getGoal(SESSION)
+    expect(goal?.status).toBe('paused')
+    expect(goal?.reason).toBe('check failed: boom')
   })
 
   test('parses verdicts wrapped in markdown fences or surrounding prose', () => {

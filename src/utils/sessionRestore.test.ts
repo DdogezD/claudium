@@ -265,9 +265,12 @@ describe('processResumedConversation', () => {
     )
 
     expect(getSessionId()).toBe(resumedSession)
-    // hydrateGoal stores the resumed goal under the resumed session ID.
+    // hydrateGoal stores the resumed goal under the resumed session ID and
+    // pauses it: the resumed session is not driving it yet.
     expect(getGoal(resumedSession)?.condition).toBe('All tests pass')
+    expect(getGoal(resumedSession)?.status).toBe('paused')
     expect(getGoal()?.condition).toBe('All tests pass')
+    expect(getGoal()?.status).toBe('paused')
     expect(processed.initialState.toolPermissionContext.mode).toBe('plan')
     expect(processed.initialState.toolPermissionContext.prePlanMode).toBe(
       'bypassPermissions',

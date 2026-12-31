@@ -170,7 +170,7 @@ describe('handleStopHooks goal integration', () => {
     expect(getGoal()?.status).toBe('paused')
   })
 
-  test('does not call the checker after a user abort; goal pauses so UI matches idle state', async () => {
+  test('does not call the checker after a user abort; goal pauses', async () => {
     setGoal('All tests pass')
     const modelSpy = spyOn(claude, 'queryModelWithoutStreaming')
     const { context, controller } = createContext()
@@ -184,8 +184,7 @@ describe('handleStopHooks goal integration', () => {
     expect(result.preventContinuation).toBe(true)
     expect(
       yielded.some(
-        m =>
-          m.type === 'system' && m.content.includes('Goal paused'),
+        m => m.type === 'system' && m.content.includes('Goal paused'),
       ),
     ).toBe(true)
     expect(getGoal()?.status).toBe('paused')

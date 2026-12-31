@@ -110,6 +110,11 @@ import {
   isGoalEligibleQuery,
   pauseGoalOnUserStop,
 } from './services/goal/goalChecker.js'
+import {
+  getActiveGoal,
+  goalKindLabel,
+  pauseGoal,
+} from './services/goal/goalState.js'
 import { createBudgetTracker, checkTokenBudget } from './query/tokenBudget.js'
 import { count } from './utils/array.js'
 import { StreamRepetitionGuard } from './services/antiRepetition/detector.js'
@@ -225,6 +230,24 @@ type State = {
   transition: Continue | undefined
 }
 
+/**
+ * Pause an active goal when its turn ended without a stop-hook continuation
+ * (model error, hook prevented stop, turn limit). Returns the notice to
+ * surface, or undefined when no active goal existed.
+ */
+function pauseActiveGoalForEndedTurn(
+  reason: string,
+  sessionId: string = getSessionId(),
+): ReturnType<typeof createSystemMessage> | undefined {
+  const activeGoal = getActiveGoal(sessionId)
+  if (!activeGoal) return undefined
+  pauseGoal(sessionId, `turn ended (${reason})`)
+  return createSystemMessage(
+    `${goalKindLabel(activeGoal) === 'plan' ? 'Plan' : 'Goal'} paused: the turn ended before the goal was met. Run /goal resume to continue.`,
+    'warning',
+  )
+}
+
 export async function* query(
   params: QueryParams,
 ): AsyncGenerator<
@@ -239,14 +262,19 @@ export async function* query(
   const consumedCommandUuids: string[] = []
   // User stops (Esc / Ctrl+C) pause an active goal even when the abort lands
   // mid-stream or mid-tool and queryLoop returns early without reaching the
-  // stop-hook goal check. Submit-interrupts ('interrupt' / 'send-now') and
-  // backgrounding leave the goal active: work continues in the next turn.
-  // pauseGoalOnUserStop returns undefined once the goal is paused, so the
-  // stop-hook abort path cannot emit a duplicate notice.
+  // stop-hook goal check. Submit-interrupts ('interrupt' / 'send-now'),
+  // backgrounding and auto-compact supersede leave the goal active: work
+  // continues in another query. pauseGoalOnUserStop returns undefined once
+  // the goal is paused, so the stop-hook abort path cannot emit a duplicate
+  // notice.
   let pausedGoalMessage: ReturnType<typeof pauseGoalOnUserStop>
   let removeGoalAbortListener: (() => void) | undefined
-  if (isGoalEligibleQuery(params.querySource, params.toolUseContext.agentId)) {
-    const signal = params.toolUseContext.abortController.signal
+  const goalEligible = isGoalEligibleQuery(
+    params.querySource,
+    params.toolUseContext.agentId,
+  )
+  const signal = params.toolUseContext.abortController.signal
+  if (goalEligible) {
     const onAbort = (): void => {
       pausedGoalMessage ??= pauseGoalOnUserStop(getSessionId(), signal)
     }
@@ -266,6 +294,25 @@ export async function* query(
   }
   if (pausedGoalMessage) {
     yield pausedGoalMessage
+  }
+  // A goal still active here was left behind by a turn that ended without a
+  // stop-hook continuation (model error, hook prevented stop, turn limit).
+  // Nothing will drive it until the user acts, so pause it instead of
+  // claiming it is still running. Abort reasons that hand the goal to
+  // another query (submit-interrupts, backgrounding, supersede) keep it.
+  if (goalEligible) {
+    const handedOff =
+      signal.aborted &&
+      (signal.reason === 'interrupt' ||
+        signal.reason === 'send-now' ||
+        signal.reason === 'background' ||
+        signal.reason === 'superseded')
+    if (!handedOff) {
+      const pausedMessage = pauseActiveGoalForEndedTurn(terminal.reason)
+      if (pausedMessage) {
+        yield pausedMessage
+      }
+    }
   }
   // Only reached if queryLoop returned normally. Skipped on throw (error
   // propagates through yield*) and on .return() (Return completion closes
@@ -1292,9 +1339,6 @@ async function* queryLoop(
       // error → hook blocking → retry → error → …
       if (lastMessage?.isApiErrorMessage) {
         if (!toolUseContext.agentId) {
-          const { getActiveGoal, pauseGoal, goalKindLabel } = await import(
-            './services/goal/goalState.js'
-          )
           const activeGoal = getActiveGoal()
           if (activeGoal) {
             pauseGoal(undefined, 'stopped after model API error')

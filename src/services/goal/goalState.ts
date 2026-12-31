@@ -237,15 +237,29 @@ export function resumeGoal(
 }
 
 /**
- * Restore a persisted goal into the current process without writing it back.
- * Completed goals are not revived; only active and paused goals survive a
- * resume so a finished task does not restart its continuation loop.
+ * Restore a persisted goal into the current process. Completed goals are not
+ * revived. A goal that was still active when the previous session ended is
+ * restored as paused — the resumed session is not driving it, so it must not
+ * claim to be running — and the paused status is written back so the
+ * transcript matches what the user sees.
  */
 export function hydrateGoal(
   sessionId: string = getSessionId(),
   goal: GoalState | null | undefined,
 ): void {
   if (!goal || goal.status === 'completed') return
-  goals.set(sessionId, goal)
+  const hydrated: GoalState =
+    goal.status === 'active'
+      ? {
+          ...goal,
+          status: 'paused',
+          reason: 'restored from a previous session',
+          updatedAt: Date.now(),
+        }
+      : goal
+  goals.set(sessionId, hydrated)
+  if (hydrated !== goal) {
+    saveGoalState(hydrated, sessionId)
+  }
   goalChanged.emit()
 }
