@@ -258,19 +258,14 @@ export function BackgroundTaskStatus({
       <SummaryPill
         selected={tasksSelected}
         onClick={() => {
-          // Two-step like ↓ then Enter: the first click selects the pill,
-          // the second opens the dialog (and clears the selection, matching
-          // footer:openSelected).
-          if (tasksSelected) {
-            onOpenDialog?.()
-            setAppState(prev => ({ ...prev, footerSelection: null }))
-          } else {
-            setAppState(prev =>
-              prev.footerSelection === 'tasks'
-                ? prev
-                : { ...prev, footerSelection: 'tasks' },
-            )
-          }
+          // The tasks pill is a one-click shortcut straight to the dialog
+          // (unlike teammate rows, which mirror ↓ then Enter).
+          onOpenDialog?.()
+          setAppState(prev =>
+            prev.footerSelection === null
+              ? prev
+              : { ...prev, footerSelection: null },
+          )
         }}
       >
         {label}

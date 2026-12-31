@@ -355,9 +355,9 @@ test('down arrow selects the merged pill once and second down opens tasks', asyn
   }
 }, 15_000)
 
-// Mouse mirrors the keyboard two-step (↓ selects, Enter opens): the first
-// click on the merged pill only selects it, the second opens the dialog.
-test('first click on the merged pill selects it, second click opens the dialog', async () => {
+// The tasks pill is a one-click shortcut straight to the dialog (unlike the
+// teammate rows, which mirror the keyboard two-step ↓ then Enter).
+test('clicking the merged tasks pill opens the dialog in one click', async () => {
   const view = mountPromptInput({
     'agent-1': makeAgentTask('agent-1'),
     'agent-2': makeAgentTask('agent-2'),
@@ -367,11 +367,6 @@ test('first click on the merged pill selects it, second click opens the dialog',
     const row = lines.findIndex(line => line.includes('2 agents running'))
     expect(row).toBeGreaterThanOrEqual(0)
     const col = lines[row]!.indexOf('2 agents running')
-
-    expect(view.ink.dispatchClick(col, row)).toBe(true)
-    await settle(150)
-    expect(view.store.getState().footerSelection).toBe('tasks')
-    expect(view.openedDialogs.length).toBe(0)
 
     expect(view.ink.dispatchClick(col, row)).toBe(true)
     await settle(150)
