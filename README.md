@@ -90,7 +90,7 @@ sessionTitle.effort 用于会话标题生成。
 
 Anti-Rep 用来检测模型在思考过程中反复重复同一段内容、无法继续任务的情况。
 
-检测到这种情况后，Claudium 会丢弃这次无效的思考内容，并提示模型从原任务继续。它不会把重复内容当作正常回答，也不会重复执行已经完成的工具操作。
+检测到这种情况后，Claudium 会丢弃这次无效的思考内容，并提示模型从原任务继续。
 
 该功能默认启用，可在 `/config` 的 `Anti-Rep` 中调整，也可以在 `settings.json` 中配置：
 
@@ -118,7 +118,9 @@ Anti-Rep 用来检测模型在思考过程中反复重复同一段内容、无�
 
 Anti-Loop 用于检测模型重复执行同一工具的情况，提醒模型检查已有结果，避免陷入无效循环。
 
-它只是提醒，不会阻止工具执行，也不会修改工具返回的结果。该功能默认启用，可在 `/config` 的 `Anti-Loop` 中调整，也可以在 `settings.json` 中配置：
+它只是尝试用提示词影响模型，不会阻止工具执行。
+
+该功能默认启用，可在 `/config` 的 `Anti-Loop` 中调整，也可以在 `settings.json` 中配置：
 
 ```json
 {
@@ -132,7 +134,7 @@ Anti-Loop 用于检测模型重复执行同一工具的情况，提醒模型检�
 
 - `enabled`：是否启用 Anti-Loop。
 - `thresholds`：在连续重复调用达到第几次时提醒模型。默认在第 3、5、8 次提醒。
-- `argumentsPreviewChars`：提醒中展示的工具参数最大字符数，用来帮助模型确认自己重复了什么；只影响提示内容，不影响重复调用的判断。
+- `argumentsPreviewChars`：提醒中展示的工具参数最大字符数，用来帮助模型确认自己重复了什么。
 
 ## Advisor
 
@@ -181,9 +183,10 @@ export CLAUDE_CODE_SEARXNG_BASE_URL=http://localhost:8888/
 Claudium 是一个非常重视隐私与网络安全的 Agent。
 
 - claude.ai OAuth 登录、远程控制、远程环境和相关云服务 CLI 入口已移除，只能使用本地 Anthropic Messages API 端点。
-- Analytics、GrowthBook、OpenTelemetry 等遥测实现已移除。
+- Analytics、GrowthBook、OpenTelemetry 等遥测实现已移除（所以遇到 bug 请开 issue 向我反馈，我并没有办法直接收集遥测信息 owo）。
 - cyber-risk prompt 不再从 CLI 注入。
-- Claudium 只默认连接 Anthropic Marketplace Github Repo 和你填写的 Anthropic Messages API 端点，且 Marketplace 并不会连接 Anthropic 官方 mirror。
+- Claudium 默认不进行除了你配置的 Anthropic Messages API 端点以外的网络链接，除非你启用了特定功能。
+- 启用了 Background Network 功能和 Anthropic Marketplace 功能时，会在后台访问 Anthropic 官方 Github Repo 和你填写的 Market 源，本项功能并不会连接 Anthropic 官方服务器。
 
 ## License
 
