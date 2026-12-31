@@ -887,9 +887,9 @@ export function ManageMarketplaces({
                     strikethrough={state.pendingRemove}
                     dimColor={state.pendingRemove}
                   >
-                    {state.isOfficial && <Text color="claude">✻ </Text>}
+                    {state.isOfficial && <Text color="claude">◆ </Text>}
                     {state.name}
-                    {state.isOfficial && <Text color="claude"> ✻</Text>}
+                    {state.isOfficial && <Text color="claude"> ◆</Text>}
                   </Text>
                   {indicators.length > 0 && (
                     <Text color="warning">[{indicators.join(', ')}]</Text>

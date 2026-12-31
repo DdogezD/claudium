@@ -11,7 +11,7 @@ export function AssistantRedactedThinkingMessage({
   return (
     <Box marginTop={addMargin ? 1 : 0}>
       <Text dimColor italic>
-        ✻ Thinking…
+        ◆ Thinking…
       </Text>
     </Box>
   )

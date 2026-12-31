@@ -593,7 +593,7 @@ export function BrowseMarketplace({
             <Box>
               <Text color={selectedIndex === index ? 'suggestion' : undefined}>
                 {selectedIndex === index ? figures.pointer : ' '}{' '}
-                {marketplace_3.isOfficial && <Text color="claude">✻ </Text>}
+                {marketplace_3.isOfficial && <Text color="claude">◆ </Text>}
                 {marketplace_3.name}
               </Text>
             </Box>

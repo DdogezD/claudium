@@ -5,8 +5,8 @@ import { useState } from 'react'
 import sample from 'lodash-es/sample.js'
 import {
   BLACK_CIRCLE,
+  ORIGINIUM,
   REFERENCE_MARK,
-  TEARDROP_ASTERISK,
 } from '../../constants/figures.js'
 import figures from 'figures'
 import { basename } from 'path'
@@ -109,7 +109,7 @@ export function SystemTextMessage({
     return (
       <Box marginTop={addMargin ? 1 : 0} backgroundColor={bg} width="100%">
         <Text dimColor>
-          {TEARDROP_ASTERISK} {message.content}
+          {ORIGINIUM} {message.content}
         </Text>
       </Box>
     )
@@ -118,7 +118,7 @@ export function SystemTextMessage({
   if (message.subtype === 'permission_retry') {
     return (
       <Box marginTop={addMargin ? 1 : 0} backgroundColor={bg} width="100%">
-        <Text dimColor>{TEARDROP_ASTERISK} </Text>
+        <Text dimColor>{ORIGINIUM} </Text>
         <Text>Allowed </Text>
         <Text bold>{message.commands.join(', ')}</Text>
       </Box>
@@ -380,7 +380,7 @@ function TurnDurationMessage({
       width="100%"
     >
       <Box minWidth={2}>
-        <Text dimColor>{TEARDROP_ASTERISK}</Text>
+        <Text dimColor>{ORIGINIUM}</Text>
       </Box>
       <Text dimColor>
         {showTurnDuration && `${verb} for ${duration}`}
@@ -458,7 +458,7 @@ function ThinkingMessage({
       width="100%"
     >
       <Box minWidth={2}>
-        <Text dimColor>{TEARDROP_ASTERISK}</Text>
+        <Text dimColor>{ORIGINIUM}</Text>
       </Box>
       <Text dimColor>{message.content}</Text>
     </Box>

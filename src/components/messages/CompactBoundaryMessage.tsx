@@ -14,8 +14,8 @@ export function CompactBoundaryMessage(): React.ReactNode {
     <Box marginTop={1}>
       <Text dimColor>
         {isFullscreenEnvEnabled()
-          ? '✻ Conversation compacted'
-          : `✻ Conversation compacted (${historyShortcut} for history)`}
+          ? '◆ Conversation compacted'
+          : `◆ Conversation compacted (${historyShortcut} for history)`}
       </Text>
     </Box>
   )

@@ -1,6 +1,7 @@
 import * as React from 'react'
 import { Box, Text, useTheme } from '../../ink.js'
 import { getTheme, type Theme } from '../../utils/theme.js'
+import { ORIGINIUM } from '../../constants/figures.js'
 import {
   getDefaultCharacters,
   interpolateColor,
@@ -8,14 +9,9 @@ import {
   toRGBColor,
 } from './utils.js'
 
-const DEFAULT_CHARACTERS = getDefaultCharacters()
+const SPINNER_FRAMES = getDefaultCharacters()
 
-const SPINNER_FRAMES = [
-  ...DEFAULT_CHARACTERS,
-  ...[...DEFAULT_CHARACTERS].reverse(),
-]
-
-const REDUCED_MOTION_DOT = '●'
+const REDUCED_MOTION_GLYPH = ORIGINIUM
 const REDUCED_MOTION_CYCLE_MS = 2000 // 2-second cycle: 1s visible, 1s dim
 const ERROR_RED = { r: 171, g: 43, b: 63 }
 
@@ -37,13 +33,13 @@ export function SpinnerGlyph({
   const [themeName] = useTheme()
   const theme = getTheme(themeName)
 
-  // Reduced motion: slowly flashing orange dot
+  // Reduced motion: slowly flashing originium, no frame animation
   if (reducedMotion) {
     const isDim = Math.floor(time / (REDUCED_MOTION_CYCLE_MS / 2)) % 2 === 1
     return (
       <Box flexWrap="wrap" height={1} width={2}>
         <Text color={messageColor} dimColor={isDim}>
-          {REDUCED_MOTION_DOT}
+          {REDUCED_MOTION_GLYPH}
         </Text>
       </Box>
     )

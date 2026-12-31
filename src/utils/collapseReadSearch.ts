@@ -357,7 +357,7 @@ export function isVisibleUserPrompt(msg: RenderableMessage): boolean {
 
 /**
  * Check if a message is a compaction boundary the user can see. It renders as
- * "✻ Conversation compacted", so tool calls before and after it must not be
+ * "◆ Conversation compacted", so tool calls before and after it must not be
  * merged into one group (and the boundary must stay at its position instead
  * of being deferred past the group). Hidden boundaries (microcompact) stay
  * skipped.

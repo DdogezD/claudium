@@ -30,7 +30,7 @@ import { isBackgroundTask } from '../tasks/types.js'
 import { getAllInProcessTeammateTasks } from '../tasks/InProcessTeammateTask/InProcessTeammateTask.js'
 import { getMainLoopModel } from '../utils/model/model.js'
 import { getViewedTeammateTask } from '../state/selectors.js'
-import { TEARDROP_ASTERISK } from '../constants/figures.js'
+import { ORIGINIUM } from '../constants/figures.js'
 import figures from 'figures'
 import {
   getCurrentTurnTokenBudget,
@@ -42,12 +42,7 @@ import { useAnimationFrame } from '../ink.js'
 import { getGlobalConfig } from '../utils/config.js'
 export type { SpinnerMode } from './Spinner/index.js'
 
-const DEFAULT_CHARACTERS = getDefaultCharacters()
-
-const SPINNER_FRAMES = [
-  ...DEFAULT_CHARACTERS,
-  ...[...DEFAULT_CHARACTERS].reverse(),
-]
+const SPINNER_FRAMES = getDefaultCharacters()
 
 
 type Props = {
@@ -260,7 +255,7 @@ function SpinnerWithVerbInner({
       <Box flexDirection="column" width="100%" alignItems="flex-start">
         <Box flexDirection="row" flexWrap="wrap" marginTop={1} width="100%">
           <Text dimColor>
-            {TEARDROP_ASTERISK} Idle
+            {ORIGINIUM} Idle
             {!allIdle && ' · teammates running'}
           </Text>
         </Box>
@@ -280,8 +275,8 @@ function SpinnerWithVerbInner({
   // When viewing an idle teammate, show static idle display instead of animated spinner
   if (foregroundedTeammate?.isIdle) {
     const idleText = allIdle
-      ? `${TEARDROP_ASTERISK} Worked for ${formatDuration(Date.now() - foregroundedTeammate.startTime)}`
-      : `${TEARDROP_ASTERISK} Idle`
+      ? `${ORIGINIUM} Worked for ${formatDuration(Date.now() - foregroundedTeammate.startTime)}`
+      : `${ORIGINIUM} Idle`
     return (
       <Box flexDirection="column" width="100%" alignItems="flex-start">
         <Box flexDirection="row" flexWrap="wrap" marginTop={1} width="100%">
@@ -535,11 +530,11 @@ export function Spinner(): React.ReactNode {
   const reducedMotion = settings.prefersReducedMotion ?? false
   const [ref, time] = useAnimationFrame(reducedMotion ? null : 120)
 
-  // Reduced motion: static dot instead of animated spinner
+  // Reduced motion: static originium instead of animated spinner
   if (reducedMotion) {
     return (
       <Box ref={ref} flexWrap="wrap" height={1} width={2}>
-        <Text color="text">●</Text>
+        <Text color="text">{ORIGINIUM}</Text>
       </Box>
     )
   }
