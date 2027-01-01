@@ -25,13 +25,13 @@ import { KeyboardShortcutHint } from './KeyboardShortcutHint.js'
 export type HintKind = 'navigate' | 'scroll' | 'action' | 'back' | 'close' | 'exit'
 
 // Canonical hint order shared by every dialog and screen footer:
-// navigation → scroll → primary/special actions → back → close/exit. Sorting
+// back → navigation → scroll → primary/special actions → close/exit. Sorting
 // is stable so callers keep their relative order within a kind.
 const HINT_KIND_ORDER: Record<HintKind, number> = {
-  navigate: 0,
-  scroll: 1,
-  action: 2,
-  back: 3,
+  back: 0,
+  navigate: 1,
+  scroll: 2,
+  action: 3,
   close: 4,
   exit: 5,
 }
@@ -313,7 +313,7 @@ function AdaptiveCloseHint({ hint }: { hint: HintSpec }): React.ReactNode {
 
 /**
  * One shared key-hint row for dialogs and screen footers:
- * - canonical order (navigation → scroll → action → back → close/exit)
+ * - canonical order (back → navigation → scroll → action → close/exit)
  * - clickable hints call the same handler as the advertised key
  * - back hints adapt ←/Esc to whether ← is occupied
  * - Ctrl+C/D pending state shows the "Press X again to exit" text in place

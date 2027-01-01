@@ -14,7 +14,7 @@ import { setTextCursorActive } from '../../ink/text-cursor-state.js'
 
 type Item = { action: string; kind?: HintKind }
 
-test('orders hints navigate → action → back → close → exit, keeping order within a kind', () => {
+test('orders hints back → navigate → action → close → exit, keeping order within a kind', () => {
   const hints: Item[] = [
     { action: 'close', kind: 'close' },
     { action: 'stop', kind: 'action' },
@@ -26,11 +26,11 @@ test('orders hints navigate → action → back → close → exit, keeping orde
   ]
 
   expect(orderHints(hints).map(h => h.action)).toEqual([
+    'back',
     'select',
     'stop',
     'first action',
     'default-kind action',
-    'back',
     'close',
     'exit',
   ])
@@ -38,9 +38,9 @@ test('orders hints navigate → action → back → close → exit, keeping orde
 
 test('orderHints leaves an already-ordered list unchanged', () => {
   const hints: Item[] = [
+    { action: 'back', kind: 'back' },
     { action: 'navigate', kind: 'navigate' },
     { action: 'action', kind: 'action' },
-    { action: 'back', kind: 'back' },
     { action: 'close', kind: 'close' },
   ]
   expect(orderHints(hints).map(h => h.action)).toEqual(
@@ -113,10 +113,10 @@ test('places scroll hints right after navigate hints and before actions', () => 
     { action: 'confirm', kind: 'action' },
   ]
   expect(orderHints(hints).map(h => h.action)).toEqual([
+    'back',
     'select',
     'scroll',
     'confirm',
-    'back',
     'close',
   ])
 })

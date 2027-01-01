@@ -60,8 +60,8 @@ type DialogProps = {
   inputGuide?: (exitState: ExitState) => React.ReactNode
   /**
    * Standard key-hint row. When provided, replaces inputGuide and renders the
-   * hints in the shared canonical order (navigate → action → back → close/exit),
-   * clickable when an onClick is supplied.
+   * hints in the shared canonical order (back → navigate → scroll → action →
+   * close/exit), clickable when an onClick is supplied.
    */
   hints?: HintEntry[]
   /**
