@@ -13,6 +13,9 @@ import { SpinnerGlyph } from './SpinnerGlyph.js'
 import type { SpinnerMode } from './types.js'
 import { useStalledAnimation } from './useStalledAnimation.js'
 import {
+  getPulseAmount,
+  getReverseSweepGlimmerIndex,
+  getSpinnerAnimation,
   getSweepGlimmerIndex,
   getThinkingGlow,
   interpolateColor,
@@ -137,16 +140,22 @@ export function SpinnerAnimationRow({
   // message is stable within a turn; stringWidth is expensive enough (Bun native
   // call per code point) to memoize explicitly across the 50ms loop.
   const glimmerMessageWidth = useMemo(() => stringWidth(message), [message])
-  // One glimmer pass per diamond beat: each impact launches a left-to-right
-  // sweep across the word instead of an independent fixed-speed cycle.
+  // One glimmer pass per diamond beat, with a mode-specific shape:
+  // requesting/thinking sweep L→R, tool-input sweeps R→L, responding ripples.
   const glimmerIndex =
-    reducedMotion || isStalled ? -100 : getSweepGlimmerIndex(time)
+    reducedMotion || isStalled
+      ? -100
+      : mode === 'tool-input'
+        ? getReverseSweepGlimmerIndex(time, glimmerMessageWidth)
+        : getSweepGlimmerIndex(time)
 
-  const flashOpacity = reducedMotion
-    ? 0
-    : mode === 'tool-use'
-      ? (Math.sin((time / 1000) * Math.PI) + 1) / 2
-      : 0
+  const rippleTime =
+    mode === 'responding' && !reducedMotion && !isStalled ? time : null
+
+  const flashOpacity =
+    reducedMotion || mode !== 'tool-use'
+      ? 0
+      : getPulseAmount(getSpinnerAnimation(time).intensity)
 
   // === Token counter animation (smooth increment, driven by 50ms clock) ===
   const tokenCounterRef = useRef(currentResponseLength)
@@ -334,6 +343,7 @@ export function SpinnerAnimationRow({
         mode={mode}
         messageColor={messageColor}
         glimmerIndex={glimmerIndex}
+        rippleTime={rippleTime}
         flashOpacity={flashOpacity}
         shimmerColor={shimmerColor}
         stalledIntensity={overrideColor ? 0 : stalledIntensity}

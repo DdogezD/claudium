@@ -4,13 +4,19 @@ import { Text, useTheme } from '../../ink.js'
 import { getGraphemeSegmenter } from '../../utils/intl.js'
 import { getTheme, type Theme } from '../../utils/theme.js'
 import type { SpinnerMode } from './types.js'
-import { interpolateColor, parseRGB, toRGBColor } from './utils.js'
+import {
+  getRippleAmount,
+  interpolateColor,
+  parseRGB,
+  toRGBColor,
+} from './utils.js'
 
 type Props = {
   message: string
   mode: SpinnerMode
   messageColor: keyof Theme
   glimmerIndex: number
+  rippleTime?: number | null
   flashOpacity: number
   shimmerColor: keyof Theme
   stalledIntensity?: number
@@ -23,6 +29,7 @@ export function GlimmerMessage({
   mode,
   messageColor,
   glimmerIndex,
+  rippleTime,
   flashOpacity,
   shimmerColor,
   stalledIntensity = 0,
@@ -95,6 +102,37 @@ export function GlimmerMessage({
     return (
       <>
         <Text color={color}>{message}</Text>
+        <Text color={messageColor}> </Text>
+      </>
+    )
+  }
+
+  // Responding mode: each diamond impact sends a per-column wave across the
+  // word instead of a gliding band.
+  if (mode === 'responding' && rippleTime != null) {
+    const baseColorStr = theme[messageColor]
+    const shimmerColorStr = theme[shimmerColor]
+    const baseRGB = baseColorStr ? parseRGB(baseColorStr) : null
+    const shimmerRGB = shimmerColorStr ? parseRGB(shimmerColorStr) : null
+    let colPos = 0
+    const parts = segments.map(({ segment, width }, index) => {
+      const amount = getRippleAmount(rippleTime, colPos)
+      colPos += width
+      const color =
+        baseRGB && shimmerRGB
+          ? toRGBColor(interpolateColor(baseRGB, shimmerRGB, amount))
+          : amount > 0.5
+            ? shimmerColor
+            : messageColor
+      return (
+        <Text key={index} color={color}>
+          {segment}
+        </Text>
+      )
+    })
+    return (
+      <>
+        {parts}
         <Text color={messageColor}> </Text>
       </>
     )

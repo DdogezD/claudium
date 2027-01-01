@@ -36,6 +36,27 @@ const SPINNER_STEPS: readonly (readonly [glyph: string, ms: number])[] = [
 
 export const SPINNER_CYCLE_MS = 1300
 
+// Standalone loading spinner (<Spinner />): a half-filled diamond rotating
+// clockwise through its four facets (top → right → bottom → left), paired with
+// a soft neutral glow breathing once per revolution.
+export const FACET_FRAMES = ['⬘', '⬗', '⬙', '⬖'] as const
+export const FACET_STEP_MS = 120
+export const FACET_CYCLE_MS = FACET_STEP_MS * FACET_FRAMES.length
+
+export type FacetSpinnerFrame = {
+  glyph: string
+  breath: number
+}
+
+export function getFacetSpinnerAnimation(timeMs: number): FacetSpinnerFrame {
+  const t = Math.max(0, timeMs)
+  const glyph =
+    FACET_FRAMES[Math.floor(t / FACET_STEP_MS) % FACET_FRAMES.length]!
+  const phase = t % FACET_CYCLE_MS
+  const breath = (1 - Math.cos((phase / FACET_CYCLE_MS) * Math.PI * 2)) / 2
+  return { glyph, breath }
+}
+
 // One glimmer pass per diamond beat: a band leaves the left edge as the first
 // impact lands (~350ms), sweeps left-to-right at one column per 50ms frame, and
 // exits the word around 1000ms. Offsets in columns from the message start.
@@ -48,6 +69,16 @@ export function getSweepGlimmerIndex(timeMs: number): number {
   return SWEEP_START_OFFSET + Math.floor((k - SWEEP_START_MS) / SWEEP_STEP_MS)
 }
 
+// Reverse sweep for tool-input: enters at the right edge of the message and
+// moves left one column per 50ms frame on the same beat.
+export function getReverseSweepGlimmerIndex(
+  timeMs: number,
+  messageWidth: number,
+): number {
+  const k = ((timeMs % SPINNER_CYCLE_MS) + SPINNER_CYCLE_MS) % SPINNER_CYCLE_MS
+  return messageWidth + 1 - Math.floor((k - SWEEP_START_MS) / SWEEP_STEP_MS)
+}
+
 // Thinking label glow that picks up as the sweep leaves the word: rises from
 // 840ms, peaks at 1000ms, and decays to rest by 1260ms.
 export const THINKING_GLOW_START_MS = 840
@@ -57,6 +88,37 @@ export const THINKING_GLOW_END_MS = 1260
 function smoothstep(x: number): number {
   const k = Math.min(1, Math.max(0, x))
   return k * k * (3 - 2 * k)
+}
+
+// Responding ripple: each diamond impact launches a wave across the message at
+// 18ms per column (70ms rise, 240ms quadratic fall).
+export const RIPPLE_DELAY_MS = 18
+const RIPPLE_RISE_MS = 70
+const RIPPLE_FALL_MS = 240
+const RIPPLE_IMPACT_OFFSETS_MS = [350, 555] as const
+
+function rippleKernel(dt: number): number {
+  if (dt <= -RIPPLE_RISE_MS || dt >= RIPPLE_FALL_MS) return 0
+  if (dt <= 0) return smoothstep((dt + RIPPLE_RISE_MS) / RIPPLE_RISE_MS)
+  return (1 - dt / RIPPLE_FALL_MS) ** 2
+}
+
+export function getRippleAmount(timeMs: number, column: number): number {
+  const delay = column * RIPPLE_DELAY_MS
+  let amount = 0
+  for (const impact of RIPPLE_IMPACT_OFFSETS_MS) {
+    const t = timeMs - delay - impact
+    const cycle = Math.floor(t / SPINNER_CYCLE_MS)
+    for (const base of [cycle - 1, cycle, cycle + 1]) {
+      amount = Math.max(amount, rippleKernel(t - base * SPINNER_CYCLE_MS))
+    }
+  }
+  return amount
+}
+
+// Tool-use text pulse: the whole word follows the diamond glow envelope.
+export function getPulseAmount(intensity: number): number {
+  return smoothstep((intensity - 0.12) / 0.88)
 }
 
 export function getThinkingGlow(timeMs: number): number {

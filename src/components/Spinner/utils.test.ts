@@ -1,5 +1,11 @@
 import { expect, test } from 'bun:test'
 import {
+  FACET_CYCLE_MS,
+  FACET_STEP_MS,
+  getFacetSpinnerAnimation,
+  getPulseAmount,
+  getReverseSweepGlimmerIndex,
+  getRippleAmount,
   getSpinnerAnimation,
   getSweepGlimmerIndex,
   getThinkingGlow,
@@ -105,4 +111,60 @@ test('the thinking glow rises as the sweep leaves the word and decays by cycle e
   expect(getThinkingGlow(SPINNER_CYCLE_MS + 1000)).toBe(1)
   // The glow peak lands just after the sweep clears the last word column.
   expect(getSweepGlimmerIndex(1000)).toBe(12)
+})
+
+test('facet spinner rotates clockwise with a glow breath each revolution', () => {
+  expect(FACET_STEP_MS).toBe(120)
+  expect(FACET_CYCLE_MS).toBe(480)
+  expect(getFacetSpinnerAnimation(0)).toEqual({ glyph: '⬘', breath: 0 })
+  expect(getFacetSpinnerAnimation(119).glyph).toBe('⬘')
+  expect(getFacetSpinnerAnimation(120).glyph).toBe('⬗')
+  expect(getFacetSpinnerAnimation(240).glyph).toBe('⬙')
+  expect(getFacetSpinnerAnimation(360).glyph).toBe('⬖')
+  expect(getFacetSpinnerAnimation(480).glyph).toBe('⬘')
+  expect(getFacetSpinnerAnimation(120).breath).toBeCloseTo(0.5)
+  expect(getFacetSpinnerAnimation(240).breath).toBeCloseTo(1)
+  expect(getFacetSpinnerAnimation(360).breath).toBeCloseTo(0.5)
+  const wrapped = getFacetSpinnerAnimation(FACET_CYCLE_MS + 120)
+  expect(wrapped.glyph).toBe('⬗')
+  expect(wrapped.breath).toBeCloseTo(0.5)
+})
+
+test('tool-input reverse sweep mirrors the forward sweep from the right edge', () => {
+  expect(getReverseSweepGlimmerIndex(260, 12)).toBe(13)
+  expect(getReverseSweepGlimmerIndex(310, 12)).toBe(12)
+  expect(getReverseSweepGlimmerIndex(350, 12)).toBe(12)
+  expect(getReverseSweepGlimmerIndex(360, 12)).toBe(11)
+  expect(getReverseSweepGlimmerIndex(960, 12)).toBe(-1)
+  expect(getReverseSweepGlimmerIndex(1010, 12)).toBe(-2)
+  for (let t = 360; t <= 960; t += 50) {
+    expect(getReverseSweepGlimmerIndex(t + 50, 12)).toBe(
+      getReverseSweepGlimmerIndex(t, 12) - 1,
+    )
+  }
+  // Anchored to the message width so longer labels still sweep end to end.
+  expect(getReverseSweepGlimmerIndex(310, 18)).toBe(18)
+  expect(getReverseSweepGlimmerIndex(360, 18)).toBe(17)
+  expect(getReverseSweepGlimmerIndex(SPINNER_CYCLE_MS + 360, 12)).toBe(11)
+})
+
+test('responding ripple peaks on each impact and travels one column per 18ms', () => {
+  expect(getRippleAmount(350, 0)).toBeCloseTo(1)
+  expect(getRippleAmount(350, 1)).toBeGreaterThan(0.8)
+  expect(getRippleAmount(350, 1)).toBeLessThan(1)
+  expect(getRippleAmount(350, 8)).toBe(0)
+  expect(getRippleAmount(350 + 8 * 18, 8)).toBeCloseTo(1)
+  expect(getRippleAmount(555, 0)).toBeCloseTo(1)
+  expect(getRippleAmount(555 + 4 * 18, 4)).toBeCloseTo(1)
+  expect(getRippleAmount(555 + 240, 0)).toBe(0)
+  expect(getRippleAmount(SPINNER_CYCLE_MS + 350, 0)).toBeCloseTo(1)
+  // A late column can still be lit after the cycle boundary.
+  expect(getRippleAmount(555 + 50 * 18, 50)).toBeCloseTo(1)
+})
+
+test('tool-use pulse follows the diamond glow envelope', () => {
+  expect(getPulseAmount(0.1)).toBe(0)
+  expect(getPulseAmount(0.12)).toBe(0)
+  expect(getPulseAmount(0.56)).toBeCloseTo(0.5)
+  expect(getPulseAmount(1)).toBe(1)
 })

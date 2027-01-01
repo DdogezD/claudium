@@ -23,8 +23,8 @@ import { useAppState } from '../state/AppState.js'
 import { useTerminalSize } from '../hooks/useTerminalSize.js'
 import { stringWidth } from '../ink/stringWidth.js'
 import type { SpinnerMode } from './Spinner/index.js'
+import { FacetSpinnerGlyph } from './Spinner/FacetSpinnerGlyph.js'
 import { SpinnerAnimationRow } from './Spinner/SpinnerAnimationRow.js'
-import { SpinnerGlyph } from './Spinner/SpinnerGlyph.js'
 import { useSettings } from '../hooks/useSettings.js'
 import { isInProcessTeammateTask } from '../tasks/InProcessTeammateTask/types.js'
 import { isBackgroundTask } from '../tasks/types.js'
@@ -539,7 +539,7 @@ export function Spinner(): React.ReactNode {
 
   return (
     <Box ref={ref}>
-      <SpinnerGlyph time={time} messageColor="text" />
+      <FacetSpinnerGlyph time={time} />
     </Box>
   )
 }
