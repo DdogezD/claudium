@@ -5,7 +5,10 @@ import type { CommandResultDisplay } from '../../commands.js'
 import { Markdown } from '../../components/Markdown.js'
 import { SpinnerGlyph } from '../../components/Spinner/SpinnerGlyph.js'
 import { getSystemPrompt } from '../../constants/prompts.js'
-import { useModalOrTerminalSize } from '../../context/modalContext.js'
+import {
+  useModalOrTerminalSize,
+  useModalScrollRef,
+} from '../../context/modalContext.js'
 import { getSystemContext, getUserContext } from '../../context.js'
 import { useScrollCapabilities } from '../../hooks/useScrollCapabilities.js'
 import { useTerminalSize } from '../../hooks/useTerminalSize.js'
@@ -50,7 +53,12 @@ function BtwSideQuestion({
   const [response, setResponse] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [frame, setFrame] = useState(0)
-  const scrollRef = useRef<ScrollBoxHandle>(null)
+  const localScrollRef = useRef<ScrollBoxHandle>(null)
+  // In the fullscreen modal slot, ScrollKeybindingHandler drives
+  // modalScrollRef (wheel/PgUp/PgDn). Attach the answer body's ScrollBox to
+  // it so those keys reach this scroll area instead of a null handle.
+  const modalScrollRef = useModalScrollRef()
+  const scrollRef = modalScrollRef ?? localScrollRef
   const { scrollable } = useScrollCapabilities(scrollRef)
   const { rows } = useModalOrTerminalSize(useTerminalSize())
 
@@ -124,20 +132,27 @@ function BtwSideQuestion({
         </Text>
         <Text dimColor>{question}</Text>
       </Box>
-      <Box marginTop={1} marginLeft={2} maxHeight={maxContentHeight}>
-        <ScrollBox ref={scrollRef} flexDirection="column" flexGrow={1}>
-          {error ? (
-            <Text color="error">{error}</Text>
-          ) : response ? (
-            <Markdown>{response}</Markdown>
-          ) : (
-            <Box>
-              <SpinnerGlyph frame={frame} messageColor="warning" />
-              <Text color="warning">Answering...</Text>
-            </Box>
-          )}
-        </ScrollBox>
-      </Box>
+      <ScrollBox
+        ref={scrollRef}
+        startAtTop
+        flexDirection="column"
+        flexGrow={1}
+        flexShrink={1}
+        marginTop={1}
+        marginLeft={2}
+        maxHeight={maxContentHeight}
+      >
+        {error ? (
+          <Text color="error">{error}</Text>
+        ) : response ? (
+          <Markdown>{response}</Markdown>
+        ) : (
+          <Box>
+            <SpinnerGlyph frame={frame} messageColor="warning" />
+            <Text color="warning">Answering...</Text>
+          </Box>
+        )}
+      </ScrollBox>
       {(response || error) && (
         <BtwFooter
           scrollable={scrollable}
