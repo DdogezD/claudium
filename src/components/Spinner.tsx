@@ -22,8 +22,9 @@ import type { Task } from '../utils/tasks.js'
 import { useAppState } from '../state/AppState.js'
 import { useTerminalSize } from '../hooks/useTerminalSize.js'
 import { stringWidth } from '../ink/stringWidth.js'
-import { getDefaultCharacters, type SpinnerMode } from './Spinner/index.js'
+import type { SpinnerMode } from './Spinner/index.js'
 import { SpinnerAnimationRow } from './Spinner/SpinnerAnimationRow.js'
+import { SpinnerGlyph } from './Spinner/SpinnerGlyph.js'
 import { useSettings } from '../hooks/useSettings.js'
 import { isInProcessTeammateTask } from '../tasks/InProcessTeammateTask/types.js'
 import { isBackgroundTask } from '../tasks/types.js'
@@ -41,9 +42,6 @@ import { TeammateSpinnerTree } from './Spinner/TeammateSpinnerTree.js'
 import { useAnimationFrame } from '../ink.js'
 import { getGlobalConfig } from '../utils/config.js'
 export type { SpinnerMode } from './Spinner/index.js'
-
-const SPINNER_FRAMES = getDefaultCharacters()
-
 
 type Props = {
   mode: SpinnerMode
@@ -528,23 +526,24 @@ export function BriefIdleStatus(): React.ReactNode {
 export function Spinner(): React.ReactNode {
   const settings = useSettings()
   const reducedMotion = settings.prefersReducedMotion ?? false
-  const [ref, time] = useAnimationFrame(reducedMotion ? null : 120)
+  const [ref, time] = useAnimationFrame(reducedMotion ? null : 50)
 
   // Reduced motion: static originium instead of animated spinner
   if (reducedMotion) {
     return (
       <Box ref={ref} flexWrap="wrap" height={1} width={2}>
-        <Text color="text">{ORIGINIUM}</Text>
+        <Text color="claude">{ORIGINIUM}</Text>
       </Box>
     )
   }
 
-  // Derive frame from synced time - all spinners animate together
-  const frame = Math.floor(time / 120) % SPINNER_FRAMES.length
-
   return (
-    <Box ref={ref} flexWrap="wrap" height={1} width={2}>
-      <Text color="text">{SPINNER_FRAMES[frame]}</Text>
+    <Box ref={ref}>
+      <SpinnerGlyph
+        time={time}
+        messageColor="claude"
+        shimmerColor="claudeShimmer"
+      />
     </Box>
   )
 }

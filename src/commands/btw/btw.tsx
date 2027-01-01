@@ -52,7 +52,7 @@ function BtwSideQuestion({
 }: BtwComponentProps): React.ReactNode {
   const [response, setResponse] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [frame, setFrame] = useState(0)
+  const [spinnerTime, setSpinnerTime] = useState(0)
   const localScrollRef = useRef<ScrollBoxHandle>(null)
   // In the fullscreen modal slot, ScrollKeybindingHandler drives
   // modalScrollRef (wheel/PgUp/PgDn). Attach the answer body's ScrollBox to
@@ -63,7 +63,10 @@ function BtwSideQuestion({
   const { rows } = useModalOrTerminalSize(useTerminalSize())
 
   // Animate spinner while loading
-  useInterval(() => setFrame(f => f + 1), response || error ? null : 80)
+  useInterval(
+    () => setSpinnerTime(t => t + 50),
+    response || error ? null : 50,
+  )
 
   function handleKeyDown(e: KeyboardEvent): void {
     if (
@@ -148,7 +151,11 @@ function BtwSideQuestion({
           <Markdown>{response}</Markdown>
         ) : (
           <Box>
-            <SpinnerGlyph frame={frame} messageColor="warning" />
+            <SpinnerGlyph
+              time={spinnerTime}
+              messageColor="warning"
+              shimmerColor="warningShimmer"
+            />
             <Text color="warning">Answering...</Text>
           </Box>
         )}

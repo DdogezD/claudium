@@ -1,0 +1,68 @@
+import { expect, test } from 'bun:test'
+import { getSpinnerAnimation, SPINNER_CYCLE_MS } from './utils.js'
+
+test('glyph schedule follows the impact keyframes and wraps each cycle', () => {
+  const expected: [number, string][] = [
+    [0, '◇'],
+    [299, '◇'],
+    [300, '◈'],
+    [349, '◈'],
+    [350, '◆'],
+    [449, '◆'],
+    [450, '◇'],
+    [504, '◇'],
+    [505, '◈'],
+    [554, '◈'],
+    [555, '◆'],
+    [649, '◆'],
+    [650, '◈'],
+    [719, '◈'],
+    [720, '◇'],
+    [1039, '◇'],
+    [1040, '◦'],
+    [1094, '◦'],
+    [1095, '·'],
+    [1244, '·'],
+    [1245, '◦'],
+    [1299, '◦'],
+    [1300, '◇'],
+  ]
+  expect(SPINNER_CYCLE_MS).toBe(1300)
+  for (const [time, glyph] of expected) {
+    expect(getSpinnerAnimation(time).glyph).toBe(glyph)
+  }
+  // Time wraps modulo the cycle length.
+  expect(getSpinnerAnimation(SPINNER_CYCLE_MS + 350).glyph).toBe('◆')
+  expect(getSpinnerAnimation(SPINNER_CYCLE_MS + 350).intensity).toBeCloseTo(
+    getSpinnerAnimation(350).intensity,
+  )
+})
+
+test('glow intensity hits its keyframes and eases nonlinearly', () => {
+  const at = (time: number) => getSpinnerAnimation(time).intensity
+  expect(at(0)).toBeCloseTo(0.1)
+  expect(at(300)).toBeCloseTo(0.46)
+  expect(at(350)).toBe(1)
+  expect(at(425)).toBeCloseTo(0.96)
+  expect(at(450)).toBeCloseTo(0.56)
+  expect(at(505)).toBeCloseTo(0.42)
+  expect(at(555)).toBe(1)
+  expect(at(600)).toBe(1)
+  expect(at(650)).toBeCloseTo(0.7)
+  expect(at(720)).toBeCloseTo(0.5)
+  expect(at(1040)).toBeCloseTo(0.07)
+  expect(at(1095)).toBeCloseTo(0.06)
+  expect(at(1170)).toBeCloseTo(0.04)
+  expect(at(1245)).toBeCloseTo(0.045)
+  expect(at(1300)).toBeCloseTo(0.1)
+
+  // Snap ignition (outExpo): halfway through the 50ms ramp is already near peak.
+  // Linear would sit around 0.73 here.
+  expect(at(325)).toBeGreaterThan(0.95)
+  // Hold then drop (inCubic): at 60% through 425→450 it has barely fallen.
+  // Linear would be 0.72.
+  expect(at(440)).toBeGreaterThan(0.82)
+  // Ember decay (outCubic): halfway through 720→1040 has already dropped fast.
+  // Linear would be 0.285.
+  expect(at(880)).toBeLessThan(0.15)
+})

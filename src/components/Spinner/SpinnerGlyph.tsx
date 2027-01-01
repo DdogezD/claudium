@@ -3,32 +3,31 @@ import { Box, Text, useTheme } from '../../ink.js'
 import { getTheme, type Theme } from '../../utils/theme.js'
 import { ORIGINIUM } from '../../constants/figures.js'
 import {
-  getDefaultCharacters,
+  getSpinnerAnimation,
   interpolateColor,
   parseRGB,
   toRGBColor,
 } from './utils.js'
-
-const SPINNER_FRAMES = getDefaultCharacters()
+import type { RGBColor } from './types.js'
 
 const REDUCED_MOTION_GLYPH = ORIGINIUM
 const REDUCED_MOTION_CYCLE_MS = 2000 // 2-second cycle: 1s visible, 1s dim
 const ERROR_RED = { r: 171, g: 43, b: 63 }
 
 type Props = {
-  frame: number
+  time: number
   messageColor: keyof Theme
+  shimmerColor?: keyof Theme
   stalledIntensity?: number
   reducedMotion?: boolean
-  time?: number
 }
 
 export function SpinnerGlyph({
-  frame,
+  time,
   messageColor,
+  shimmerColor,
   stalledIntensity = 0,
   reducedMotion = false,
-  time = 0,
 }: Props): React.ReactNode {
   const [themeName] = useTheme()
   const theme = getTheme(themeName)
@@ -45,38 +44,56 @@ export function SpinnerGlyph({
     )
   }
 
-  const spinnerChar = SPINNER_FRAMES[frame % SPINNER_FRAMES.length]
+  const { glyph, intensity } = getSpinnerAnimation(time)
 
-  // Smoothly interpolate from current color to red when stalled
-  if (stalledIntensity > 0) {
-    const baseColorStr = theme[messageColor]
-    const baseRGB = baseColorStr ? parseRGB(baseColorStr) : null
+  const baseColorStr = theme[messageColor]
+  const baseRGB = baseColorStr ? parseRGB(baseColorStr) : null
 
-    if (baseRGB) {
-      const interpolated = interpolateColor(
+  if (baseRGB) {
+    let colorRGB: RGBColor
+    if (intensity <= 0.5) {
+      // Dim shade → theme color
+      colorRGB = interpolateColor(
+        {
+          r: Math.round(baseRGB.r * 0.5),
+          g: Math.round(baseRGB.g * 0.5),
+          b: Math.round(baseRGB.b * 0.5),
+        },
         baseRGB,
-        ERROR_RED,
-        stalledIntensity,
+        intensity / 0.5,
       )
-      return (
-        <Box flexWrap="wrap" height={1} width={2}>
-          <Text color={toRGBColor(interpolated)}>{spinnerChar}</Text>
-        </Box>
-      )
+    } else {
+      // Theme color → shimmer highlight
+      const shimmerStr = shimmerColor ? theme[shimmerColor] : undefined
+      const shimmerRGB = shimmerStr ? parseRGB(shimmerStr) : null
+      colorRGB = shimmerRGB
+        ? interpolateColor(baseRGB, shimmerRGB, (intensity - 0.5) / 0.5)
+        : baseRGB
     }
 
-    // Fallback for ANSI themes
-    const color = stalledIntensity > 0.5 ? 'error' : messageColor
+    // Smoothly pull the whole glow toward red when stalled
+    if (stalledIntensity > 0) {
+      colorRGB = interpolateColor(colorRGB, ERROR_RED, stalledIntensity)
+    }
+
     return (
       <Box flexWrap="wrap" height={1} width={2}>
-        <Text color={color}>{spinnerChar}</Text>
+        <Text color={toRGBColor(colorRGB)}>{glyph}</Text>
       </Box>
     )
   }
 
+  // Fallback for ANSI themes: dim the low end of the glow, switch to the
+  // semantic error color when stalled past halfway.
+  const color = stalledIntensity > 0.5 ? 'error' : messageColor
   return (
     <Box flexWrap="wrap" height={1} width={2}>
-      <Text color={messageColor}>{spinnerChar}</Text>
+      <Text
+        color={color}
+        dimColor={stalledIntensity === 0 && intensity < 0.3}
+      >
+        {glyph}
+      </Text>
     </Box>
   )
 }
