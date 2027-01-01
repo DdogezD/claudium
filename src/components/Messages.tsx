@@ -826,7 +826,14 @@ const MessagesImpl = ({
 
     if (unseenDivider && index === dividerBeforeIndex) {
       return [
-        <Box key="unseen-divider" marginTop={1}>
+        // The divider shares the clickable VirtualItem wrapper with the
+        // message below; swallow its clicks so they don't toggle that
+        // message's verbose expansion.
+        <Box
+          key="unseen-divider"
+          marginTop={1}
+          onClick={e => e.stopImmediatePropagation()}
+        >
           <Divider
             title={`${unseenDivider.count} new ${plural(unseenDivider.count, 'message')}`}
             width={columns}

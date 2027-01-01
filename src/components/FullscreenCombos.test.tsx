@@ -281,6 +281,61 @@ describe('fullscreen UI combinations', () => {
     }
   })
 
+  test('clicking the unseen divider does not expand the tool result below it', async () => {
+    const grepMsg = createAssistantMessage({
+      content: [
+        {
+          type: 'tool_use',
+          id: 'grep-1',
+          name: 'Grep',
+          input: { pattern: 'foo', output_mode: 'content' },
+        } as never,
+      ],
+    })
+    const messages: Message[] = [
+      createUserMessage({ content: 'search' }),
+      grepMsg,
+      createUserMessage({
+        content: [{ type: 'tool_result', tool_use_id: 'grep-1', content: 'a.ts:1: foo' }],
+        toolUseResult: {
+          mode: 'content',
+          numFiles: 2,
+          filenames: ['a.ts', 'b.ts'],
+          content: 'a.ts:1: foo\nb.ts:2: foo',
+          numLines: 2,
+          numMatches: 2,
+        },
+      }),
+    ]
+    const view = mountFullscreen({
+      messages,
+      tools: [GrepTool],
+      unseenDivider: { firstUnseenUuid: grepMsg.uuid, count: 1 },
+    })
+    try {
+      await settle(200)
+      view.ink.setAltScreenActive(true, false)
+      view.rerender()
+      await settle(120)
+      const before = screenLines(view.ink)
+      const dividerRow = before.findIndex(l => /─+ 1 new message ─+/.test(l))
+      expect(dividerRow).toBeGreaterThanOrEqual(0)
+
+      expect(view.ink.dispatchClick(10, dividerRow)).toBe(true)
+      await settle(200)
+      expect(screenLines(view.ink).join('\n')).not.toContain('a.ts:1: foo')
+
+      // The summary row itself still expands the group.
+      const summaryRow = screenLines(view.ink).findIndex(l => l.includes('Searched for 1 pattern'))
+      expect(summaryRow).toBeGreaterThanOrEqual(0)
+      expect(view.ink.dispatchClick(4, summaryRow)).toBe(true)
+      await settle(200)
+      expect(screenLines(view.ink).join('\n')).toContain('a.ts:1: foo')
+    } finally {
+      view.app.unmount()
+    }
+  })
+
   test('grepping a truncated result is clickable in fullscreen', async () => {
     const messages: Message[] = [
       createUserMessage({ content: 'search' }),
