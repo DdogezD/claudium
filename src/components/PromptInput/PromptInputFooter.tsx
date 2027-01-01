@@ -5,6 +5,7 @@ import type { VerificationStatus } from '../../hooks/useApiKeyVerification.js';
 import type { IDESelection } from '../../hooks/useIdeSelection.js';
 import { useSettings } from '../../hooks/useSettings.js';
 import { useTerminalSize } from '../../hooks/useTerminalSize.js';
+import { isKeybindingCustomizationEnabled } from '../../keybindings/loadUserBindings.js';
 import { Box } from '../../ink.js';
 import type { MCPServerConnection } from '../../services/mcp/types.js';
 import { useAppState } from '../../state/AppState.js';
@@ -56,6 +57,51 @@ type Props = {
   /** Select the tasks pill at an agent row (first click of the two-step mouse path). */
   onSelectAgentPill?: (agentIndex: number) => void;
 };
+
+/**
+ * Rows the footer will occupy for the current state. PromptInput subtracts
+ * this from the fullscreen bottom-slot budget so the wrapped text viewport
+ * shrinks when the footer grows (narrow layout, status line, help menu...)
+ * instead of overflowing the 50%-height slot and clipping the cursor line.
+ */
+export function promptFooterRowCount({
+  columns,
+  rows,
+  helpOpen,
+  mode,
+  exitMessageShown,
+  isPasting,
+  hasStatusLine,
+  hasTeammatePills,
+}: {
+  columns: number;
+  rows: number;
+  helpOpen: boolean;
+  mode: PromptInputMode;
+  exitMessageShown: boolean;
+  isPasting: boolean;
+  hasStatusLine: boolean;
+  hasTeammatePills: boolean;
+}): number {
+  if (helpOpen) {
+    // PromptInputHelpMenu: three columns of 5 rows (5 or 6 on the right).
+    return 5 + (isKeybindingCustomizationEnabled() ? 1 : 0);
+  }
+  const isNarrow = columns < 80;
+  const isShort = isFullscreenEnvEnabled() && rows < 24;
+  const showStatusLine =
+    mode === 'prompt' &&
+    !isShort &&
+    !exitMessageShown &&
+    !isPasting &&
+    hasStatusLine;
+  const leftRows =
+    1 + (hasTeammatePills ? 1 : 0) + (showStatusLine ? 1 : 0);
+  // ContextStatus is a single truncating row, always present on the right.
+  const rightRows = 1;
+  return isNarrow ? leftRows + rightRows : Math.max(leftRows, rightRows);
+}
+
 function PromptInputFooter({
   apiKeyStatus,
   debug,

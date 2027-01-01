@@ -20,6 +20,7 @@ import { useDoublePress } from '../../hooks/useDoublePress.js';
 import { useHistorySearch } from '../../hooks/useHistorySearch.js';
 import type { IDESelection } from '../../hooks/useIdeSelection.js';
 import { useInputBuffer } from '../../hooks/useInputBuffer.js';
+import { useSettings } from '../../hooks/useSettings.js';
 import { useTerminalSize } from '../../hooks/useTerminalSize.js';
 import { useTypeahead } from '../../hooks/useTypeahead.js';
 import { stringWidth } from '../../ink/stringWidth.js';
@@ -87,8 +88,9 @@ import { shouldHideTasksFooter } from '../tasks/taskStatusUtils.js';
 import { TeamsDialog } from '../teams/TeamsDialog.js';
 import VimTextInput from '../VimTextInput.js';
 import { getModeFromInput, getValueFromInput } from './inputModes.js';
+import { statusLineShouldDisplay } from '../StatusLine.js';
 import { FOOTER_TEMPORARY_STATUS_TIMEOUT, Notifications } from './Notifications.js';
-import PromptInputFooter from './PromptInputFooter.js';
+import PromptInputFooter, { promptFooterRowCount } from './PromptInputFooter.js';
 import type { SuggestionItem } from './PromptInputFooterSuggestions.js';
 import { PromptInputModeIndicator } from './PromptInputModeIndicator.js';
 import { PromptInputQueuedCommands } from './PromptInputQueuedCommands.js';
@@ -153,9 +155,6 @@ type Props = {
   onSendQueuedNow?: () => boolean;
 };
 
-// Bottom slot has maxHeight="50%"; reserve lines for footer, border, status.
-const PROMPT_FOOTER_LINES = 5;
-const MIN_INPUT_VIEWPORT_LINES = 3;
 function PromptInput({
   debug,
   ideSelection,
@@ -347,6 +346,7 @@ function PromptInput({
     rows
   } = useTerminalSize();
   const textInputColumns = columns - 3;
+  const settings = useSettings();
 
   // Check if cursor is on the first/last WRAPPED line so long paragraphs that
   // soft-wrap into many rows can still move the caret with ↑/↓ instead of
@@ -1544,13 +1544,54 @@ function PromptInput({
     }
   });
   const swarmBanner = useSwarmBanner();
+  // Size the wrapped-input viewport against FullscreenLayout's bottom-slot
+  // budget (maxHeight="50%"). The footer's height changes with the terminal
+  // width (column layout below 80 cols), status line, help menu and teammate
+  // pills; budgeting a fixed number of rows clipped the cursor line after a
+  // resize and made a long draft impossible to scroll. Recompute on every
+  // render so a terminal resize or footer change reshapes the input area.
+  const viewedAgentTask = viewingAgentTaskId
+    ? tasks[viewingAgentTaskId]
+    : undefined;
+  const isViewingTeammateTask =
+    viewSelectionMode === 'viewing-agent' &&
+    viewedAgentTask?.type === 'in_process_teammate';
+  // Keep in sync with PromptInputFooterLeftSide's teammate-pill check.
+  const hasBackgroundTasks =
+    isViewingTeammateTask ||
+    Object.values(tasks).some(task => isBackgroundTask(task));
+  const hasInProcessTeammateTasks = Object.values(tasks).some(
+    task => task.type === 'in_process_teammate',
+  );
+  const hasTeammatePills =
+    !showSpinnerTree &&
+    ((hasBackgroundTasks && hasInProcessTeammateTasks) ||
+      isViewingTeammateTask);
+  const footerRows = promptFooterRowCount({
+    columns,
+    rows,
+    helpOpen,
+    mode,
+    exitMessageShown: exitMessage.show,
+    isPasting,
+    hasStatusLine: statusLineShouldDisplay(settings),
+    hasTeammatePills,
+  });
+  const promptChromeRows =
+    (briefOwnsGap ? 0 : 1) + // marginTop above the prompt border
+    2 + // top and bottom border rows
+    footerRows +
+    (hasSuppressedDialogs ? 2 : 0) + // marginTop + waiting-for-permission row
+    (stashedPrompt !== undefined ? 1 : 0); // stash notice row
   // POC: click-to-position-cursor. Mouse tracking is only enabled inside
   // <AlternateScreen>, so this is dormant in the normal main-screen REPL.
   // localCol/localRow are relative to the onClick Box's top-left; the Box
   // tightly wraps the text input so they map directly to (column, line)
   // in the Cursor wrap model. MeasuredText.getOffsetFromPosition handles
   // wide chars, wrapped lines, and clamps past-end clicks to line end.
-  const maxVisibleLines = isFullscreenEnvEnabled() ? Math.max(MIN_INPUT_VIEWPORT_LINES, Math.floor(rows / 2) - PROMPT_FOOTER_LINES) : undefined;
+  const maxVisibleLines = isFullscreenEnvEnabled()
+    ? Math.max(1, Math.floor(rows / 2) - promptChromeRows)
+    : undefined;
   const handleInputClick = useCallback((e: ClickEvent) => {
     // During history search the displayed text is historyMatch, not
     // input, and showCursor is false anyway — skip rather than

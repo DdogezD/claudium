@@ -174,3 +174,139 @@ test('resizing fullscreen repositions right-aligned footer items', async () => {
     app.unmount()
   }
 }, 15_000)
+
+const LONG_DRAFT = Array.from(
+  { length: 60 },
+  (_, i) => `L${String(i).padStart(2, '0')}:abcdefghijabcdefghij`,
+).join(' ')
+
+function chunkIndices(lines: string[]): number[] {
+  const out: number[] = []
+  for (const line of lines) {
+    for (const match of line.matchAll(/L(\d\d):/g)) out.push(Number(match[1]))
+  }
+  return out
+}
+
+function resize(stdout: NodeJS.WriteStream, columns: number, rows: number): void {
+  const s = stdout as unknown as { columns: number; rows: number }
+  s.columns = columns
+  s.rows = rows
+  stdout.emit('resize')
+}
+
+async function mountLongPrompt(opts: {
+  cols?: number
+  rows?: number
+  helpOpen?: boolean
+} = {}) {
+  const store = createStore(getDefaultAppState())
+  const stdout = makeStdout(opts.cols ?? 100, opts.rows ?? 30)
+  const stdin = makeStdin()
+  const scrollRef = { current: null as ScrollBoxHandle | null }
+  const element = (
+    <AppStoreContext.Provider value={store}>
+      <AlternateScreen mouseTracking={false}>
+        <FullscreenLayout
+          scrollRef={scrollRef as never}
+          scrollable={<></>}
+          bottom={
+            <PromptInput
+              debug={false}
+              ideSelection={undefined}
+              toolPermissionContext={getEmptyToolPermissionContext()}
+              setToolPermissionContext={() => {}}
+              apiKeyStatus="valid"
+              commands={[]}
+              agents={[]}
+              isLoading={false}
+              verbose={false}
+              messages={[]}
+              input={LONG_DRAFT}
+              onInputChange={() => {}}
+              mode="prompt"
+              onModeChange={() => {}}
+              stashedPrompt={undefined}
+              setStashedPrompt={() => {}}
+              onShowMessageSelector={() => {}}
+              mcpClients={[]}
+              pastedContents={{}}
+              setPastedContents={() => {}}
+              vimMode="INSERT"
+              setVimMode={() => {}}
+              showTasksDialog={false}
+              setShowTasksDialog={() => {}}
+              onExit={() => {}}
+              onSubmit={async () => {}}
+              isSearchingHistory={false}
+              setIsSearchingHistory={() => {}}
+              helpOpen={opts.helpOpen ?? false}
+              setHelpOpen={() => {}}
+            />
+          }
+        />
+      </AlternateScreen>
+    </AppStoreContext.Provider>
+  )
+  const app = renderSync(element, {
+    stdout,
+    stdin,
+    patchConsole: false,
+    exitOnCtrlC: false,
+  })
+  await new Promise(r => setTimeout(r, 200))
+  const ink = instances.get(stdout) as unknown as InkLike
+  ink.setAltScreenActive(true, true)
+  app.rerender(element)
+  await new Promise(r => setTimeout(r, 150))
+  return { app, ink, stdin, stdout }
+}
+
+test('shrinking the terminal keeps a long wrapped draft scrollable in the input', async () => {
+  const view = await mountLongPrompt()
+  try {
+    expect(screenLines(view.ink).some(l => l.includes('L59:'))).toBe(true)
+
+    // Narrow + short terminal: the footer switches to its two-row column
+    // layout, so the input viewport must shrink to stay inside the bottom
+    // slot instead of clipping the cursor line (L58/L59).
+    resize(view.stdout, 70, 15)
+    await new Promise(r => setTimeout(r, 250))
+    let lines = screenLines(view.ink)
+    expect(lines.some(l => l.includes('L59:'))).toBe(true)
+    const footerIndex = lines.findIndex(l => l.includes('manual approval'))
+    expect(footerIndex).toBeGreaterThanOrEqual(0)
+    // Input text never bleeds into the footer row.
+    expect(lines[footerIndex]).not.toMatch(/L\d\d:/)
+    // Budget: 15 rows / 2 = 7, minus 1 margin, 2 border rows and 2 footer
+    // rows leaves 2 text rows.
+    expect(chunkIndices(lines)).toHaveLength(4)
+
+    const before = Math.min(...chunkIndices(lines))
+    for (let i = 0; i < 6; i++) {
+      view.stdin.write('\x1b[A')
+      await new Promise(r => setTimeout(r, 70))
+    }
+    lines = screenLines(view.ink)
+    expect(Math.min(...chunkIndices(lines))).toBeLessThan(before)
+  } finally {
+    view.app.unmount()
+  }
+}, 25_000)
+
+test('opening the help menu shrinks the draft viewport instead of clipping the cursor line', async () => {
+  const view = await mountLongPrompt({ helpOpen: true })
+  try {
+    const lines = screenLines(view.ink)
+    // 30 rows / 2 = 15; minus 1 margin, 2 border rows and the 5-6 row help
+    // menu footer leaves 6-7 text rows. The cursor line (L57-L59) must stay
+    // visible and the rendered rows must fit the budget.
+    expect(lines.some(l => l.includes('L59:'))).toBe(true)
+    expect(lines.some(l => l.includes('! for bash mode'))).toBe(true)
+    const textRows = lines.filter(l => /L\d\d:/.test(l)).length
+    expect(textRows).toBeLessThanOrEqual(7)
+    expect(textRows).toBeGreaterThanOrEqual(5)
+  } finally {
+    view.app.unmount()
+  }
+}, 25_000)
