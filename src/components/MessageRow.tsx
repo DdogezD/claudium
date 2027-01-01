@@ -39,6 +39,8 @@ export type Props = {
   inProgressToolUseIDs: Set<string>
   streamingToolUseIDs: Set<string>
   screen: Screen
+  /** Diagnostics attachments only: draw the leading branch glyph. */
+  showDiagnosticsGlyph?: boolean
   canAnimate: boolean
   lastThinkingBlockId: string | null
   latestBashOutputUUID: string | null
@@ -124,6 +126,7 @@ function MessageRowImpl({
   inProgressToolUseIDs,
   streamingToolUseIDs,
   screen,
+  showDiagnosticsGlyph,
   canAnimate,
   lastThinkingBlockId,
   latestBashOutputUUID,
@@ -203,6 +206,7 @@ function MessageRowImpl({
       progressMessagesForMessage={progressMessagesForMessage}
       shouldAnimate={shouldAnimate}
       shouldShowDot={true}
+      showDiagnosticsGlyph={showDiagnosticsGlyph}
       isTranscriptMode={isTranscriptMode}
       isStatic={isStatic}
       isActiveCollapsedGroup={isActiveCollapsedGroup}
@@ -310,6 +314,8 @@ export function areMessageRowPropsEqual(prev: Props, next: Props): boolean {
 
   // Verbose toggle changes thinking block visibility
   if (prev.verbose !== next.verbose) return false
+
+  if (prev.showDiagnosticsGlyph !== next.showDiagnosticsGlyph) return false
 
   // collapsed_read_search is never static in prompt mode (matches shouldRenderStatically)
   if (

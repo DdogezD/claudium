@@ -32,6 +32,8 @@ type Props = {
   addMargin: boolean
   attachment: Attachment
   verbose: boolean
+  /** Diagnostics attachments only: draw the leading branch glyph. */
+  showDiagnosticsGlyph?: boolean
   isTranscriptMode?: boolean
 }
 
@@ -39,6 +41,7 @@ export function AttachmentMessage({
   attachment,
   addMargin,
   verbose,
+  showDiagnosticsGlyph,
   isTranscriptMode,
 }: Props): React.ReactNode {
   const bg = useSelectedMessageBg()
@@ -331,7 +334,13 @@ export function AttachmentMessage({
       return <Line>Skills restored ({skillNames})</Line>
     }
     case 'diagnostics':
-      return <DiagnosticsDisplay attachment={attachment} verbose={verbose} />
+      return (
+        <DiagnosticsDisplay
+          attachment={attachment}
+          verbose={verbose}
+          showDiagnosticsGlyph={showDiagnosticsGlyph}
+        />
+      )
     case 'mcp_resource':
       return (
         <Line>

@@ -515,7 +515,7 @@ export function getToolUseIdsFromCollapsedGroup(
  */
 export function hasAnyToolInProgress(
   message: CollapsedReadSearchGroup,
-  inProgressToolUseIDs: Set<string>,
+  inProgressToolUseIDs: ReadonlySet<string>,
 ): boolean {
   return getToolUseIdsFromCollapsedGroup(message).some(id =>
     inProgressToolUseIDs.has(id),

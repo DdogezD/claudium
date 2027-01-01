@@ -12,11 +12,14 @@ type DiagnosticsAttachment = Extract<Attachment, { type: 'diagnostics' }>
 type DiagnosticsDisplayProps = {
   attachment: DiagnosticsAttachment
   verbose: boolean
+  /** Draw the branch glyph on the first row; continuation rows never draw one. */
+  showDiagnosticsGlyph?: boolean
 }
 
 export function DiagnosticsDisplay({
   attachment,
   verbose,
+  showDiagnosticsGlyph = true,
 }: DiagnosticsDisplayProps): React.ReactNode {
   // Only show if there are diagnostics to report
   if (attachment.files.length === 0) return null
@@ -35,7 +38,9 @@ export function DiagnosticsDisplay({
       <Box flexDirection="column">
         {attachment.files.map((file, fileIndex) => (
           <React.Fragment key={fileIndex}>
-            <MessageResponse glyph={null}>
+            <MessageResponse
+              glyph={fileIndex === 0 && showDiagnosticsGlyph ? undefined : null}
+            >
               <Text color="warning" wrap="wrap">
                 <Text bold>
                   {relative(
@@ -79,7 +84,7 @@ export function DiagnosticsDisplay({
   } else {
     // Show summary in normal mode
     return (
-      <MessageResponse glyph={null}>
+      <MessageResponse glyph={showDiagnosticsGlyph ? undefined : null}>
         <Text color="warning" wrap="wrap">
           Found <Text bold>{totalIssues}</Text> new diagnostic{' '}
           {totalIssues === 1 ? 'issue' : 'issues'} in {fileCount}{' '}

@@ -99,6 +99,7 @@ type Options = {
   toolJSX?: React.ReactNode
   loading?: boolean
   showPill?: boolean
+  inProgressToolUseIDs?: Set<string>
 }
 
 function mountFullscreen(opts: Options) {
@@ -121,7 +122,7 @@ function mountFullscreen(opts: Options) {
               verbose={opts.verbose ?? false}
               toolJSX={null}
               toolUseConfirmQueue={[]}
-              inProgressToolUseIDs={new Set()}
+              inProgressToolUseIDs={opts.inProgressToolUseIDs ?? new Set()}
               isMessageSelectorVisible={false}
               conversationId="combo-test"
               screen="prompt"
@@ -196,7 +197,85 @@ function advisorMessages(): Message[] {
   ]
 }
 
+function diagnosticsAttachment(issues: number) {
+  return createAttachmentMessage({
+    type: 'diagnostics',
+    files: [
+      {
+        uri: 'file:///tmp/a.ts',
+        diagnostics: Array.from({ length: issues }, (_, i) => ({
+          message: `issue ${i}`,
+          severity: 'Error' as const,
+          range: { start: { line: i, character: 0 }, end: { line: i, character: 1 } },
+        })),
+      },
+    ],
+    isNew: true,
+  })
+}
+
+function readGroupMessages(extra: Message[]): Message[] {
+  return [
+    createUserMessage({ content: 'hi' }),
+    createAssistantMessage({
+      content: [
+        { type: 'tool_use', id: 'read-diag', name: 'Read', input: { file_path: '/tmp/a.ts' } } as never,
+      ],
+    }),
+    createUserMessage({
+      content: [{ type: 'tool_result', tool_use_id: 'read-diag', content: 'file content' }],
+      toolUseResult: {
+        type: 'text',
+        file: { filePath: '/tmp/a.ts', content: 'x', numLines: 10, startLine: 1, totalLines: 10 },
+      },
+    }),
+    ...extra,
+  ]
+}
+
 describe('fullscreen UI combinations', () => {
+  test('diagnostics notice draws one glyph after a header-only collapsed group', async () => {
+    const view = mountFullscreen({
+      messages: readGroupMessages([diagnosticsAttachment(1), diagnosticsAttachment(2)]),
+    })
+    try {
+      await settle(200)
+      view.ink.setAltScreenActive(true, false)
+      view.rerender()
+      await settle(120)
+      const lines = screenLines(view.ink)
+      const first = lines.findIndex(l => l.includes('Found 1 new diagnostic issue in 1 file'))
+      const second = lines.findIndex(l => l.includes('Found 2 new diagnostic issues in 1 file'))
+      expect(first).toBeGreaterThanOrEqual(0)
+      expect(second).toBeGreaterThan(first)
+      expect(lines[first]).toMatch(/^  ⎿\s+Found 1 new diagnostic issue in 1 file/)
+      expect(lines[second]).toMatch(/^ {4}\u00a0Found 2 new diagnostic issues in 1 file/)
+      expect(lines.filter(l => l.includes('⎿'))).toHaveLength(1)
+    } finally {
+      view.app.unmount()
+    }
+  })
+
+  test('diagnostics notice omits the glyph when an active collapsed group already shows a hint row', async () => {
+    const view = mountFullscreen({
+      messages: readGroupMessages([diagnosticsAttachment(1)]),
+      inProgressToolUseIDs: new Set(['read-diag']),
+    })
+    try {
+      await settle(200)
+      view.ink.setAltScreenActive(true, false)
+      view.rerender()
+      await settle(120)
+      const lines = screenLines(view.ink)
+      const row = lines.findIndex(l => l.includes('Found 1 new diagnostic issue in 1 file'))
+      expect(row).toBeGreaterThanOrEqual(0)
+      expect(lines[row]).toMatch(/^ {4}\u00a0Found 1 new diagnostic issue in 1 file/)
+      expect(lines[row]).not.toContain('⎿')
+    } finally {
+      view.app.unmount()
+    }
+  })
+
   test('advisor progress box and truncated result render together', async () => {
     const view = mountFullscreen({
       messages: advisorMessages(),

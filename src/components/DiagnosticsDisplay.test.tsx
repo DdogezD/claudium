@@ -45,7 +45,10 @@ const attachment = {
   ],
 } as never
 
-async function renderDiagnostics(verbose: boolean): Promise<{
+async function renderDiagnostics(
+  verbose: boolean,
+  showDiagnosticsGlyph = true,
+): Promise<{
   lines: string[]
   styleCodesAt: (col: number, row: number) => string
 }> {
@@ -67,7 +70,11 @@ async function renderDiagnostics(verbose: boolean): Promise<{
     unref: () => {},
   }) as unknown as NodeJS.ReadStream
   const app = renderSync(
-    <DiagnosticsDisplay attachment={attachment} verbose={verbose} />,
+    <DiagnosticsDisplay
+      attachment={attachment}
+      verbose={verbose}
+      showDiagnosticsGlyph={showDiagnosticsGlyph}
+    />,
     { stdout, stdin, patchConsole: false, exitOnCtrlC: false },
   )
   try {
@@ -93,11 +100,10 @@ async function renderDiagnostics(verbose: boolean): Promise<{
 const WARNING_COLOR = '38;2;255;193;7'
 const INACTIVE_COLOR = '38;2;153;153;153'
 
-test('diagnostic summary keeps the gutter width without a glyph and uses the warning color', async () => {
+test('diagnostic summary draws the branch glyph and uses the warning color', async () => {
   const { lines, styleCodesAt } = await renderDiagnostics(false)
   const text = lines.join('\n')
-  expect(text).toMatch(/^ {4}\u00a0Found 1 new diagnostic issue in 1 file/m)
-  expect(text).not.toContain('⎿')
+  expect(text).toMatch(/^  ⎿ \u00a0Found 1 new diagnostic issue in 1 file/m)
   expect(text).not.toContain('🛈')
   const row = lines.findIndex(l => l.includes('Found 1 new diagnostic issue'))
   expect(styleCodesAt(5, row)).toContain(WARNING_COLOR)
@@ -107,14 +113,33 @@ test('diagnostic summary keeps the gutter width without a glyph and uses the war
   expect(styleCodesAt(hintCol, row)).not.toContain(WARNING_COLOR)
 })
 
-test('verbose diagnostics keep the gutter width without a glyph', async () => {
+test('diagnostic summary keeps the gutter width without a glyph when following response content', async () => {
+  const { lines } = await renderDiagnostics(false, false)
+  const text = lines.join('\n')
+  expect(text).toMatch(/^ {4}\u00a0Found 1 new diagnostic issue in 1 file/m)
+  expect(text).not.toContain('⎿')
+  expect(text).not.toContain('🛈')
+})
+
+test('verbose diagnostics draw one leading glyph and keep continuation rows clean', async () => {
   const { lines, styleCodesAt } = await renderDiagnostics(true)
   const text = lines.join('\n')
   expect(text).toContain('src/foo.ts (file://):')
+  expect(text).toMatch(/^  ⎿ \u00a0src\/foo\.ts \(file:\/\/\):/m)
+  expect(text).toContain('Type mismatch')
+  expect(text.split('⎿')).toHaveLength(2)
+  expect(text).not.toContain('🛈')
+  const row = lines.findIndex(l => l.includes('src/foo.ts (file://):'))
+  expect(styleCodesAt(5, row)).toContain(WARNING_COLOR)
+  const detailRow = lines.findIndex(l => l.includes('Type mismatch'))
+  expect(lines[detailRow]).toMatch(/^ {4}\u00a0  ✘ \[Line 1:3\] Type mismatch/)
+})
+
+test('verbose diagnostics omit the leading glyph when following response content', async () => {
+  const { lines } = await renderDiagnostics(true, false)
+  const text = lines.join('\n')
   expect(text).toMatch(/^ {4}\u00a0src\/foo\.ts \(file:\/\/\):/m)
   expect(text).toContain('Type mismatch')
   expect(text).not.toContain('⎿')
   expect(text).not.toContain('🛈')
-  const row = lines.findIndex(l => l.includes('src/foo.ts (file://):'))
-  expect(styleCodesAt(5, row)).toContain(WARNING_COLOR)
 })

@@ -61,6 +61,7 @@ import {
   type MessageActionsState,
 } from './messageActions.js'
 import { AssistantThinkingMessage } from './messages/AssistantThinkingMessage.js'
+import { shouldShowDiagnosticsGlyph } from './messages/diagnosticsGlyph.js'
 import { isNullRenderingAttachment } from './messages/nullRenderingAttachments.js'
 import { OffscreenFreeze } from './OffscreenFreeze.js'
 import type { ToolUseConfirm } from './permissions/PermissionRequest.js'
@@ -787,6 +788,26 @@ const MessagesImpl = ({
           streamingToolUseIDs,
         ))
 
+    const showDiagnosticsGlyph =
+      msg.type === 'attachment' && msg.attachment.type === 'diagnostics'
+        ? shouldShowDiagnosticsGlyph(renderableMessages, index, {
+            isVerbose: (message, messageIndex) =>
+              verbose ||
+              isItemExpanded(message) ||
+              (cursor?.expanded === true && messageIndex === selectedIdx),
+            hasContentAfter: messageIndex =>
+              !!streamingText ||
+              hasContentAfterIndex(
+                renderableMessages,
+                messageIndex,
+                tools,
+                streamingToolUseIDs,
+              ),
+            inProgressToolUseIDs,
+            isLoading,
+          })
+        : undefined
+
     const k = messageKey(msg)
     const row = (
       <MessageRow
@@ -794,6 +815,7 @@ const MessagesImpl = ({
         message={msg}
         isUserContinuation={isUserContinuation}
         hasContentAfter={hasContentAfter}
+        showDiagnosticsGlyph={showDiagnosticsGlyph}
         tools={tools}
         commands={commands}
         verbose={

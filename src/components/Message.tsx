@@ -64,6 +64,7 @@ export type Props = {
   progressMessagesForMessage: ProgressMessage[]
   shouldAnimate: boolean
   shouldShowDot: boolean
+  showDiagnosticsGlyph?: boolean
   style?: 'condensed'
   width?: number | string
   isTranscriptMode: boolean
@@ -88,6 +89,7 @@ function MessageImpl({
   progressMessagesForMessage,
   shouldAnimate,
   shouldShowDot,
+  showDiagnosticsGlyph,
   style,
   width,
   isTranscriptMode,
@@ -103,6 +105,7 @@ function MessageImpl({
           addMargin={addMargin}
           attachment={message.attachment}
           verbose={verbose}
+          showDiagnosticsGlyph={showDiagnosticsGlyph}
           isTranscriptMode={isTranscriptMode}
         />
       )
@@ -444,6 +447,7 @@ export function areMessagePropsEqual(prev: Props, next: Props): boolean {
   }
   // Verbose toggle changes thinking block visibility/expansion
   if (prev.verbose !== next.verbose) return false
+  if (prev.showDiagnosticsGlyph !== next.showDiagnosticsGlyph) return false
   // Only re-render if this message's "is latest bash output" status changed,
   // not when the global latestBashOutputUUID changes to a different message
   const prevIsLatest = prev.latestBashOutputUUID === prev.message.uuid
