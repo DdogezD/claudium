@@ -2,6 +2,7 @@ import * as React from 'react'
 import { useSyncExternalStore } from 'react'
 import { useInterval } from 'usehooks-ts'
 import { Box, Text } from '../ink.js'
+import { stringWidth } from '../ink/stringWidth.js'
 import { wrapAnsi } from '../ink/wrapAnsi.js'
 import {
   type GoalState,
@@ -10,7 +11,8 @@ import {
   goalKindLabel,
   subscribeGoalChanges,
 } from '../services/goal/goalState.js'
-import { formatDuration, truncateToWidth } from '../utils/format.js'
+import { formatDuration } from '../utils/format.js'
+import { getGraphemeSegmenter } from '../utils/intl.js'
 import { useTerminalSize } from '../hooks/useTerminalSize.js'
 import { MessageResponse } from './MessageResponse.js'
 
@@ -22,13 +24,31 @@ export function formatGoalStatusLabel(goal: GoalState): string {
   return goalKindLabel(goal) === 'plan' ? 'Plan:' : 'Goal:'
 }
 
+export type GoalStatusSegment = {
+  text: string
+  dim: boolean
+}
+
+export type GoalStatusDetailLine = GoalStatusSegment[]
+
+function goalStatusTitleAndTime(
+  goal: GoalState,
+  now: number,
+): { title: string; time: string } {
+  const elapsedMs = Math.max(0, now - goal.createdAt)
+  return {
+    title: getGoalDisplayText(goal),
+    time: ` (${formatDuration(elapsedMs, { hideTrailingZeros: true })})`,
+  }
+}
+
 /**
  * Detail text for the goal status row (condition plus elapsed time). Kept
  * separate from the component so formatting can be tested deterministically.
  */
 export function formatGoalStatusDetail(goal: GoalState, now: number): string {
-  const elapsedMs = Math.max(0, now - goal.createdAt)
-  return `${getGoalDisplayText(goal)} (${formatDuration(elapsedMs, { hideTrailingZeros: true })})`
+  const { title, time } = goalStatusTitleAndTime(goal, now)
+  return `${title}${time}`
 }
 
 /**
@@ -38,19 +58,99 @@ export function formatGoalStatusLine(goal: GoalState, now: number): string {
   return `${formatGoalStatusLabel(goal)} ${formatGoalStatusDetail(goal, now)}`
 }
 
+function mergeSegments(segments: GoalStatusDetailLine): GoalStatusDetailLine {
+  const merged: GoalStatusDetailLine = []
+  for (const segment of segments) {
+    if (!segment.text) continue
+    const last = merged[merged.length - 1]
+    if (last && last.dim === segment.dim) {
+      last.text += segment.text
+    } else {
+      merged.push({ ...segment })
+    }
+  }
+  return merged
+}
+
+function truncateSegments(
+  segments: GoalStatusDetailLine,
+  maxWidth: number,
+): GoalStatusDetailLine {
+  const plain = segments.map(segment => segment.text).join('')
+  if (stringWidth(plain) <= maxWidth) return segments
+  if (maxWidth <= 1) return [{ text: '…', dim: segments[0]?.dim ?? false }]
+
+  const result: GoalStatusDetailLine = []
+  let width = 0
+  let truncated = false
+  for (const segment of segments) {
+    for (const { segment: grapheme } of getGraphemeSegmenter().segment(
+      segment.text,
+    )) {
+      const graphemeWidth = stringWidth(grapheme)
+      if (width + graphemeWidth > maxWidth - 1) {
+        truncated = true
+        break
+      }
+      const last = result[result.length - 1]
+      if (last && last.dim === segment.dim) {
+        last.text += grapheme
+      } else {
+        result.push({ text: grapheme, dim: segment.dim })
+      }
+      width += graphemeWidth
+    }
+    if (truncated) break
+  }
+  const last = result[result.length - 1]
+  if (last) {
+    last.text += '…'
+  } else {
+    result.push({ text: '…', dim: segments[0]?.dim ?? false })
+  }
+  return result
+}
+
+function segmentsForWrappedLine(
+  line: string,
+  detailChars: string[],
+  timeStart: number,
+  cursor: { index: number },
+): GoalStatusDetailLine {
+  const segments: GoalStatusDetailLine = []
+  for (const char of line) {
+    let index = detailChars.indexOf(char, cursor.index)
+    if (index !== -1) {
+      cursor.index = index + 1
+    } else {
+      index = cursor.index
+    }
+    const dim = index >= timeStart
+    const last = segments[segments.length - 1]
+    if (last && last.dim === dim) {
+      last.text += char
+    } else {
+      segments.push({ text: char, dim })
+    }
+  }
+  return segments
+}
+
 /**
- * Wraps the goal detail into at most `maxLines` lines of `width` columns.
- * Overflow past the cap is elided at the end of the last line with `…`.
+ * Wraps the goal detail into at most `maxLines` styled lines of `width`
+ * columns: the title renders normally while the trailing elapsed time stays
+ * dim. Overflow past the cap is elided at the end of the last line with `…`.
  */
-export function wrapGoalStatusDetail(
+export function wrapGoalStatusDetailLines(
   goal: GoalState,
   now: number,
   width: number,
   maxLines: number = MAX_GOAL_ROW_LINES,
-): string[] {
-  const detail = formatGoalStatusDetail(goal, now)
+): GoalStatusDetailLine[] {
+  const { title, time } = goalStatusTitleAndTime(goal, now)
+  const detail = `${title}${time}`
   const safeWidth = Math.max(10, width)
-  const wrapped = wrapAnsi(detail, safeWidth, {
+  const rawLines = wrapAnsi(detail, safeWidth, {
     hard: true,
     trim: false,
     wordWrap: true,
@@ -59,14 +159,45 @@ export function wrapGoalStatusDetail(
     .map(line => line.replace(/\s+$/, ''))
     .filter(line => line.length > 0)
 
-  if (wrapped.length <= maxLines) {
-    return wrapped.length > 0 ? wrapped : ['']
+  if (rawLines.length === 0) {
+    return [[{ text: '', dim: false }]]
   }
 
-  const kept = wrapped.slice(0, maxLines)
-  const overflow = wrapped.slice(maxLines).join(' ')
-  kept[maxLines - 1] = truncateToWidth(`${kept[maxLines - 1]} ${overflow}`, safeWidth)
+  const detailChars = Array.from(detail)
+  const timeStart = Array.from(title).length
+  const cursor = { index: 0 }
+  const lines = rawLines.map(line =>
+    segmentsForWrappedLine(line, detailChars, timeStart, cursor),
+  )
+
+  if (lines.length <= maxLines) {
+    return lines
+  }
+
+  const kept = lines.slice(0, maxLines)
+  const overflow = lines.slice(maxLines)
+  const combined: GoalStatusDetailLine = [...kept[maxLines - 1]!]
+  combined.push({ text: ' ', dim: false })
+  overflow.forEach((line, index) => {
+    if (index > 0) combined.push({ text: ' ', dim: false })
+    combined.push(...line)
+  })
+  kept[maxLines - 1] = truncateSegments(mergeSegments(combined), safeWidth)
   return kept
+}
+
+/**
+ * Plain-text wrapper for the styled detail lines.
+ */
+export function wrapGoalStatusDetail(
+  goal: GoalState,
+  now: number,
+  width: number,
+  maxLines: number = MAX_GOAL_ROW_LINES,
+): string[] {
+  return wrapGoalStatusDetailLines(goal, now, width, maxLines).map(line =>
+    line.map(segment => segment.text).join(''),
+  )
 }
 
 /**
@@ -95,7 +226,7 @@ export function GoalStatusItem({
   // Two-column ⎿ gutter + padding consumes ~7 columns; leave room for the
   // label and its trailing space.
   const detailWidth = Math.max(10, columns - 7 - GOAL_LABEL_WIDTH)
-  const lines = wrapGoalStatusDetail(goal, now, detailWidth)
+  const lines = wrapGoalStatusDetailLines(goal, now, detailWidth)
 
   return (
     <Box flexDirection="column">
@@ -106,12 +237,16 @@ export function GoalStatusItem({
               <Text color="claude" bold>
                 {formatGoalStatusLabel(goal)}
               </Text>
-              <Text dimColor> </Text>
+              <Text> </Text>
             </>
           ) : (
-            <Text dimColor>{' '.repeat(GOAL_LABEL_WIDTH)}</Text>
+            <Text>{' '.repeat(GOAL_LABEL_WIDTH)}</Text>
           )}
-          <Text dimColor>{line}</Text>
+          {line.map((segment, segmentIndex) => (
+            <Text key={segmentIndex} dimColor={segment.dim}>
+              {segment.text}
+            </Text>
+          ))}
         </Text>
       ))}
     </Box>
