@@ -1,8 +1,9 @@
-import React from 'react'
+import React, { useState } from 'react'
 import { Box, Text } from '../ink.js'
 import { formatTokens } from '../utils/format.js'
 import { Select } from './CustomSelect/index.js'
 import { Dialog } from './design-system/Dialog.js'
+import { closeHint } from './design-system/DialogHints.js'
 
 type IdleReturnAction = 'continue' | 'clear' | 'dismiss' | 'never'
 
@@ -17,13 +18,28 @@ export function IdleReturnDialog({
   totalInputTokens,
   onDone,
 }: Props): React.ReactNode {
+  const [focusedValue, setFocusedValue] =
+    useState<IdleReturnAction>('continue')
   const formattedIdle = formatIdleDuration(idleMinutes)
   const formattedTokens = formatTokens(totalInputTokens)
+
+  function handleSelect(value: IdleReturnAction): void {
+    onDone(value)
+  }
 
   return (
     <Dialog
       title={`You've been away ${formattedIdle} and this conversation is ${formattedTokens} tokens.`}
       onCancel={() => onDone('dismiss')}
+      hints={[
+        {
+          shortcut: 'Enter',
+          action: 'confirm',
+          kind: 'action',
+          onClick: () => handleSelect(focusedValue),
+        },
+        closeHint({ onClick: () => onDone('dismiss') }),
+      ]}
     >
       <Box flexDirection="column">
         <Text>
@@ -45,7 +61,8 @@ export function IdleReturnDialog({
             label: "Don't ask me again",
           },
         ]}
-        onChange={(value: IdleReturnAction) => onDone(value)}
+        onChange={handleSelect}
+        onFocus={value => setFocusedValue(value as IdleReturnAction)}
       />
     </Dialog>
   )

@@ -5,6 +5,7 @@ import { getSessionId } from '../../bootstrap/state.js'
 import type { CommandResultDisplay } from '../../commands.js'
 import { Select } from '../../components/CustomSelect/select.js'
 import { Dialog } from '../../components/design-system/Dialog.js'
+import { cancelHint } from '../../components/design-system/DialogHints.js'
 import { COMMON_HELP_ARGS, COMMON_INFO_ARGS } from '../../constants/xml.js'
 import { Box, Text } from '../../ink.js'
 
@@ -25,17 +26,31 @@ function ConfirmRemoveTag({
   onConfirm: () => void
   onCancel: () => void
 }): React.ReactNode {
+  const [focusedValue, setFocusedValue] = React.useState<'yes' | 'no'>('yes')
+  const handleSelect = (value: 'yes' | 'no') =>
+    value === 'yes' ? onConfirm() : onCancel()
+
   return (
     <Dialog
       title="Remove tag?"
       subtitle={`Current tag: #${tagName}`}
       onCancel={onCancel}
       color="warning"
+      hints={[
+        {
+          shortcut: 'Enter',
+          action: 'confirm',
+          kind: 'action',
+          onClick: () => handleSelect(focusedValue),
+        },
+        cancelHint({ onClick: onCancel }),
+      ]}
     >
       <Box flexDirection="column" gap={1}>
         <Text>This will remove the tag from the current session.</Text>
         <Select<'yes' | 'no'>
-          onChange={value => (value === 'yes' ? onConfirm() : onCancel())}
+          onChange={handleSelect}
+          onFocus={value => setFocusedValue(value)}
           options={[
             { label: 'Yes, remove tag', value: 'yes' },
             { label: 'No, keep tag', value: 'no' },

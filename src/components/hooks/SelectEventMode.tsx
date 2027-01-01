@@ -15,6 +15,7 @@ import { Box, Link, Text } from '../../ink.js'
 import { plural } from '../../utils/stringUtils.js'
 import { Select } from '../CustomSelect/select.js'
 import { Dialog } from '../design-system/Dialog.js'
+import { closeHint } from '../design-system/DialogHints.js'
 
 type Props = {
   hookEventMetadata: Record<HookEvent, HookEventMetadata>
@@ -34,9 +35,28 @@ export function SelectEventMode({
   onCancel,
 }: Props): React.ReactNode {
   const subtitle = `${totalHooksCount} ${plural(totalHooksCount, 'hook')} configured`
+  const [focusedEvent, setFocusedEvent] = React.useState<
+    HookEvent | undefined
+  >(() => Object.keys(hookEventMetadata)[0] as HookEvent | undefined)
 
   return (
-    <Dialog title="Hooks" subtitle={subtitle} onCancel={onCancel}>
+    <Dialog
+      title="Hooks"
+      subtitle={subtitle}
+      onCancel={onCancel}
+      hints={[
+        {
+          shortcut: 'Enter',
+          action: 'select',
+          kind: 'action',
+          onClick:
+            focusedEvent !== undefined
+              ? () => onSelectEvent(focusedEvent)
+              : undefined,
+        },
+        closeHint({ onClick: onCancel }),
+      ]}
+    >
       <Box flexDirection="column" gap={1}>
         {restrictedByPolicy && (
           <Box flexDirection="column">
@@ -65,6 +85,7 @@ export function SelectEventMode({
               onSelectEvent(value as HookEvent)
             }}
             onCancel={onCancel}
+            onFocus={value => setFocusedEvent(value as HookEvent)}
             options={Object.entries(hookEventMetadata).map(
               ([name, metadata]) => {
                 const count = hooksByEvent[name as HookEvent] || 0

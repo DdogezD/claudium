@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useState } from 'react'
 import { Box, render, Text } from '../ink.js'
 import { KeybindingSetup } from '../keybindings/KeybindingProviderSetup.js'
 import { AppStateProvider } from '../state/AppState.js'
@@ -11,6 +11,7 @@ import {
 import type { ThemeName } from '../utils/theme.js'
 import { Select } from './CustomSelect/index.js'
 import { Dialog } from './design-system/Dialog.js'
+import { exitHint } from './design-system/DialogHints.js'
 import { StartupDialogFrame } from './StartupDialogFrame.js'
 
 interface InvalidConfigHandlerProps {
@@ -33,6 +34,8 @@ function InvalidConfigDialog({
   onExit,
   onReset,
 }: InvalidConfigDialogProps): React.ReactNode {
+  const [focusedValue, setFocusedValue] = useState('exit')
+
   // Handler for Select onChange
   const handleSelect = (value: string) => {
     if (value === 'exit') {
@@ -43,7 +46,20 @@ function InvalidConfigDialog({
   }
 
   return (
-    <Dialog title="Configuration Error" color="error" onCancel={onExit}>
+    <Dialog
+      title="Configuration Error"
+      color="error"
+      onCancel={onExit}
+      hints={[
+        {
+          shortcut: 'Enter',
+          action: 'confirm',
+          kind: 'action',
+          onClick: () => handleSelect(focusedValue),
+        },
+        exitHint({ onClick: onExit }),
+      ]}
+    >
       <Box flexDirection="column" gap={1}>
         <Text>
           The configuration file at <Text bold>{filePath}</Text> contains
@@ -60,6 +76,7 @@ function InvalidConfigDialog({
           ]}
           onChange={handleSelect}
           onCancel={onExit}
+          onFocus={setFocusedValue}
         />
       </Box>
     </Dialog>

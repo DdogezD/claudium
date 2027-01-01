@@ -1,6 +1,7 @@
 import React from 'react';
 import { MCPServerApprovalDialog } from '../components/MCPServerApprovalDialog.js';
 import { MCPServerMultiselectDialog } from '../components/MCPServerMultiselectDialog.js';
+import { StartupDialogFrame } from '../components/StartupDialogFrame.js';
 import type { Root } from '../ink.js';
 import { KeybindingSetup } from '../keybindings/KeybindingProviderSetup.js';
 import { AppStateProvider } from '../state/AppState.js';
@@ -24,17 +25,21 @@ export async function handleMcpjsonServerApprovals(root: Root): Promise<void> {
     const done = (): void => void resolve();
     if (pendingServers.length === 1 && pendingServers[0] !== undefined) {
       const serverName = pendingServers[0];
-      root.render(<AppStateProvider>
-          <KeybindingSetup>
-            <MCPServerApprovalDialog serverName={serverName} onDone={done} />
-          </KeybindingSetup>
-        </AppStateProvider>);
+      root.render(<StartupDialogFrame>
+          <AppStateProvider>
+            <KeybindingSetup>
+              <MCPServerApprovalDialog serverName={serverName} onDone={done} />
+            </KeybindingSetup>
+          </AppStateProvider>
+        </StartupDialogFrame>);
     } else {
-      root.render(<AppStateProvider>
-          <KeybindingSetup>
-            <MCPServerMultiselectDialog serverNames={pendingServers} onDone={done} />
-          </KeybindingSetup>
-        </AppStateProvider>);
+      root.render(<StartupDialogFrame>
+          <AppStateProvider>
+            <KeybindingSetup>
+              <MCPServerMultiselectDialog serverNames={pendingServers} onDone={done} />
+            </KeybindingSetup>
+          </AppStateProvider>
+        </StartupDialogFrame>);
     }
   });
 }

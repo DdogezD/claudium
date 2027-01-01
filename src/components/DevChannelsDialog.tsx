@@ -1,9 +1,10 @@
-import React, { useCallback } from 'react'
+import React, { useCallback, useState } from 'react'
 import type { ChannelEntry } from '../bootstrap/state.js'
 import { Box, Text } from '../ink.js'
 import { gracefulShutdownSync } from '../utils/gracefulShutdown.js'
 import { Select } from './CustomSelect/index.js'
 import { Dialog } from './design-system/Dialog.js'
+import { exitHint } from './design-system/DialogHints.js'
 
 type Props = {
   channels: ChannelEntry[]
@@ -14,6 +15,8 @@ export function DevChannelsDialog({
   channels,
   onAccept,
 }: Props): React.ReactNode {
+  const [focusedValue, setFocusedValue] = useState<'accept' | 'exit'>('accept')
+
   function onChange(value: 'accept' | 'exit') {
     switch (value) {
       case 'accept':
@@ -34,6 +37,15 @@ export function DevChannelsDialog({
       title="WARNING: Loading development channels"
       color="error"
       onCancel={handleEscape}
+      hints={[
+        {
+          shortcut: 'Enter',
+          action: 'confirm',
+          kind: 'action',
+          onClick: () => onChange(focusedValue),
+        },
+        exitHint({ onClick: handleEscape }),
+      ]}
     >
       <Box flexDirection="column" gap={1}>
         <Text>
@@ -60,6 +72,7 @@ export function DevChannelsDialog({
           { label: 'Exit', value: 'exit' },
         ]}
         onChange={value => onChange(value as 'accept' | 'exit')}
+        onFocus={value => setFocusedValue(value as 'accept' | 'exit')}
       />
     </Dialog>
   )

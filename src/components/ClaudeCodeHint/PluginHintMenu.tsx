@@ -1,6 +1,7 @@
 import * as React from 'react';
 import { Box, Text } from '../../ink.js';
 import { Select } from '../CustomSelect/select.js';
+import { ScreenHints, cancelHint } from '../design-system/DialogHints.js';
 import { PermissionDialog } from '../permissions/PermissionDialog.js';
 type Props = {
   pluginName: string;
@@ -19,6 +20,7 @@ export function PluginHintMenu({
 }: Props): React.ReactNode {
   const onResponseRef = React.useRef(onResponse);
   onResponseRef.current = onResponse;
+  const [focusedValue, setFocusedValue] = React.useState('yes');
   React.useEffect(() => {
     const timeoutId = setTimeout(ref => ref.current('no'), AUTO_DISMISS_MS, onResponseRef);
     return () => clearTimeout(timeoutId);
@@ -70,7 +72,22 @@ export function PluginHintMenu({
           <Text>Would you like to install it?</Text>
         </Box>
         <Box>
-          <Select options={options} onChange={onSelect} onCancel={() => onResponse('no')} />
+          <Select
+            options={options}
+            onChange={onSelect}
+            onCancel={() => onResponse('no')}
+            onFocus={value => setFocusedValue(value)}
+          />
+        </Box>
+        <Box marginTop={1}>
+          <ScreenHints
+            hints={[{
+              shortcut: 'Enter',
+              action: 'confirm',
+              kind: 'action',
+              onClick: () => onSelect(focusedValue)
+            }, cancelHint({ onClick: () => onResponse('no') })]}
+          />
         </Box>
       </Box>
     </PermissionDialog>;

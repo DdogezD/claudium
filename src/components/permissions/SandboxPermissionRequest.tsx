@@ -5,6 +5,10 @@ import {
   shouldAllowManagedSandboxDomainsOnly,
 } from 'src/utils/sandbox/sandbox-adapter.js'
 import { Select } from '../CustomSelect/select.js'
+import {
+  ScreenHints,
+  cancelHint,
+} from '../design-system/DialogHints.js'
 import { PermissionDialog } from './PermissionDialog.js'
 
 export type SandboxPermissionRequestProps = {
@@ -33,6 +37,11 @@ export function SandboxPermissionRequest({
     }
   }
 
+  function handleCancel(): void {
+    onUserResponse({ allow: false, persistToSettings: false })
+  }
+
+  const [focusedOption, setFocusedOption] = React.useState('yes')
   const managedDomainsOnly = shouldAllowManagedSandboxDomainsOnly()
 
   const options = [
@@ -50,11 +59,7 @@ export function SandboxPermissionRequest({
         ]
       : []),
     {
-      label: (
-        <Text>
-          No, and tell Claudium what to do differently <Text bold>(esc)</Text>
-        </Text>
-      ),
+      label: 'No, and tell Claudium what to do differently',
       value: 'no',
     },
   ]
@@ -73,9 +78,21 @@ export function SandboxPermissionRequest({
           <Select
             options={options}
             onChange={onSelect}
-            onCancel={() => {
-              onUserResponse({ allow: false, persistToSettings: false })
-            }}
+            onCancel={handleCancel}
+            onFocus={value => setFocusedOption(value)}
+          />
+        </Box>
+        <Box marginTop={1}>
+          <ScreenHints
+            hints={[
+              {
+                shortcut: 'Enter',
+                action: 'confirm',
+                kind: 'action',
+                onClick: () => onSelect(focusedOption),
+              },
+              cancelHint({ onClick: handleCancel }),
+            ]}
           />
         </Box>
       </Box>

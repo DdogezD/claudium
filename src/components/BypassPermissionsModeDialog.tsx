@@ -1,10 +1,11 @@
-import React, { useCallback } from 'react'
+import React, { useCallback, useState } from 'react'
 
 import { Box, Link, Newline, Text } from '../ink.js'
 import { gracefulShutdownSync } from '../utils/gracefulShutdown.js'
 import { updateSettingsForSource } from '../utils/settings/settings.js'
 import { Select } from './CustomSelect/index.js'
 import { Dialog } from './design-system/Dialog.js'
+import { exitHint } from './design-system/DialogHints.js'
 
 type Props = {
   onAccept(): void
@@ -13,6 +14,9 @@ type Props = {
 export function BypassPermissionsModeDialog({
   onAccept,
 }: Props): React.ReactNode {
+  const [focusedValue, setFocusedValue] = useState<'accept' | 'decline'>(
+    'decline',
+  )
   React.useEffect(() => {
   }, [])
 
@@ -42,6 +46,15 @@ export function BypassPermissionsModeDialog({
       title="WARNING: Claudium running in Bypass Permissions mode"
       color="error"
       onCancel={handleEscape}
+      hints={[
+        {
+          shortcut: 'Enter',
+          action: 'confirm',
+          kind: 'action',
+          onClick: () => onChange(focusedValue),
+        },
+        exitHint({ onClick: handleEscape }),
+      ]}
     >
       <Box flexDirection="column" gap={1}>
         <Text>
@@ -65,6 +78,9 @@ export function BypassPermissionsModeDialog({
           { label: 'Yes, I accept', value: 'accept' },
         ]}
         onChange={value => onChange(value as 'accept' | 'decline')}
+        onFocus={value =>
+          setFocusedValue(value as 'accept' | 'decline')
+        }
       />
     </Dialog>
   )

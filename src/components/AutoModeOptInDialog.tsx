@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useState } from 'react'
 import type {
   ExternalPermissionMode,
   PermissionMode,
@@ -8,6 +8,7 @@ import { Box, Link, Text } from '../ink.js'
 import { updateSettingsForSource } from '../utils/settings/settings.js'
 import { Select } from './CustomSelect/index.js'
 import { Dialog } from './design-system/Dialog.js'
+import { cancelHint } from './design-system/DialogHints.js'
 
 // NOTE: This copy is legally reviewed — do not modify without Legal team approval.
 export const AUTO_MODE_DESCRIPTION =
@@ -25,6 +26,9 @@ export function AutoModeOptInDialog({
   onDecline,
   declineExits,
 }: Props): React.ReactNode {
+  const [focusedValue, setFocusedValue] = useState<
+    'accept' | 'accept-default' | 'decline'
+  >('accept-default')
   React.useEffect(() => {
   }, [])
 
@@ -58,7 +62,20 @@ export function AutoModeOptInDialog({
   }
 
   return (
-    <Dialog title="Enable auto mode?" color="warning" onCancel={onDecline}>
+    <Dialog
+      title="Enable auto mode?"
+      color="warning"
+      onCancel={onDecline}
+      hints={[
+        {
+          shortcut: 'Enter',
+          action: 'confirm',
+          kind: 'action',
+          onClick: () => onChange(focusedValue),
+        },
+        cancelHint({ onClick: onDecline }),
+      ]}
+    >
       <Box flexDirection="column" gap={1}>
         <Text>{AUTO_MODE_DESCRIPTION}</Text>
 
@@ -85,6 +102,9 @@ export function AutoModeOptInDialog({
           onChange(value as 'accept' | 'accept-default' | 'decline')
         }
         onCancel={onDecline}
+        onFocus={value =>
+          setFocusedValue(value as 'accept' | 'accept-default' | 'decline')
+        }
       />
     </Dialog>
   )

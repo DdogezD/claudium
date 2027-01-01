@@ -1,6 +1,10 @@
 import figures from 'figures'
 import React, { useCallback, useState } from 'react'
 import { Dialog } from '../../components/design-system/Dialog.js'
+import {
+  cancelHint,
+  type HintEntry,
+} from '../../components/design-system/DialogHints.js'
 import { stringWidth } from '../../ink/stringWidth.js'
 // eslint-disable-next-line custom-rules/prefer-use-keybindings -- raw text input for config dialog
 import { Box, Text, useInput } from '../../ink.js'
@@ -173,12 +177,31 @@ export function PluginOptionsDialog({
     ? '*'.repeat(stringWidth(currentInput))
     : currentInput
 
+  const isLastField = currentFieldIndex === fields.length - 1
+  const hints: HintEntry[] = []
+  if (!isLastField) {
+    hints.push({
+      shortcut: 'Tab',
+      action: 'next field',
+      kind: 'action',
+      onClick: handleNextField,
+    })
+  }
+  hints.push({
+    shortcut: 'Enter',
+    action: isLastField ? 'save configuration' : 'save and continue',
+    kind: 'action',
+    onClick: handleConfirm,
+  })
+  hints.push(cancelHint({ onClick: onCancel, context: 'Settings' }))
+
   return (
     <Dialog
       title={title}
       subtitle={subtitle}
       onCancel={onCancel}
       isCancelActive={false}
+      hints={hints}
     >
       <Box flexDirection="column">
         <Text bold={true}>
@@ -200,14 +223,6 @@ export function PluginOptionsDialog({
         <Text dimColor={true}>
           Field {currentFieldIndex + 1} of {fields.length}
         </Text>
-        {currentFieldIndex < fields.length - 1 && (
-          <Text dimColor={true}>
-            Tab: Next field · Enter: Save and continue
-          </Text>
-        )}
-        {currentFieldIndex === fields.length - 1 && (
-          <Text dimColor={true}>Enter: Save configuration</Text>
-        )}
       </Box>
     </Dialog>
   )

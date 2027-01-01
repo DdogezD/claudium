@@ -1,8 +1,9 @@
-import React from 'react'
+import React, { useState } from 'react'
 import { Text } from '../ink.js'
 import { saveGlobalConfig } from '../utils/config.js'
 import { Select } from './CustomSelect/index.js'
 import { Dialog } from './design-system/Dialog.js'
+import { cancelHint } from './design-system/DialogHints.js'
 
 type Props = {
   customApiKeyTruncated: string
@@ -13,6 +14,8 @@ export function ApproveApiKey({
   customApiKeyTruncated,
   onDone,
 }: Props): React.ReactNode {
+  const [focusedValue, setFocusedValue] = useState<'yes' | 'no'>('yes')
+
   function onChange(value: 'yes' | 'no') {
     switch (value) {
       case 'yes': {
@@ -51,6 +54,15 @@ export function ApproveApiKey({
       title="Detected a custom API key in your environment"
       color="warning"
       onCancel={() => onChange('no')}
+      hints={[
+        {
+          shortcut: 'Enter',
+          action: 'confirm',
+          kind: 'action',
+          onClick: () => onChange(focusedValue),
+        },
+        cancelHint({ onClick: () => onChange('no') }),
+      ]}
     >
       <Text>
         <Text bold>ANTHROPIC_API_KEY</Text>
@@ -73,6 +85,7 @@ export function ApproveApiKey({
         ]}
         onChange={value => onChange(value as 'yes' | 'no')}
         onCancel={() => onChange('no')}
+        onFocus={value => setFocusedValue(value as 'yes' | 'no')}
       />
     </Dialog>
   )

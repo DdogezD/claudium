@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react'
+import React, { useMemo, useState } from 'react'
 import { Box, Text, useTheme } from '../../../ink.js'
 import { WebFetchTool } from '../../../tools/WebFetchTool/WebFetchTool.js'
 import { shouldShowAlwaysAllowOptions } from '../../../utils/permissions/permissionsLoader.js'
@@ -6,6 +6,10 @@ import {
   type OptionWithDescription,
   Select,
 } from '../../CustomSelect/select.js'
+import {
+  ScreenHints,
+  cancelHint,
+} from '../../design-system/DialogHints.js'
 import { type UnaryEvent, usePermissionRequestLogging } from '../hooks.js'
 import { PermissionDialog } from '../PermissionDialog.js'
 import type { PermissionRequestProps } from '../PermissionRequest.js'
@@ -69,16 +73,13 @@ export function WebFetchPermissionRequest({
     }
 
     result.push({
-      label: (
-        <Text>
-          No, and tell Claudium what to do differently <Text bold>(esc)</Text>
-        </Text>
-      ),
+      label: 'No, and tell Claudium what to do differently',
       value: 'no',
     })
 
     return result
   }, [hostname, showAlwaysAllowOptions])
+  const [focusedOption, setFocusedOption] = useState('yes')
 
   function onChange(newValue: string) {
     switch (newValue) {
@@ -141,7 +142,21 @@ export function WebFetchPermissionRequest({
           options={options}
           onChange={onChange}
           onCancel={() => onChange('no')}
+          onFocus={value => setFocusedOption(value)}
         />
+        <Box marginTop={1}>
+          <ScreenHints
+            hints={[
+              {
+                shortcut: 'Enter',
+                action: 'confirm',
+                kind: 'action',
+                onClick: () => onChange(focusedOption),
+              },
+              cancelHint({ onClick: () => onChange('no') }),
+            ]}
+          />
+        </Box>
       </Box>
     </PermissionDialog>
   )

@@ -33,6 +33,7 @@ import { editFileInEditor, editPromptInEditor } from '../../../utils/promptEdito
 import { getCurrentSessionTitle, getTranscriptPath, saveAgentName, saveCustomTitle } from '../../../utils/sessionStorage.js';
 import { getSettings_DEPRECATED } from '../../../utils/settings/settings.js';
 import { type OptionWithDescription, Select } from '../../CustomSelect/index.js';
+import { ScreenHints, cancelHint } from '../../design-system/DialogHints.js';
 import { Markdown } from '../../Markdown.js';
 import { PermissionDialog } from '../PermissionDialog.js';
 import type { PermissionRequestProps } from '../PermissionRequest.js';
@@ -404,13 +405,33 @@ export function ExitPlanModePermissionRequest({
     onReject();
     toolUseConfirm.onReject();
   };
+  // Track the focused Select option so clicking the Enter hint runs the same
+  // handler as pressing Enter on that option. The ref keeps handlers created
+  // inside the sticky footer effect reading the latest focus.
+  const [focusedOption, setFocusedOption] = useState<ResponseValue>(
+    () => options[0]?.value ?? 'yes-persist-plan'
+  );
+  const focusedOptionRef = useRef(focusedOption);
+  focusedOptionRef.current = focusedOption;
+  const handleFocus = useCallback((value: ResponseValue) => {
+    setFocusedOption(value);
+  }, []);
+  const [emptyPlanFocusedOption, setEmptyPlanFocusedOption] = useState<'yes' | 'no'>('yes');
   const useStickyFooter = !isEmpty && !!setStickyFooter;
   useLayoutEffect(() => {
     if (!useStickyFooter) return;
     setStickyFooter(<Box flexDirection="column" borderStyle="round" borderColor="planMode" borderLeft={false} borderRight={false} borderBottom={false} paddingX={1}>
         <Text dimColor>Would you like to proceed?</Text>
         <Box marginTop={1}>
-          <Select options={options} onChange={v => void handleResponseRef.current(v)} onCancel={() => handleCancelRef.current?.()} onImagePaste={onImagePaste} pastedContents={pastedContents} onRemoveImage={onRemoveImage} />
+          <Select options={options} onChange={v => void handleResponseRef.current(v)} onCancel={() => handleCancelRef.current?.()} onFocus={handleFocus} onImagePaste={onImagePaste} pastedContents={pastedContents} onRemoveImage={onRemoveImage} />
+        </Box>
+        <Box marginTop={1}>
+          <ScreenHints hints={[{
+            shortcut: 'Enter',
+            action: 'confirm',
+            kind: 'action',
+            onClick: () => void handleResponseRef.current(focusedOptionRef.current),
+          }, cancelHint({ onClick: () => handleCancelRef.current?.() })]} />
         </Box>
         {editorName && <Box flexDirection="row" marginTop={1}>
             <Text dimColor>ctrl-g to edit in </Text>
@@ -461,7 +482,15 @@ export function ExitPlanModePermissionRequest({
             onDone();
             onReject();
             toolUseConfirm.onReject();
-          }} />
+          }} onFocus={value => setEmptyPlanFocusedOption(value)} />
+          </Box>
+          <Box marginTop={1}>
+            <ScreenHints hints={[{
+              shortcut: 'Enter',
+              action: 'confirm',
+              kind: 'action',
+              onClick: () => handleEmptyPlanResponse(emptyPlanFocusedOption),
+            }, cancelHint({ onClick: () => handleCancelRef.current?.() })]} />
           </Box>
         </Box>
       </PermissionDialog>;
@@ -491,7 +520,15 @@ export function ExitPlanModePermissionRequest({
                   you like to proceed?
                 </Text>
                 <Box marginTop={1}>
-                  <Select options={options} onChange={handleResponse} onCancel={() => handleCancelRef.current?.()} onImagePaste={onImagePaste} pastedContents={pastedContents} onRemoveImage={onRemoveImage} />
+                  <Select options={options} onChange={handleResponse} onCancel={() => handleCancelRef.current?.()} onFocus={handleFocus} onImagePaste={onImagePaste} pastedContents={pastedContents} onRemoveImage={onRemoveImage} />
+                </Box>
+                <Box marginTop={1}>
+                  <ScreenHints hints={[{
+                    shortcut: 'Enter',
+                    action: 'confirm',
+                    kind: 'action',
+                    onClick: () => void handleResponseRef.current(focusedOptionRef.current),
+                  }, cancelHint({ onClick: () => handleCancelRef.current?.() })]} />
                 </Box>
               </>}
           </Box>

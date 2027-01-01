@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { useCallback } from 'react'
+import { useCallback, useState } from 'react'
 import { Select } from '../../../components/CustomSelect/select.js'
 import { Box, Text } from '../../../ink.js'
 import type { ToolPermissionContext } from '../../../Tool.js'
@@ -26,6 +26,7 @@ import { getRelativeSettingsFilePathForSource } from '../../../utils/settings/se
 import { plural } from '../../../utils/stringUtils.js'
 import type { OptionWithDescription } from '../../CustomSelect/select.js'
 import { Dialog } from '../../design-system/Dialog.js'
+import { cancelHint } from '../../design-system/DialogHints.js'
 import { PermissionRuleDescription } from './PermissionRuleDescription.js'
 
 export function optionForPermissionSaveDestination(
@@ -71,6 +72,9 @@ export function AddPermissionRules({
   setToolPermissionContext,
 }: Props): React.ReactNode {
   const allOptions = SOURCES.map(optionForPermissionSaveDestination)
+  const [focusedDestination, setFocusedDestination] = useState<string>(
+    allOptions[0]?.value ?? '',
+  )
 
   const onSelect = useCallback(
     (selectedValue: string) => {
@@ -139,7 +143,20 @@ export function AddPermissionRules({
   const title = `Add ${ruleBehavior} permission ${plural(ruleValues.length, 'rule')}`
 
   return (
-    <Dialog title={title} onCancel={onCancel} color="permission">
+    <Dialog
+      title={title}
+      onCancel={onCancel}
+      color="permission"
+      hints={[
+        {
+          shortcut: 'Enter',
+          action: 'confirm',
+          kind: 'action',
+          onClick: () => onSelect(focusedDestination),
+        },
+        cancelHint({ onClick: onCancel }),
+      ]}
+    >
       <Box flexDirection="column" paddingX={2}>
         {ruleValues.map(ruleValue => (
           <Box
@@ -158,7 +175,11 @@ export function AddPermissionRules({
             ? 'Where should this rule be saved?'
             : 'Where should these rules be saved?'}
         </Text>
-        <Select options={allOptions} onChange={onSelect} />
+        <Select
+          options={allOptions}
+          onChange={onSelect}
+          onFocus={value => setFocusedDestination(value)}
+        />
       </Box>
     </Dialog>
   )

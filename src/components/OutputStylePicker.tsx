@@ -12,6 +12,7 @@ import { getCwd } from '../utils/cwd.js'
 import type { OptionWithDescription } from './CustomSelect/select.js'
 import { Select } from './CustomSelect/select.js'
 import { Dialog } from './design-system/Dialog.js'
+import { cancelHint } from './design-system/DialogHints.js'
 
 const DEFAULT_OUTPUT_STYLE_LABEL = 'Default'
 const DEFAULT_OUTPUT_STYLE_DESCRIPTION = `${PRODUCT_NAME} completes coding tasks efficiently and provides concise responses`
@@ -41,6 +42,9 @@ export function OutputStylePicker({
 }: OutputStylePickerProps): React.ReactNode {
   const [styleOptions, setStyleOptions] = useState<OptionWithDescription[]>([])
   const [isLoading, setIsLoading] = useState(true)
+  const [focusedStyle, setFocusedStyle] = useState<OutputStyle | undefined>(
+    undefined,
+  )
 
   useEffect(() => {
     // Load all output styles including custom ones
@@ -72,6 +76,22 @@ export function OutputStylePicker({
       onCancel={onCancel}
       hideInputGuide={!isStandaloneCommand}
       hideBorder={!isStandaloneCommand}
+      hints={
+        isStandaloneCommand
+          ? [
+              {
+                shortcut: 'Enter',
+                action: 'confirm',
+                kind: 'action',
+                onClick:
+                  focusedStyle !== undefined
+                    ? () => handleStyleSelect(focusedStyle)
+                    : undefined,
+              },
+              cancelHint({ onClick: onCancel }),
+            ]
+          : undefined
+      }
     >
       <Box flexDirection="column" gap={1}>
         <Box marginTop={1}>
@@ -85,6 +105,7 @@ export function OutputStylePicker({
           <Select
             options={styleOptions}
             onChange={handleStyleSelect}
+            onFocus={value => setFocusedStyle(value as OutputStyle)}
             visibleOptionCount={10}
             defaultValue={initialStyle}
           />

@@ -1842,6 +1842,14 @@ export function Config({
           subtitle="Controls how proactively Claudium enters Plan Mode"
           onCancel={closeSubmenu}
           hideBorder
+          hints={[
+            {
+              shortcut: 'Enter',
+              action: 'confirm',
+              kind: 'action',
+            },
+            cancelHint({ onClick: closeSubmenu }),
+          ]}
         >
           <Select
             options={PLAN_MODE_PREFERENCE_OPTIONS}

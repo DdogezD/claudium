@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useState } from 'react'
 
 import {
   getSettings_DEPRECATED,
@@ -6,6 +6,7 @@ import {
 } from '../utils/settings/settings.js'
 import { Select } from './CustomSelect/index.js'
 import { Dialog } from './design-system/Dialog.js'
+import { cancelHint } from './design-system/DialogHints.js'
 import { MCPServerDialogCopy } from './MCPServerDialogCopy.js'
 
 type Props = {
@@ -17,6 +18,10 @@ export function MCPServerApprovalDialog({
   serverName,
   onDone,
 }: Props): React.ReactNode {
+  const [focusedValue, setFocusedValue] = useState<'yes' | 'yes_all' | 'no'>(
+    'yes_all',
+  )
+
   function onChange(value: 'yes' | 'yes_all' | 'no') {
 
     switch (value) {
@@ -63,6 +68,15 @@ export function MCPServerApprovalDialog({
       title={`New MCP server found in .mcp.json: ${serverName}`}
       color="warning"
       onCancel={() => onChange('no')}
+      hints={[
+        {
+          shortcut: 'Enter',
+          action: 'confirm',
+          kind: 'action',
+          onClick: () => onChange(focusedValue),
+        },
+        cancelHint({ onClick: () => onChange('no') }),
+      ]}
     >
       <MCPServerDialogCopy />
 
@@ -77,6 +91,9 @@ export function MCPServerApprovalDialog({
         ]}
         onChange={value => onChange(value as 'yes_all' | 'yes' | 'no')}
         onCancel={() => onChange('no')}
+        onFocus={value =>
+          setFocusedValue(value as 'yes_all' | 'yes' | 'no')
+        }
       />
     </Dialog>
   )

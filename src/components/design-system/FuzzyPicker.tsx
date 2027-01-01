@@ -6,8 +6,11 @@ import type { KeyboardEvent } from '../../ink/events/keyboard-event.js'
 import { clamp } from '../../ink/layout/geometry.js'
 import { Box, Text, useTerminalFocus } from '../../ink.js'
 import { SearchBox } from '../SearchBox.js'
-import { Byline } from './Byline.js'
-import { KeyboardShortcutHint } from './KeyboardShortcutHint.js'
+import {
+  ScreenHints,
+  cancelHint,
+  type HintEntry,
+} from './DialogHints.js'
 import { ListItem } from './ListItem.js'
 import { Pane } from './Pane.js'
 
@@ -59,7 +62,6 @@ type Props<T> = {
    */
   matchLabel?: string
   selectAction?: string
-  extraHints?: React.ReactNode
 }
 
 const DEFAULT_VISIBLE = 8
@@ -88,7 +90,6 @@ export function FuzzyPicker<T>({
   emptyMessage = 'No results',
   matchLabel,
   selectAction = 'select',
-  extraHints,
 }: Props<T>): React.ReactNode {
   const isTerminalFocused = useTerminalFocus()
   const { rows, columns } = useTerminalSize()
@@ -240,6 +241,43 @@ export function FuzzyPicker<T>({
       </Box>
     )
 
+  const hints: HintEntry[] = [
+    {
+      shortcut: '↑/↓',
+      action: compact ? 'nav' : 'navigate',
+      kind: 'navigate',
+    },
+    {
+      shortcut: 'Enter',
+      action: compact ? firstWord(selectAction) : selectAction,
+      kind: 'action',
+      onClick: () => {
+        const selected = items[focusedIndex]
+        if (selected) onSelect(selected)
+      },
+    },
+    onTab && {
+      shortcut: 'Tab',
+      action: onTab.action,
+      kind: 'action',
+      onClick: () => {
+        const selected = items[focusedIndex]
+        if (selected) onTab.handler(selected)
+      },
+    },
+    onShiftTab &&
+      !compact && {
+        shortcut: 'shift+tab',
+        action: onShiftTab.action,
+        kind: 'action',
+        onClick: () => {
+          const selected = items[focusedIndex]
+          if (selected) onShiftTab.handler(selected)
+        },
+      },
+    cancelHint({ onClick: onCancel }),
+  ]
+
   const inputAbove = direction !== 'up'
   return (
     <Pane color="permission">
@@ -256,29 +294,7 @@ export function FuzzyPicker<T>({
         {inputAbove && searchBox}
         {listGroup}
         {!inputAbove && searchBox}
-        <Text dimColor>
-          <Byline>
-            <KeyboardShortcutHint
-              shortcut="↑/↓"
-              action={compact ? 'nav' : 'navigate'}
-            />
-            <KeyboardShortcutHint
-              shortcut="Enter"
-              action={compact ? firstWord(selectAction) : selectAction}
-            />
-            {onTab && (
-              <KeyboardShortcutHint shortcut="Tab" action={onTab.action} />
-            )}
-            {onShiftTab && !compact && (
-              <KeyboardShortcutHint
-                shortcut="shift+tab"
-                action={onShiftTab.action}
-              />
-            )}
-            <KeyboardShortcutHint shortcut="Esc" action="cancel" />
-            {extraHints}
-          </Byline>
-        </Text>
+        <ScreenHints hints={hints} />
       </Box>
     </Pane>
   )

@@ -1,7 +1,8 @@
-import React from 'react'
+import React, { useState } from 'react'
 import { Text } from '../ink.js'
 import { Select } from './CustomSelect/index.js'
 import { Dialog } from './design-system/Dialog.js'
+import { cancelHint } from './design-system/DialogHints.js'
 
 export type ChannelDowngradeChoice = 'downgrade' | 'stay' | 'cancel'
 
@@ -18,6 +19,9 @@ export function ChannelDowngradeDialog({
   currentVersion,
   onChoice,
 }: Props): React.ReactNode {
+  const [focusedValue, setFocusedValue] =
+    useState<ChannelDowngradeChoice>('downgrade')
+
   function handleSelect(value: ChannelDowngradeChoice): void {
     onChoice(value)
   }
@@ -32,7 +36,15 @@ export function ChannelDowngradeDialog({
       onCancel={handleCancel}
       color="permission"
       hideBorder
-      hideInputGuide
+      hints={[
+        {
+          shortcut: 'Enter',
+          action: 'confirm',
+          kind: 'action',
+          onClick: () => handleSelect(focusedValue),
+        },
+        cancelHint({ onClick: handleCancel }),
+      ]}
     >
       <Text>
         The stable channel may have an older version than what you&apos;re
@@ -51,6 +63,9 @@ export function ChannelDowngradeDialog({
           },
         ]}
         onChange={handleSelect}
+        onFocus={value =>
+          setFocusedValue(value as ChannelDowngradeChoice)
+        }
       />
     </Dialog>
   )

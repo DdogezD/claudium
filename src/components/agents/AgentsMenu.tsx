@@ -323,6 +323,7 @@ export function AgentsMenu({ tools, onExit }: Props): React.ReactNode {
                 setModeState(modeState.previousMode)
             }}
             color="error"
+            hideInputGuide
           >
             <Text>
               Are you sure you want to delete the agent{' '}

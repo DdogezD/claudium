@@ -1,10 +1,11 @@
-import React, { useCallback } from 'react'
+import React, { useCallback, useState } from 'react'
 
 import { Box, Link, Text } from '../ink.js'
 import type { ExternalClaudeMdInclude } from '../utils/claudemd.js'
 import { saveCurrentProjectConfig } from '../utils/config.js'
 import { Select } from './CustomSelect/index.js'
 import { Dialog } from './design-system/Dialog.js'
+import { cancelHint } from './design-system/DialogHints.js'
 
 type Props = {
   onDone(): void
@@ -17,6 +18,8 @@ export function ClaudeMdExternalIncludesDialog({
   isStandaloneDialog,
   externalIncludes,
 }: Props): React.ReactNode {
+  const [focusedValue, setFocusedValue] = useState<'yes' | 'no'>('yes')
+
   React.useEffect(() => {
     // Log when dialog is shown
   }, [])
@@ -54,6 +57,19 @@ export function ClaudeMdExternalIncludesDialog({
       onCancel={handleEscape}
       hideBorder={!isStandaloneDialog}
       hideInputGuide={!isStandaloneDialog}
+      hints={
+        isStandaloneDialog
+          ? [
+              {
+                shortcut: 'Enter',
+                action: 'confirm',
+                kind: 'action',
+                onClick: () => handleSelection(focusedValue),
+              },
+              cancelHint({ onClick: handleEscape }),
+            ]
+          : undefined
+      }
     >
       <Text>
         This project&apos;s CLAUDE.md imports files outside the current working
@@ -84,6 +100,7 @@ export function ClaudeMdExternalIncludesDialog({
           { label: 'No, disable external imports', value: 'no' },
         ]}
         onChange={value => handleSelection(value as 'yes' | 'no')}
+        onFocus={value => setFocusedValue(value as 'yes' | 'no')}
       />
     </Dialog>
   )

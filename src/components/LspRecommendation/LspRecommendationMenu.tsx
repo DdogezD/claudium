@@ -1,6 +1,7 @@
 import * as React from 'react';
 import { Box, Text } from '../../ink.js';
 import { Select } from '../CustomSelect/select.js';
+import { ScreenHints, cancelHint } from '../design-system/DialogHints.js';
 import { PermissionDialog } from '../permissions/PermissionDialog.js';
 type Props = {
   pluginName: string;
@@ -18,6 +19,7 @@ export function LspRecommendationMenu({
   // Use ref to avoid timer reset when onResponse changes
   const onResponseRef = React.useRef(onResponse);
   onResponseRef.current = onResponse;
+  const [focusedValue, setFocusedValue] = React.useState('yes');
 
   // 30-second auto-dismiss timer - counts as ignored (no)
   React.useEffect(() => {
@@ -80,7 +82,22 @@ export function LspRecommendationMenu({
           <Text>Would you like to install this LSP plugin?</Text>
         </Box>
         <Box>
-          <Select options={options} onChange={onSelect} onCancel={() => onResponse('no')} />
+          <Select
+            options={options}
+            onChange={onSelect}
+            onCancel={() => onResponse('no')}
+            onFocus={value => setFocusedValue(value)}
+          />
+        </Box>
+        <Box marginTop={1}>
+          <ScreenHints
+            hints={[{
+              shortcut: 'Enter',
+              action: 'confirm',
+              kind: 'action',
+              onClick: () => onSelect(focusedValue)
+            }, cancelHint({ onClick: () => onResponse('no') })]}
+          />
         </Box>
       </Box>
     </PermissionDialog>;

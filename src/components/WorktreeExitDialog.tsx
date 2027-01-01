@@ -9,6 +9,7 @@ import { setCwd } from '../utils/Shell.js';
 import { cleanupWorktree, getCurrentWorktreeSession, keepWorktree, killTmuxSession } from '../utils/worktree.js';
 import { Select } from './CustomSelect/select.js';
 import { Dialog } from './design-system/Dialog.js';
+import { cancelHint } from './design-system/DialogHints.js';
 import { Spinner } from './Spinner.js';
 
 // Inline require breaks the cycle this file would otherwise close:
@@ -35,6 +36,9 @@ export function WorktreeExitDialog({
   const [commitCount, setCommitCount] = useState<number>(0);
   const [resultMessage, setResultMessage] = useState<string | undefined>();
   const worktreeSession = getCurrentWorktreeSession();
+  const [focusedValue, setFocusedValue] = useState<string>(
+    worktreeSession?.tmuxSessionName ? 'keep-with-tmux' : 'keep'
+  );
   useEffect(() => {
     async function loadChanges() {
       let changeLines: string[] = [];
@@ -212,7 +216,17 @@ export function WorktreeExitDialog({
     description: removeDescription
   }];
   const defaultValue = hasTmuxSession ? 'keep-with-tmux' : 'keep';
-  return <Dialog title="Exiting worktree session" subtitle={subtitle} onCancel={handleCancel}>
-      <Select defaultFocusValue={defaultValue} options={options} onChange={handleSelect} />
+  return <Dialog title="Exiting worktree session" subtitle={subtitle} onCancel={handleCancel} hints={[
+      {
+        shortcut: 'Enter',
+        action: 'confirm',
+        kind: 'action',
+        onClick: () => {
+          void handleSelect(focusedValue);
+        }
+      },
+      cancelHint({ onClick: handleCancel })
+    ]}>
+      <Select defaultFocusValue={defaultValue} options={options} onChange={handleSelect} onFocus={setFocusedValue} />
     </Dialog>;
 }

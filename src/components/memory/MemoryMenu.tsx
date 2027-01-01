@@ -5,7 +5,11 @@ import { startManualMemoryConsolidation } from '../../services/memoryConsolidati
 import type { ToolUseContext } from '../../Tool.js'
 import { logError } from '../../utils/log.js'
 import { Dialog } from '../design-system/Dialog.js'
-import { DialogHints, closeHint } from '../design-system/DialogHints.js'
+import {
+  DialogHints,
+  closeHint,
+  type HintEntry,
+} from '../design-system/DialogHints.js'
 import { MemoryFileSelector } from './MemoryFileSelector.js'
 import { getRelativeMemoryPath } from './MemoryUpdateNotification.js'
 import { openMemoryFileInEditor } from './openMemoryFile.js'
@@ -90,6 +94,12 @@ export function MemoryMenu({
     </Box>
   )
 
+  const hints: HintEntry[] = [
+    { shortcut: '↑/↓', action: 'navigate', kind: 'navigate' },
+    { shortcut: 'Enter', action: 'select', kind: 'action' },
+    closeHint({ onClick: handleCancel }),
+  ]
+
   if (!standalone) {
     return (
       <Box flexDirection="column" gap={1}>
@@ -97,19 +107,18 @@ export function MemoryMenu({
           Memory
         </Text>
         {body}
-        <DialogHints
-          hints={[
-            { shortcut: '↑/↓', action: 'navigate', kind: 'navigate' },
-            { shortcut: 'Enter', action: 'select', kind: 'action' },
-            closeHint({ onClick: handleCancel }),
-          ]}
-        />
+        <DialogHints hints={hints} />
       </Box>
     )
   }
 
   return (
-    <Dialog title="Memory" onCancel={handleCancel} color="remember">
+    <Dialog
+      title="Memory"
+      onCancel={handleCancel}
+      color="remember"
+      hints={hints}
+    >
       {body}
     </Dialog>
   )

@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useState } from 'react'
 import { PRODUCT_NAME } from '../../../constants/product.js'
 import { handlePlanModeTransition } from '../../../bootstrap/state.js'
 import { Box, Text } from '../../../ink.js'
@@ -6,6 +6,10 @@ import { Box, Text } from '../../../ink.js'
 import { useAppState } from '../../../state/AppState.js'
 import { isPlanModeInterviewPhaseEnabled } from '../../../utils/planModeV2.js'
 import { Select } from '../../CustomSelect/index.js'
+import {
+  ScreenHints,
+  cancelHint,
+} from '../../design-system/DialogHints.js'
 import { PermissionDialog } from '../PermissionDialog.js'
 import type { PermissionRequestProps } from '../PermissionRequest.js'
 
@@ -18,6 +22,7 @@ export function EnterPlanModePermissionRequest({
   const toolPermissionContextMode = useAppState(
     s => s.toolPermissionContext.mode,
   )
+  const [focusedOption, setFocusedOption] = useState<'yes' | 'no'>('yes')
 
   function handleResponse(value: 'yes' | 'no'): void {
     if (value === 'yes') {
@@ -67,6 +72,21 @@ export function EnterPlanModePermissionRequest({
             ]}
             onChange={handleResponse}
             onCancel={() => handleResponse('no')}
+            onFocus={value => setFocusedOption(value)}
+          />
+        </Box>
+
+        <Box marginTop={1}>
+          <ScreenHints
+            hints={[
+              {
+                shortcut: 'Enter',
+                action: 'confirm',
+                kind: 'action',
+                onClick: () => handleResponse(focusedOption),
+              },
+              cancelHint({ onClick: () => handleResponse('no') }),
+            ]}
           />
         </Box>
       </Box>

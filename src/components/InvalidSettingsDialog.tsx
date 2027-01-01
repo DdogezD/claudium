@@ -1,8 +1,9 @@
-import React from 'react'
+import React, { useState } from 'react'
 import { Text } from '../ink.js'
 import type { ValidationError } from '../utils/settings/validation.js'
 import { Select } from './CustomSelect/index.js'
 import { Dialog } from './design-system/Dialog.js'
+import { exitHint } from './design-system/DialogHints.js'
 import { ValidationErrorsList } from './ValidationErrorsList.js'
 
 type Props = {
@@ -20,6 +21,8 @@ export function InvalidSettingsDialog({
   onContinue,
   onExit,
 }: Props): React.ReactNode {
+  const [focusedValue, setFocusedValue] = useState('exit')
+
   function handleSelect(value: string): void {
     if (value === 'exit') {
       onExit()
@@ -29,7 +32,20 @@ export function InvalidSettingsDialog({
   }
 
   return (
-    <Dialog title="Settings Error" onCancel={onExit} color="warning">
+    <Dialog
+      title="Settings Error"
+      onCancel={onExit}
+      color="warning"
+      hints={[
+        {
+          shortcut: 'Enter',
+          action: 'confirm',
+          kind: 'action',
+          onClick: () => handleSelect(focusedValue),
+        },
+        exitHint({ onClick: onExit }),
+      ]}
+    >
       <ValidationErrorsList errors={settingsErrors} />
       <Text dimColor>
         Files with errors are skipped entirely, not just the invalid settings.
@@ -43,6 +59,7 @@ export function InvalidSettingsDialog({
           },
         ]}
         onChange={handleSelect}
+        onFocus={setFocusedValue}
       />
     </Dialog>
   )

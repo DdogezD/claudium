@@ -1,10 +1,11 @@
 import * as React from 'react'
-import { useCallback } from 'react'
+import { useCallback, useState } from 'react'
 import { Select } from '../../../components/CustomSelect/select.js'
 import { Box, Text } from '../../../ink.js'
 import type { ToolPermissionContext } from '../../../Tool.js'
 import { applyPermissionUpdate } from '../../../utils/permissions/PermissionUpdate.js'
 import { Dialog } from '../../design-system/Dialog.js'
+import { cancelHint } from '../../design-system/DialogHints.js'
 
 type Props = {
   directoryPath: string
@@ -21,6 +22,8 @@ export function RemoveWorkspaceDirectory({
   permissionContext,
   setPermissionContext,
 }: Props): React.ReactNode {
+  const [focusedValue, setFocusedValue] = useState('yes')
+
   const handleRemove = useCallback(() => {
     const updatedContext = applyPermissionUpdate(permissionContext, {
       type: 'removeDirectories',
@@ -48,6 +51,15 @@ export function RemoveWorkspaceDirectory({
       title="Remove directory from workspace?"
       onCancel={onCancel}
       color="error"
+      hints={[
+        {
+          shortcut: 'Enter',
+          action: 'confirm',
+          kind: 'action',
+          onClick: () => handleSelect(focusedValue),
+        },
+        cancelHint({ onClick: onCancel }),
+      ]}
     >
       <Box marginX={2} flexDirection="column">
         <Text bold>{directoryPath}</Text>
@@ -58,6 +70,7 @@ export function RemoveWorkspaceDirectory({
       <Select
         onChange={handleSelect}
         onCancel={onCancel}
+        onFocus={value => setFocusedValue(value)}
         options={[
           { label: 'Yes', value: 'yes' },
           { label: 'No', value: 'no' },

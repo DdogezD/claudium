@@ -3,9 +3,13 @@ import {
   getGoal,
   subscribeGoalChanges,
 } from '../../../services/goal/goalState.js'
-import { useSyncExternalStore } from 'react'
+import { useSyncExternalStore, useState } from 'react'
 import { Box, Text } from '../../../ink.js'
 import { Select } from '../../CustomSelect/index.js'
+import {
+  ScreenHints,
+  cancelHint,
+} from '../../design-system/DialogHints.js'
 import { PermissionDialog } from '../PermissionDialog.js'
 import type { PermissionRequestProps } from '../PermissionRequest.js'
 import { canonicalizeGoalCondition } from '../../../tools/ProposeGoalTool/ProposeGoalTool.js'
@@ -26,6 +30,7 @@ export function ProposeGoalPermissionRequest({
     existingGoal !== undefined && existingGoal.status === 'active'
       ? existingGoal.condition
       : undefined
+  const [focusedOption, setFocusedOption] = useState<OptionValue>('approve')
 
   function handleResponse(value: OptionValue): void {
     if (value === 'approve') {
@@ -71,6 +76,20 @@ export function ProposeGoalPermissionRequest({
             ]}
             onChange={handleResponse}
             onCancel={() => handleResponse('decline')}
+            onFocus={value => setFocusedOption(value)}
+          />
+        </Box>
+        <Box marginTop={1}>
+          <ScreenHints
+            hints={[
+              {
+                shortcut: 'Enter',
+                action: 'confirm',
+                kind: 'action',
+                onClick: () => handleResponse(focusedOption),
+              },
+              cancelHint({ onClick: () => handleResponse('decline') }),
+            ]}
           />
         </Box>
       </Box>

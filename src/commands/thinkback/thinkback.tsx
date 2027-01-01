@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from 'react'
 import type { CommandResultDisplay } from '../../commands.js'
 import { Select } from '../../components/CustomSelect/select.js'
 import { Dialog } from '../../components/design-system/Dialog.js'
+import { cancelHint } from '../../components/design-system/DialogHints.js'
 import { Spinner } from '../../components/Spinner.js'
 import instances from '../../ink/instances.js'
 import { Box, Text } from '../../ink.js'
@@ -345,6 +346,10 @@ function ThinkbackMenu({
         },
       ]
 
+  const [focusedValue, setFocusedValue] = useState<MenuAction>(
+    () => options[0]?.value ?? 'regenerate',
+  )
+
   function handleSelect(value: MenuAction): void {
     setHasSelected(true)
     if (value === 'play') {
@@ -371,6 +376,15 @@ function ThinkbackMenu({
       subtitle="Generate your 2025 Claudium Think Back (takes a few minutes to run)"
       onCancel={handleCancel}
       color="claude"
+      hints={[
+        {
+          shortcut: 'Enter',
+          action: 'select',
+          kind: 'action',
+          onClick: () => handleSelect(focusedValue),
+        },
+        cancelHint({ onClick: handleCancel }),
+      ]}
     >
       <Box flexDirection="column" gap={1}>
         {/* Description for first-time users */}
@@ -389,6 +403,7 @@ function ThinkbackMenu({
         <Select
           options={options}
           onChange={handleSelect}
+          onFocus={value => setFocusedValue(value)}
           visibleOptionCount={5}
         />
       </Box>
