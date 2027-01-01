@@ -61,12 +61,20 @@ function screenLines(ink: InkLike): string[] {
   return lines
 }
 
-function mountFooter(scrollable: boolean, onDismiss: () => void) {
+function mountFooter(
+  scrollable: boolean,
+  onDismiss: () => void,
+  loading = false,
+) {
   const stdout = makeStdout()
   const stdin = makeStdin()
   const element = (
     <AlternateScreen mouseTracking={true}>
-      <BtwFooter scrollable={scrollable} onDismiss={onDismiss} />
+      <BtwFooter
+        scrollable={scrollable}
+        loading={loading}
+        onDismiss={onDismiss}
+      />
     </AlternateScreen>
   )
   const app = renderSync(element, {
@@ -102,6 +110,29 @@ test('non-scrollable body shows only the clickable dismiss hint', async () => {
 
     // Clicking the hint fires the same handler as Space/Enter/Escape.
     const col = lines[row]!.indexOf('Space/Enter/Esc')
+    expect(view.ink.dispatchClick(col, row)).toBe(true)
+    expect(dismissed).toBe(1)
+  } finally {
+    view.app.unmount()
+  }
+}, 15_000)
+
+test('loading footer shows only the clickable cancel hint', async () => {
+  let dismissed = 0
+  const view = mountFooter(false, () => dismissed++, true)
+  try {
+    await settle(150)
+    view.ink.setAltScreenActive(true, true)
+    view.rerender()
+    await settle(150)
+
+    const lines = screenLines(view.ink)
+    const row = lines.findIndex(l => l.includes('Esc to cancel'))
+    expect(row).toBeGreaterThanOrEqual(0)
+    expect(lines.some(l => l.includes('to scroll'))).toBe(false)
+    expect(lines.some(l => l.includes('to dismiss'))).toBe(false)
+
+    const col = lines[row]!.indexOf('Esc to cancel')
     expect(view.ink.dispatchClick(col, row)).toBe(true)
     expect(dismissed).toBe(1)
   } finally {

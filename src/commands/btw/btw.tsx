@@ -6,6 +6,7 @@ import { Markdown } from '../../components/Markdown.js'
 import { SpinnerGlyph } from '../../components/Spinner/SpinnerGlyph.js'
 import { getSystemPrompt } from '../../constants/prompts.js'
 import {
+  useIsInsideModal,
   useModalOrTerminalSize,
   useModalScrollRef,
 } from '../../context/modalContext.js'
@@ -60,6 +61,7 @@ function BtwSideQuestion({
   const modalScrollRef = useModalScrollRef()
   const scrollRef = modalScrollRef ?? localScrollRef
   const { scrollable } = useScrollCapabilities(scrollRef)
+  const insideModal = useIsInsideModal()
   const { rows } = useModalOrTerminalSize(useTerminalSize())
 
   // Animate spinner while loading
@@ -118,7 +120,15 @@ function BtwSideQuestion({
     }
   }, [question, context])
 
-  const maxContentHeight = Math.max(5, rows - CHROME_ROWS - OUTER_CHROME_ROWS)
+  // Modal rows already exclude the transcript peek and divider, and there is
+  // no sibling prompt chrome below the pane. Keep the answer viewport small
+  // enough that the question, footer and full scroll viewport always fit —
+  // otherwise the modal's overflow clip hides the last lines and scrolling
+  // bottoms out with content still unreachable.
+  const maxContentHeight = Math.max(
+    1,
+    insideModal ? rows - CHROME_ROWS : rows - CHROME_ROWS - OUTER_CHROME_ROWS,
+  )
 
   return (
     <Box
@@ -160,12 +170,11 @@ function BtwSideQuestion({
           </Box>
         )}
       </ScrollBox>
-      {(response || error) && (
-        <BtwFooter
-          scrollable={scrollable}
-          onDismiss={() => onDone(undefined, { display: 'skip' })}
-        />
-      )}
+      <BtwFooter
+        scrollable={scrollable}
+        loading={!response && !error}
+        onDismiss={() => onDone(undefined, { display: 'skip' })}
+      />
     </Box>
   )
 }

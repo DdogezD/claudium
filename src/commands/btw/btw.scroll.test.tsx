@@ -58,6 +58,7 @@ afterEach(() => {
 
 type InkLike = {
   setAltScreenActive(active: boolean, mouseTracking?: boolean): void
+  dispatchClick(col: number, row: number): boolean
   rootNode: DOMElement
   frontFrame: {
     screen: {
@@ -238,6 +239,112 @@ test('inline /btw caps the answer body and scrolls with arrow keys', async () =>
 
     stdin.write('\x1b[B')
     await waitFor(() => (scrollNode!.scrollTop ?? 0) > 0)
+  } finally {
+    app.unmount()
+  }
+}, 30_000)
+
+test('loading /btw shows a cancel footer while answering', async () => {
+  spyOn(sideQuestion, 'runSideQuestion').mockReturnValue(new Promise(() => {}))
+  const stdout = makeStdout(100, 30)
+  const stdin = makeStdin()
+  const store = createStore(getDefaultAppState())
+  let doneOptions: { display?: string } | undefined
+  const btw = await call(
+    (_result, options) => {
+      doneOptions = options
+    },
+    { messages: [] } as never,
+    'question',
+  )
+  const element = (
+    <AppStoreContext.Provider value={store}>
+      <AlternateScreen mouseTracking={true}>{btw}</AlternateScreen>
+    </AppStoreContext.Provider>
+  )
+  const app = renderSync(element, {
+    stdout,
+    stdin,
+    patchConsole: false,
+    exitOnCtrlC: false,
+  })
+  try {
+    await settle(250)
+    const ink = instances.get(stdout) as unknown as InkLike
+    ink.setAltScreenActive(true, true)
+    app.rerender(element)
+    await waitFor(() =>
+      screenLines(ink).some(l => l.includes('Esc to cancel')),
+    )
+    const lines = screenLines(ink)
+    expect(lines.some(l => l.includes('Answering...'))).toBe(true)
+    const row = lines.findIndex(l => l.includes('Esc to cancel'))
+    const col = lines[row]!.indexOf('Esc to cancel')
+    expect(ink.dispatchClick(col, row)).toBe(true)
+    await waitFor(() => doneOptions !== undefined)
+    expect(doneOptions).toEqual({ display: 'skip' })
+  } finally {
+    app.unmount()
+  }
+}, 20_000)
+
+
+
+test('small terminals can scroll to the last answer line with the footer visible', async () => {
+  const stdout = makeStdout(80, 10)
+  const stdin = makeStdin()
+  const store = createStore(getDefaultAppState())
+  const transcriptRef = React.createRef<ScrollBoxHandle>()
+  const modalScrollRef = React.createRef<ScrollBoxHandle>()
+  const btw = await makeBtwElement()
+  const element = (
+    <AppStoreContext.Provider value={store}>
+      <KeybindingSetup>
+        <AlternateScreen mouseTracking={true}>
+          <ScrollKeybindingHandler scrollRef={modalScrollRef} isActive={true} />
+          <FullscreenLayout
+            scrollRef={transcriptRef}
+            modalScrollRef={modalScrollRef}
+            scrollable={<></>}
+            bottom={<></>}
+            modal={btw}
+          />
+        </AlternateScreen>
+      </KeybindingSetup>
+    </AppStoreContext.Provider>
+  )
+  const app = renderSync(element, {
+    stdout,
+    stdin,
+    patchConsole: false,
+    exitOnCtrlC: false,
+  })
+  try {
+    await settle(250)
+    const ink = instances.get(stdout) as unknown as InkLike
+    ink.setAltScreenActive(true, true)
+    app.rerender(element)
+    await waitFor(() =>
+      screenLines(ink).some(l => l.includes('para 0')),
+    )
+    await settle(300)
+    const handle = modalScrollRef.current!
+    expect(handle.getScrollHeight()).toBeGreaterThan(
+      handle.getViewportHeight(),
+    )
+    for (let i = 0; i < 60; i++) {
+      stdin.write('\x1b[B')
+      await settle(20)
+    }
+    await settle(300)
+    const lines = screenLines(ink)
+    expect(lines.some(l => l.includes('para 39'))).toBe(true)
+    expect(
+      lines.some(l => l.includes('Space/Enter/Esc to dismiss')),
+    ).toBe(true)
+    expect(handle.getScrollTop()).toBe(
+      handle.getScrollHeight() - handle.getViewportHeight(),
+    )
   } finally {
     app.unmount()
   }
