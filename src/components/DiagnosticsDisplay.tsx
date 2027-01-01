@@ -35,8 +35,8 @@ export function DiagnosticsDisplay({
       <Box flexDirection="column">
         {attachment.files.map((file, fileIndex) => (
           <React.Fragment key={fileIndex}>
-            <MessageResponse>
-              <Text dimColor wrap="wrap">
+            <MessageResponse glyph={null}>
+              <Text color="warning" wrap="wrap">
                 <Text bold>
                   {relative(
                     getCwd(),
@@ -56,7 +56,7 @@ export function DiagnosticsDisplay({
               </Text>
             </MessageResponse>
             {file.diagnostics.map((diagnostic, diagIndex) => (
-              <MessageResponse key={diagIndex}>
+              <MessageResponse key={diagIndex} glyph={null}>
                 <Text dimColor wrap="wrap">
                   {'  '}
                   {DiagnosticTrackingService.getSeveritySymbol(
@@ -79,8 +79,8 @@ export function DiagnosticsDisplay({
   } else {
     // Show summary in normal mode
     return (
-      <MessageResponse>
-        <Text dimColor wrap="wrap">
+      <MessageResponse glyph={null}>
+        <Text color="warning" wrap="wrap">
           Found <Text bold>{totalIssues}</Text> new diagnostic{' '}
           {totalIssues === 1 ? 'issue' : 'issues'} in {fileCount}{' '}
           {fileCount === 1 ? 'file' : 'files'} <CtrlOToExpand />

@@ -7,12 +7,15 @@ type Props = {
   children: React.ReactNode
   height?: number
   branch?: boolean
+  /** Gutter symbol; defaults to the branch connector. Pass null to keep the gutter width without a glyph. */
+  glyph?: string | null
 }
 
 export function MessageResponse({
   children,
   height,
   branch = false,
+  glyph = '⎿',
 }: Props): React.ReactNode {
   const isMessageResponse = useContext(MessageResponseContext)
   if (isMessageResponse && !branch) {
@@ -22,7 +25,7 @@ export function MessageResponse({
     <MessageResponseProvider>
       <Box flexDirection="row" height={height} overflowY="hidden">
         <NoSelect fromLeftEdge flexShrink={0}>
-          <Text dimColor>{branch ? '' : '  '}⎿ &nbsp;</Text>
+          <Text dimColor>{branch ? '' : '  '}{glyph ?? ' '} &nbsp;</Text>
         </NoSelect>
         <Box flexShrink={1} flexGrow={1}>
           {children}
