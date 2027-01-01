@@ -12,19 +12,23 @@ import { GlimmerMessage } from './GlimmerMessage.js'
 import { SpinnerGlyph } from './SpinnerGlyph.js'
 import type { SpinnerMode } from './types.js'
 import { useStalledAnimation } from './useStalledAnimation.js'
-import { interpolateColor, toRGBColor } from './utils.js'
+import {
+  getSweepGlimmerIndex,
+  getThinkingGlow,
+  interpolateColor,
+  toRGBColor,
+} from './utils.js'
 
 const SEP_WIDTH = stringWidth(' · ')
 const THINKING_BARE_WIDTH = stringWidth('thinking')
 const SHOW_TOKENS_AFTER_MS = 30_000
 
-// Thinking shimmer constants. Previously lived in a separate ThinkingShimmerText
+// Thinking label glow. Previously lived in a separate ThinkingShimmerText
 // component with its own useAnimationFrame(50) — inlined here to reuse our
 // existing 50ms clock and eliminate the redundant subscriber.
 const THINKING_INACTIVE = { r: 153, g: 153, b: 153 }
-const THINKING_INACTIVE_SHIMMER = { r: 185, g: 185, b: 185 }
+const THINKING_INACTIVE_SHIMMER = { r: 205, g: 205, b: 205 }
 const THINKING_DELAY_MS = 3000
-const THINKING_GLOW_PERIOD_S = 2
 
 export type SpinnerAnimationRowProps = {
   // Animation inputs
@@ -130,19 +134,13 @@ export function SpinnerAnimationRow({
     reducedMotion,
   )
 
-  const glimmerSpeed = mode === 'requesting' ? 50 : 200
   // message is stable within a turn; stringWidth is expensive enough (Bun native
   // call per code point) to memoize explicitly across the 50ms loop.
   const glimmerMessageWidth = useMemo(() => stringWidth(message), [message])
-  const cycleLength = glimmerMessageWidth + 20
-  const cyclePosition = Math.floor(time / glimmerSpeed)
-  const glimmerIndex = reducedMotion
-    ? -100
-    : isStalled
-      ? -100
-      : mode === 'requesting'
-        ? (cyclePosition % cycleLength) - 10
-        : glimmerMessageWidth + 10 - (cyclePosition % cycleLength)
+  // One glimmer pass per diamond beat: each impact launches a left-to-right
+  // sweep across the word instead of an independent fixed-speed cycle.
+  const glimmerIndex =
+    reducedMotion || isStalled ? -100 : getSweepGlimmerIndex(time)
 
   const flashOpacity = reducedMotion
     ? 0
@@ -243,16 +241,11 @@ export function SpinnerAnimationRow({
     !showTokens &&
     true
 
-  // === Thinking shimmer color (formerly ThinkingShimmerText's own timer) ===
-  // Same sine-wave opacity, but derived from our shared `time` instead of a
-  // second useAnimationFrame(50) subscription.
-  const thinkingElapsedSec = (time - THINKING_DELAY_MS) / 1000
+  // === Thinking glow (formerly ThinkingShimmerText's own timer) ===
+  // Beat-locked: the label blooms as the glimmer sweep leaves the word, then
+  // fades back to rest before the next diamond impact.
   const thinkingOpacity =
-    time < THINKING_DELAY_MS
-      ? 0
-      : (Math.sin((thinkingElapsedSec * Math.PI * 2) / THINKING_GLOW_PERIOD_S) +
-          1) /
-        2
+    time < THINKING_DELAY_MS ? 0 : getThinkingGlow(time)
   const thinkingShimmerColor = toRGBColor(
     interpolateColor(
       THINKING_INACTIVE,

@@ -1,5 +1,10 @@
 import { expect, test } from 'bun:test'
-import { getSpinnerAnimation, SPINNER_CYCLE_MS } from './utils.js'
+import {
+  getSpinnerAnimation,
+  getSweepGlimmerIndex,
+  getThinkingGlow,
+  SPINNER_CYCLE_MS,
+} from './utils.js'
 
 test('glyph schedule follows the impact keyframes and wraps each cycle', () => {
   const expected: [number, string][] = [
@@ -65,4 +70,39 @@ test('glow intensity hits its keyframes and eases nonlinearly', () => {
   // Ember decay (outCubic): halfway through 720→1040 has already dropped fast.
   // Linear would be 0.285.
   expect(at(880)).toBeLessThan(0.15)
+})
+
+test('the word glimmer sweeps left-to-right once per diamond beat', () => {
+  // Starts offscreen, enters on the first impact, advances one column per
+  // 50ms frame, and is fully offscreen again before the next cycle.
+  expect(getSweepGlimmerIndex(0)).toBeLessThan(-2)
+  expect(getSweepGlimmerIndex(350)).toBe(-1)
+  expect(getSweepGlimmerIndex(360)).toBe(0)
+  expect(getSweepGlimmerIndex(960)).toBe(12)
+  expect(getSweepGlimmerIndex(1010)).toBe(13)
+  for (let t = 360; t <= 960; t += 50) {
+    expect(getSweepGlimmerIndex(t + 50)).toBe(
+      getSweepGlimmerIndex(t) + 1,
+    )
+  }
+  // Phase-locked to the diamond cycle across wraps.
+  expect(getSweepGlimmerIndex(SPINNER_CYCLE_MS + 360)).toBe(
+    getSweepGlimmerIndex(360),
+  )
+  expect(getSweepGlimmerIndex(SPINNER_CYCLE_MS * 2 + 1010)).toBe(
+    getSweepGlimmerIndex(1010),
+  )
+})
+
+test('the thinking glow rises as the sweep leaves the word and decays by cycle end', () => {
+  expect(getThinkingGlow(0)).toBe(0)
+  expect(getThinkingGlow(839)).toBe(0)
+  expect(getThinkingGlow(840)).toBe(0)
+  expect(getThinkingGlow(920)).toBeCloseTo(0.5)
+  expect(getThinkingGlow(1000)).toBe(1)
+  expect(getThinkingGlow(1130)).toBeCloseTo(0.25)
+  expect(getThinkingGlow(1260)).toBe(0)
+  expect(getThinkingGlow(SPINNER_CYCLE_MS + 1000)).toBe(1)
+  // The glow peak lands just after the sweep clears the last word column.
+  expect(getSweepGlimmerIndex(1000)).toBe(12)
 })

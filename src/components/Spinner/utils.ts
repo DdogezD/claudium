@@ -36,6 +36,45 @@ const SPINNER_STEPS: readonly (readonly [glyph: string, ms: number])[] = [
 
 export const SPINNER_CYCLE_MS = 1300
 
+// One glimmer pass per diamond beat: a band leaves the left edge as the first
+// impact lands (~350ms), sweeps left-to-right at one column per 50ms frame, and
+// exits the word around 1000ms. Offsets in columns from the message start.
+export const SWEEP_START_MS = 260
+export const SWEEP_STEP_MS = 50
+const SWEEP_START_OFFSET = -2
+
+export function getSweepGlimmerIndex(timeMs: number): number {
+  const k = ((timeMs % SPINNER_CYCLE_MS) + SPINNER_CYCLE_MS) % SPINNER_CYCLE_MS
+  return SWEEP_START_OFFSET + Math.floor((k - SWEEP_START_MS) / SWEEP_STEP_MS)
+}
+
+// Thinking label glow that picks up as the sweep leaves the word: rises from
+// 840ms, peaks at 1000ms, and decays to rest by 1260ms.
+export const THINKING_GLOW_START_MS = 840
+export const THINKING_GLOW_PEAK_MS = 1000
+export const THINKING_GLOW_END_MS = 1260
+
+function smoothstep(x: number): number {
+  const k = Math.min(1, Math.max(0, x))
+  return k * k * (3 - 2 * k)
+}
+
+export function getThinkingGlow(timeMs: number): number {
+  const k = ((timeMs % SPINNER_CYCLE_MS) + SPINNER_CYCLE_MS) % SPINNER_CYCLE_MS
+  if (k <= THINKING_GLOW_START_MS || k >= THINKING_GLOW_END_MS) return 0
+  if (k <= THINKING_GLOW_PEAK_MS) {
+    return smoothstep(
+      (k - THINKING_GLOW_START_MS) /
+        (THINKING_GLOW_PEAK_MS - THINKING_GLOW_START_MS),
+    )
+  }
+  return (
+    1 -
+    (k - THINKING_GLOW_PEAK_MS) /
+      (THINKING_GLOW_END_MS - THINKING_GLOW_PEAK_MS)
+  ) ** 2
+}
+
 // Glow intensity keyframes [timeMs, intensity, easing?]. The easing shapes the
 // segment ENDING at the key (default linear). 0 = dim shade, 0.5 = theme color,
 // 1 = shimmer highlight. Nonlinear curves give ignition a snap (outExpo), hold
