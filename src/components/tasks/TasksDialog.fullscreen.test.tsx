@@ -198,6 +198,7 @@ test('p pauses and x clears an active goal from the goal details dialog', async 
     view.stdin.write('p')
     await new Promise(r => setTimeout(r, 200))
     expect(getGoal()?.status).toBe('paused')
+    expect(getGoal()?.reason).toBe('Paused from /tasks')
     expect(onDone).toHaveBeenNthCalledWith(
       1,
       'Goal paused. Run /goal resume to continue.',
@@ -281,8 +282,45 @@ test('p pauses an active goal from the /tasks list', async () => {
     view.stdin.write('p')
     await new Promise(r => setTimeout(r, 200))
     expect(getGoal()?.status).toBe('paused')
+    expect(getGoal()?.reason).toBe('Paused from /tasks')
     expect(onDone).toHaveBeenCalledWith(
       'Goal paused. Run /goal resume to continue.',
+      { display: 'system' },
+    )
+  } finally {
+    view.app.unmount()
+    clearGoal()
+  }
+}, 20_000)
+
+test('p pauses an active plan from the /tasks list with a paused note', async () => {
+  clearGoal()
+  setGoal('Implement the approved plan: Ship it', { kind: 'plan', title: 'Ship it' })
+  const onDone = mock(() => {})
+  const base = createTaskStateBase('shell-4', 'local_bash', 'run something')
+  const view = mountTasksDialog(onDone, {
+    'shell-4': {
+      ...base,
+      status: 'running',
+      command: 'echo hello',
+      completionStatusSentInAttachment: false,
+      shellCommand: null,
+      lastReportedTotalLines: 0,
+      isBackgrounded: true,
+    },
+  })
+  try {
+    await view.paint()
+    const lines = view.lines()
+    expect(lines.some(l => l.includes('Plan active'))).toBe(true)
+    expect(lines.some(l => l.includes('p to pause'))).toBe(true)
+
+    view.stdin.write('p')
+    await new Promise(r => setTimeout(r, 200))
+    expect(getGoal()?.status).toBe('paused')
+    expect(getGoal()?.reason).toBe('Paused from /tasks')
+    expect(onDone).toHaveBeenCalledWith(
+      'Plan paused. Run /goal resume to continue.',
       { display: 'system' },
     )
   } finally {

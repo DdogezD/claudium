@@ -359,7 +359,7 @@ export function TasksDialog({
   const pauseSelectedGoal = () => {
     const current = currentListSelection
     if (current?.type !== 'goal' || current.status === 'paused') return
-    pauseGoal(undefined, 'Stopped from /tasks')
+    pauseGoal(undefined, 'Paused from /tasks')
     onDone(
       `${goalKindLabel(current.goal) === 'plan' ? 'Plan' : 'Goal'} paused. Run /goal resume to continue.`,
       { display: 'system' },
@@ -532,7 +532,7 @@ export function TasksDialog({
         onPause={
           goalItem.status === 'active'
             ? () => {
-                pauseGoal(undefined, 'Stopped from /tasks')
+                pauseGoal(undefined, 'Paused from /tasks')
                 onDone(
                   `${noun === 'plan' ? 'Plan' : 'Goal'} paused. Run /goal resume to continue.`,
                   { display: 'system' },
