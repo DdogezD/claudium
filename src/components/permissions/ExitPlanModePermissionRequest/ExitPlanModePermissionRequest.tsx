@@ -412,7 +412,7 @@ export function ExitPlanModePermissionRequest({
         <Box marginTop={1}>
           <Select options={options} onChange={v => void handleResponseRef.current(v)} onCancel={() => handleCancelRef.current?.()} onImagePaste={onImagePaste} pastedContents={pastedContents} onRemoveImage={onRemoveImage} />
         </Box>
-        {editorName && <Box flexDirection="row" gap={1} marginTop={1}>
+        {editorName && <Box flexDirection="row" marginTop={1}>
             <Text dimColor>ctrl-g to edit in </Text>
             <Text bold dimColor>
               {editorName}
@@ -497,7 +497,7 @@ export function ExitPlanModePermissionRequest({
           </Box>
         </Box>
       </PermissionDialog>
-      {!useStickyFooter && editorName && <Box flexDirection="row" gap={1} paddingX={1} marginTop={1}>
+      {!useStickyFooter && editorName && <Box flexDirection="row" paddingX={1} marginTop={1}>
           <Box>
             <Text dimColor>ctrl-g to edit in </Text>
             <Text bold dimColor>
