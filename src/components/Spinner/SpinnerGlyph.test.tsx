@@ -17,6 +17,8 @@ afterEach(() => {
 
 type Case = {
   time: number
+  messageColor?: 'claude' | 'text'
+  shimmerColor?: 'claudeShimmer'
   stalledIntensity?: number
   reducedMotion?: boolean
   glyph: string
@@ -25,14 +27,34 @@ type Case = {
 
 const CASES: Case[] = [
   // Peak of the first glint reaches the dark-theme claudeShimmer highlight.
-  { time: 350, glyph: '◆', color: '38;2;235;159;127' },
+  {
+    time: 350,
+    messageColor: 'claude',
+    shimmerColor: 'claudeShimmer',
+    glyph: '◆',
+    color: '38;2;235;159;127',
+  },
   // Calm start dims the theme color to half brightness.
-  { time: 0, glyph: '◇', color: '38;2;129;72;53' },
+  {
+    time: 0,
+    messageColor: 'claude',
+    shimmerColor: 'claudeShimmer',
+    glyph: '◇',
+    color: '38;2;129;72;53',
+  },
   // Ember dot near the end of the exhale.
-  { time: 1095, glyph: '·', color: '38;2;121;67;49' },
+  {
+    time: 1095,
+    messageColor: 'claude',
+    shimmerColor: 'claudeShimmer',
+    glyph: '·',
+    color: '38;2;121;67;49',
+  },
   // Full stall pulls the glow all the way to the error red.
   {
     time: 350,
+    messageColor: 'claude',
+    shimmerColor: 'claudeShimmer',
     stalledIntensity: 1,
     glyph: '◆',
     color: '38;2;171;43;63',
@@ -40,9 +62,25 @@ const CASES: Case[] = [
   // Reduced motion shows the static originium in the base theme color.
   {
     time: 0,
+    messageColor: 'claude',
+    shimmerColor: 'claudeShimmer',
     reducedMotion: true,
     glyph: '◆',
     color: '38;2;215;119;87',
+  },
+  // Neutral text-colored spinners keep the theme text color (dimmed at the
+  // calm start) instead of picking up the claude accent.
+  {
+    time: 0,
+    messageColor: 'text',
+    glyph: '◇',
+    color: '38;2;153;153;153',
+  },
+  {
+    time: 350,
+    messageColor: 'text',
+    glyph: '◆',
+    color: '38;2;255;255;255',
   },
 ]
 
@@ -62,8 +100,8 @@ test('SpinnerGlyph renders the impact schedule with its glow colors', async () =
         <Box key={i} flexDirection="row">
           <SpinnerGlyph
             time={c.time}
-            messageColor="claude"
-            shimmerColor="claudeShimmer"
+            messageColor={c.messageColor ?? 'claude'}
+            shimmerColor={c.shimmerColor}
             stalledIntensity={c.stalledIntensity}
             reducedMotion={c.reducedMotion}
           />

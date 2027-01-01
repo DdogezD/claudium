@@ -52,16 +52,19 @@ export function SpinnerGlyph({
   if (baseRGB) {
     let colorRGB: RGBColor
     if (intensity <= 0.5) {
-      // Dim shade → theme color
-      colorRGB = interpolateColor(
-        {
-          r: Math.round(baseRGB.r * 0.5),
-          g: Math.round(baseRGB.g * 0.5),
-          b: Math.round(baseRGB.b * 0.5),
-        },
-        baseRGB,
-        intensity / 0.5,
-      )
+      // Dim shade → theme color. Light base colors darken toward black; very
+      // dark ones (e.g. black text on light themes) lighten toward gray.
+      const luma =
+        0.299 * baseRGB.r + 0.587 * baseRGB.g + 0.114 * baseRGB.b
+      const dimRGB =
+        luma < 64
+          ? interpolateColor(baseRGB, { r: 255, g: 255, b: 255 }, 0.5)
+          : {
+              r: Math.round(baseRGB.r * 0.5),
+              g: Math.round(baseRGB.g * 0.5),
+              b: Math.round(baseRGB.b * 0.5),
+            }
+      colorRGB = interpolateColor(dimRGB, baseRGB, intensity / 0.5)
     } else {
       // Theme color → shimmer highlight
       const shimmerStr = shimmerColor ? theme[shimmerColor] : undefined

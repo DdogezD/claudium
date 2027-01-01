@@ -532,18 +532,14 @@ export function Spinner(): React.ReactNode {
   if (reducedMotion) {
     return (
       <Box ref={ref} flexWrap="wrap" height={1} width={2}>
-        <Text color="claude">{ORIGINIUM}</Text>
+        <Text color="text">{ORIGINIUM}</Text>
       </Box>
     )
   }
 
   return (
     <Box ref={ref}>
-      <SpinnerGlyph
-        time={time}
-        messageColor="claude"
-        shimmerColor="claudeShimmer"
-      />
+      <SpinnerGlyph time={time} messageColor="text" />
     </Box>
   )
 }
