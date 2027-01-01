@@ -13,6 +13,8 @@ import { isAdvisorResultTruncated } from '../tools/AdvisorTool/ui.js'
 import { GrepTool } from '../tools/GrepTool/GrepTool.js'
 import { PowerShellTool } from '../tools/PowerShellTool/PowerShellTool.js'
 import { createAssistantMessage, createUserMessage } from '../utils/messages.js'
+import { createAttachmentMessage } from '../utils/attachments.js'
+import { cellAt } from '../ink/screen.js'
 import { getMemoryFiles } from '../utils/claudemd.js'
 import { resetSettingsCache } from '../utils/settings/settingsCache.js'
 import { Box, Text } from '../ink.js'
@@ -511,6 +513,42 @@ describe('fullscreen UI combinations', () => {
       expect(text).not.toContain('PowerShell(npm test)')
       expect(text).not.toContain('test output')
     } finally {
+      view.app.unmount()
+    }
+  })
+
+  test('mid-turn queued prompt spans the full-width user message background', async () => {
+    const messages: Message[] = [
+      createUserMessage({ content: 'first prompt' }),
+      createAttachmentMessage({
+        type: 'queued_command',
+        prompt: 'mid-turn prompt',
+        commandMode: 'prompt',
+      } as never),
+    ]
+    const savedChalkLevel = chalk.level
+    chalk.level = 3
+    const view = mountFullscreen({ messages })
+    try {
+      await settle(200)
+      view.ink.setAltScreenActive(true, false)
+      view.rerender()
+      await settle(120)
+      const lines = screenLines(view.ink)
+      const row = lines.findIndex(l => l.includes('mid-turn prompt'))
+      expect(row).toBeGreaterThanOrEqual(0)
+      const ink = instances.get(view.stdout) as unknown as {
+        frontFrame: { screen: Parameters<typeof cellAt>[0] }
+        stylePool: { get(id: number): Array<{ code: string }> }
+      }
+      const cell = cellAt(ink.frontFrame.screen, 79, row)!
+      const codes = ink.stylePool
+        .get(cell.styleId)
+        .map(style => style.code)
+        .join('')
+      expect(codes).toContain('48;2;55;55;55')
+    } finally {
+      chalk.level = savedChalkLevel
       view.app.unmount()
     }
   })

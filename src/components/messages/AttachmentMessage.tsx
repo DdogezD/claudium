@@ -303,7 +303,7 @@ export function AttachmentMessage({
       const hasImages =
         attachment.imagePasteIds && attachment.imagePasteIds.length > 0
       return (
-        <Box flexDirection="column">
+        <Box flexDirection="column" width="100%">
           <UserTextMessage
             addMargin={addMargin}
             param={{ text, type: 'text' }}
