@@ -5,6 +5,7 @@ import { Writable } from 'node:stream'
 import Box from './components/Box.js'
 import Text from './components/Text.js'
 import { AlternateScreen } from './components/AlternateScreen.js'
+import ScrollBox, { type ScrollBoxHandle } from './components/ScrollBox.js'
 import { createNode, markDirty, setStyle } from './dom.js'
 import type { DOMElement } from './dom.js'
 import instances from './instances.js'
@@ -309,6 +310,108 @@ test('pill over half-covered CJK cells keeps its background and repairs uncovere
     setStateSync(() => setLabel('1 new'))
     await settle()
     expectFrame()
+  } finally {
+    app.unmount()
+  }
+})
+
+test('pill blitted over scrolled background rows keeps the line bg on uncovered wide halves', async () => {
+  const width = 24
+  const height = 6
+  const pillBg = 'rgb(200,200,200)'
+  const lineBg = 'rgb(70,70,70)'
+  const rowText = '一二三四五六七八九十甲乙'
+  const scrollRef = React.createRef<ScrollBoxHandle>()
+  function App() {
+    const rows = Array.from({ length: 20 }, () => rowText)
+    return (
+      <AlternateScreen>
+        <Box
+          width={width}
+          height={height}
+          flexDirection="column"
+          overflow="hidden"
+        >
+          <ScrollBox ref={scrollRef} flexGrow={1} flexDirection="column">
+            <Box
+              flexDirection="column"
+              backgroundColor={lineBg}
+              paddingBottom={1}
+            >
+              {rows.map((text, i) => (
+                <Text key={i}>{text}</Text>
+              ))}
+            </Box>
+          </ScrollBox>
+          <Box position="absolute" bottom={0} alignSelf="center">
+            <Box>
+              <Text backgroundColor={pillBg} dim>
+                {' '}
+                Jump to bottom ↓{' '}
+              </Text>
+            </Box>
+          </Box>
+        </Box>
+      </AlternateScreen>
+    )
+  }
+  const stdout = Object.assign(
+    new Writable({
+      write(_chunk, _encoding, done) {
+        done()
+      },
+    }),
+    { columns: width, rows: height, isTTY: true },
+  ) as unknown as NodeJS.WriteStream
+  const app = renderSync(<App />, {
+    stdout,
+    patchConsole: false,
+    exitOnCtrlC: false,
+  })
+  try {
+    await settle()
+    const ink = instances.get(stdout) as unknown as {
+      setAltScreenActive(active: boolean, mouseTracking?: boolean): void
+      frontFrame: { screen: Parameters<typeof cellAt>[0] }
+      stylePool: { get(id: number): Array<{ code: string }> }
+    }
+    ink.setAltScreenActive(true, true)
+    app.rerender(<App />)
+    await settle()
+    scrollRef.current!.scrollTo(14)
+    await settle()
+
+    const screen = ink.frontFrame.screen
+    const hasBg = (styleId: number, code: string): boolean =>
+      ink.stylePool.get(styleId).some(style => style.code.includes(code))
+    const y = height - 1
+    // The pill is 18 cells wide, centered at x=3..20. The line row is 12 wide
+    // chars (x=0..23) with heads at even columns.
+    // Left edge covers the SpacerTail at x=3: the uncovered head at x=2 turns
+    // into a narrow blank that keeps the line background.
+    const leftHalf = cellAt(screen, 2, y)!
+    expect(leftHalf.width).toBe(CellWidth.Narrow)
+    expect(leftHalf.char).toBe(' ')
+    expect(hasBg(leftHalf.styleId, '48;2;70;70;70')).toBe(true)
+    // Right edge covers the Wide head at x=20: the uncovered tail at x=21
+    // keeps the line background.
+    const rightHalf = cellAt(screen, 21, y)!
+    expect(rightHalf.width).toBe(CellWidth.Narrow)
+    expect(rightHalf.char).toBe(' ')
+    expect(hasBg(rightHalf.styleId, '48;2;70;70;70')).toBe(true)
+    // Every cell in the row keeps either the pill or the line background and
+    // no SpacerTail is orphaned from its Wide head.
+    for (let x = 0; x < width; x++) {
+      const cell = cellAt(screen, x, y)!
+      if (cell.width === CellWidth.SpacerTail) {
+        expect(cellAt(screen, x - 1, y)!.width).toBe(CellWidth.Wide)
+        continue
+      }
+      expect(
+        hasBg(cell.styleId, '48;2;200;200;200') ||
+          hasBg(cell.styleId, '48;2;70;70;70'),
+      ).toBe(true)
+    }
   } finally {
     app.unmount()
   }

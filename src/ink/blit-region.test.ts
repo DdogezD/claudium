@@ -27,7 +27,13 @@ function makeScreens() {
       })
     return { screen, put }
   }
-  return { src: make(), dst: make() }
+  return { src: make(), dst: make(), stylePool }
+}
+
+function bgStyle(stylePool: StylePool, sgr: string): number {
+  return stylePool.intern([
+    { type: 'ansi', code: `\x1b[${sgr}m`, endCode: '\x1b[49m' },
+  ])
 }
 
 test('blitRegion clears an orphaned wide head at the left boundary', () => {
@@ -102,4 +108,92 @@ test('blitRegion keeps the wide-char pair valid when the right edge overlaps ano
   expect(cellAt(dst.screen, 5, 0)!.width).toBe(CellWidth.Wide)
   expect(cellAt(dst.screen, 6, 0)!.width).toBe(CellWidth.SpacerTail)
   expect(cellAt(dst.screen, 7, 0)!.width).toBe(CellWidth.Narrow)
+})
+
+test('blitRegion keeps the head background on an orphaned tail at the right boundary', () => {
+  const { src, dst, stylePool } = makeScreens()
+  const lineBg = bgStyle(stylePool, '48;2;70;70;70')
+  // dst has a background-styled wide char at (5,0)-(6,0); the blit overwrites
+  // x=5 with narrow content and stops at x=6.
+  setCellAt(dst.screen, 5, 0, {
+    char: '宽',
+    styleId: lineBg,
+    width: CellWidth.Wide,
+    hyperlink: undefined,
+  })
+  src.put(5, 0, 'a')
+
+  blitRegion(dst.screen, src.screen, 0, 0, 6, 1)
+
+  expect(cellAt(dst.screen, 5, 0)!.char).toBe('a')
+  const orphan = cellAt(dst.screen, 6, 0)!
+  expect(orphan.width).toBe(CellWidth.Narrow)
+  expect(orphan.char).toBe(' ')
+  expect(orphan.styleId).toBe(lineBg)
+})
+
+test('blitRegion keeps the head background when clearing an orphaned head at the left boundary', () => {
+  const { src, dst, stylePool } = makeScreens()
+  const lineBg = bgStyle(stylePool, '48;2;70;70;70')
+  // dst has a background-styled wide char at (5,0)-(6,0); the blit starts at
+  // x=6 and replaces the SpacerTail.
+  setCellAt(dst.screen, 5, 0, {
+    char: '中',
+    styleId: lineBg,
+    width: CellWidth.Wide,
+    hyperlink: undefined,
+  })
+  src.put(6, 0, 'x')
+
+  blitRegion(dst.screen, src.screen, 6, 0, 10, 1)
+
+  const head = cellAt(dst.screen, 5, 0)!
+  expect(head.width).toBe(CellWidth.Narrow)
+  expect(head.char).toBe(' ')
+  expect(head.styleId).toBe(lineBg)
+})
+
+test('blitRegion keeps the old head background on the tail orphaned by a wide blit edge', () => {
+  const { src, dst, stylePool } = makeScreens()
+  const lineBg = bgStyle(stylePool, '48;2;70;70;70')
+  // dst has a background-styled wide char at (6,0)-(7,0). The blit writes a
+  // wide char at (5,0) whose SpacerTail lands on the old head at x=6.
+  setCellAt(dst.screen, 6, 0, {
+    char: '旧',
+    styleId: lineBg,
+    width: CellWidth.Wide,
+    hyperlink: undefined,
+  })
+  src.put(5, 0, '新', CellWidth.Wide)
+
+  blitRegion(dst.screen, src.screen, 0, 0, 6, 1)
+
+  expect(cellAt(dst.screen, 5, 0)!.width).toBe(CellWidth.Wide)
+  expect(cellAt(dst.screen, 6, 0)!.width).toBe(CellWidth.SpacerTail)
+  const orphan = cellAt(dst.screen, 7, 0)!
+  expect(orphan.width).toBe(CellWidth.Narrow)
+  expect(orphan.char).toBe(' ')
+  expect(orphan.styleId).toBe(lineBg)
+})
+
+test('blitRegion keeps the source head background when blanking a clipped tail at the left boundary', () => {
+  const { src, dst, stylePool } = makeScreens()
+  const srcBg = bgStyle(stylePool, '48;2;90;90;90')
+  // src has a background-styled wide char at (4,0)-(5,0); the blit starts at
+  // x=5 so only the SpacerTail would be copied.
+  setCellAt(src.screen, 4, 0, {
+    char: '文',
+    styleId: srcBg,
+    width: CellWidth.Wide,
+    hyperlink: undefined,
+  })
+  src.put(6, 0, 'z')
+
+  blitRegion(dst.screen, src.screen, 5, 0, 10, 1)
+
+  const cell = cellAt(dst.screen, 5, 0)!
+  expect(cell.width).toBe(CellWidth.Narrow)
+  expect(cell.char).toBe(' ')
+  expect(cell.styleId).toBe(srcBg)
+  expect(cellAt(dst.screen, 6, 0)!.char).toBe('z')
 })

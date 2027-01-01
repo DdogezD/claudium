@@ -908,6 +908,22 @@ export function blitRegion(
     dst.softWrap.fill(0, regionY, maxY)
   }
 
+  // The right-edge repair below blanks a SpacerTail left behind when the
+  // blitted last cell is narrow but dst had a Wide head at maxX-1. The row
+  // copy overwrites that head, so snapshot its visible-on-space style first
+  // and carry it onto the uncovered tail (mirrors writeCellToScreen).
+  let rightHeadStyleIds: Int32Array | null = null
+  if (maxX < dst.width) {
+    rightHeadStyleIds = new Int32Array(maxY - regionY)
+    for (let y = regionY; y < maxY; y++) {
+      const w1 = dstCells[((y * dst.width + maxX - 1) << 1) + 1]!
+      if ((w1 & WIDTH_MASK) === CellWidth.Wide) {
+        const styleId = w1 >>> STYLE_SHIFT
+        if ((styleId & 1) === 1) rightHeadStyleIds[y - regionY] = styleId
+      }
+    }
+  }
+
   // Fast path: contiguous memory when copying full-width rows at same stride
   if (regionX === 0 && maxX === src.width && src.width === dst.width) {
     const srcStart = regionY * srcStride
@@ -952,25 +968,34 @@ export function blitRegion(
       const srcRow = y * srcW
       if (regionX > 0) {
         // dst cell at regionX-1 is a Wide head whose SpacerTail (at regionX)
-        // was replaced by the blit — clear the orphaned head.
+        // was replaced by the blit — clear the orphaned head, keeping its
+        // background on the uncovered half when it is visible on spaces.
         const leftHeadCI = (dstRow + regionX - 1) << 1
-        if ((dstCells[leftHeadCI + 1]! & WIDTH_MASK) === CellWidth.Wide) {
+        const leftW1 = dstCells[leftHeadCI + 1]!
+        if ((leftW1 & WIDTH_MASK) === CellWidth.Wide) {
+          const headStyleId = leftW1 >>> STYLE_SHIFT
           dstCells[leftHeadCI] = EMPTY_CHAR_INDEX
           dstCells[leftHeadCI + 1] = packWord1(
-            dst.emptyStyleId,
+            (headStyleId & 1) === 1 ? headStyleId : dst.emptyStyleId,
             0,
             CellWidth.Narrow,
           )
           if (regionX - 1 < damageMinX) damageMinX = regionX - 1
         }
         // src cell at regionX is a SpacerTail whose Wide head (at regionX-1)
-        // is outside the region and wasn't copied — blank the half.
+        // is outside the region and wasn't copied — blank the half with the
+        // source row's background style.
         const srcLeftCI = (srcRow + regionX) << 1
         if ((srcCells[srcLeftCI + 1]! & WIDTH_MASK) === CellWidth.SpacerTail) {
           const ci = (dstRow + regionX) << 1
+          const srcHeadW1 = srcCells[((srcRow + regionX - 1) << 1) + 1]!
+          const srcHeadStyle =
+            (srcHeadW1 & WIDTH_MASK) === CellWidth.Wide
+              ? srcHeadW1 >>> STYLE_SHIFT
+              : dst.emptyStyleId
           dstCells[ci] = EMPTY_CHAR_INDEX
           dstCells[ci + 1] = packWord1(
-            dst.emptyStyleId,
+            (srcHeadStyle & 1) === 1 ? srcHeadStyle : dst.emptyStyleId,
             0,
             CellWidth.Narrow,
           )
@@ -985,8 +1010,9 @@ export function blitRegion(
         if (
           (srcCells[srcLastCI + 1]! & WIDTH_MASK) === CellWidth.Wide
         ) {
+          const edgeW1 = dstCells[dstEdgeCI + 1]!
           if (
-            (dstCells[dstEdgeCI + 1]! & WIDTH_MASK) === CellWidth.Wide &&
+            (edgeW1 & WIDTH_MASK) === CellWidth.Wide &&
             maxX + 1 < dstW
           ) {
             const orphanCI = (dstRow + maxX + 1) << 1
@@ -994,9 +1020,10 @@ export function blitRegion(
               (dstCells[orphanCI + 1]! & WIDTH_MASK) ===
               CellWidth.SpacerTail
             ) {
+              const oldHeadStyle = edgeW1 >>> STYLE_SHIFT
               dstCells[orphanCI] = EMPTY_CHAR_INDEX
               dstCells[orphanCI + 1] = packWord1(
-                dst.emptyStyleId,
+                (oldHeadStyle & 1) === 1 ? oldHeadStyle : dst.emptyStyleId,
                 0,
                 CellWidth.Narrow,
               )
@@ -1014,10 +1041,12 @@ export function blitRegion(
           (dstCells[dstEdgeCI + 1]! & WIDTH_MASK) === CellWidth.SpacerTail
         ) {
           // The old dst head at maxX-1 was replaced by non-wide content —
-          // clear the orphaned SpacerTail at maxX.
+          // clear the orphaned SpacerTail at maxX, keeping the old head's
+          // background on the uncovered half when visible on spaces.
+          const restoreStyleId = rightHeadStyleIds![y - regionY]!
           dstCells[dstEdgeCI] = EMPTY_CHAR_INDEX
           dstCells[dstEdgeCI + 1] = packWord1(
-            dst.emptyStyleId,
+            restoreStyleId !== 0 ? restoreStyleId : dst.emptyStyleId,
             0,
             CellWidth.Narrow,
           )
