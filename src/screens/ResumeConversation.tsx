@@ -10,6 +10,7 @@ import {
 import type { Command } from '../commands.js'
 import { LogSelector } from '../components/LogSelector.js'
 import { Spinner } from '../components/Spinner.js'
+import { StartupDialogFrame } from '../components/StartupDialogFrame.js'
 import { restoreUsageStateForSession } from '../usage-tracker.js'
 import { setClipboard } from '../ink/termio/osc.js'
 import { Box, Text } from '../ink.js'
@@ -349,9 +350,16 @@ export function ResumeConversation({
   }
 
   if (crossProjectCommand) {
-    return <CrossProjectMessage command={crossProjectCommand} />
+    return (
+      <StartupDialogFrame>
+        <CrossProjectMessage command={crossProjectCommand} />
+      </StartupDialogFrame>
+    )
   }
 
+  // Rendered OUTSIDE StartupDialogFrame: the REPL brings its own
+  // <AlternateScreen>, and the frame's paddingX=2 Box would permanently
+  // shift the fullscreen REPL two columns right (clipping the right edge).
   if (resumeData) {
     return (
       <REPL
@@ -379,43 +387,39 @@ export function ResumeConversation({
     )
   }
 
-  if (loading) {
-    return (
-      <Box>
-        <Spinner />
-        <Text> Loading conversations…</Text>
-      </Box>
-    )
-  }
-
-  if (resuming) {
-    return (
-      <Box>
-        <Spinner />
-        <Text> Resuming conversation…</Text>
-      </Box>
-    )
-  }
-
-  if (filteredLogs.length === 0) {
-    return <NoConversationsMessage />
-  }
-
   return (
-    <LogSelector
-      logs={filteredLogs}
-      maxHeight={rows}
-      onCancel={onCancel}
-      onSelect={onSelect}
-      onLogsChanged={
-        isResumeWithRenameEnabled ? () => loadLogs(showAllProjects) : undefined
-      }
-      onLoadMore={loadMoreLogs}
-      initialSearchQuery={initialSearchQuery}
-      showAllProjects={showAllProjects}
-      onToggleAllProjects={handleToggleAllProjects}
-      onAgenticSearch={agenticSessionSearch}
-    />
+    <StartupDialogFrame>
+      {loading ? (
+        <Box>
+          <Spinner />
+          <Text> Loading conversations…</Text>
+        </Box>
+      ) : resuming ? (
+        <Box>
+          <Spinner />
+          <Text> Resuming conversation…</Text>
+        </Box>
+      ) : filteredLogs.length === 0 ? (
+        <NoConversationsMessage />
+      ) : (
+        <LogSelector
+          logs={filteredLogs}
+          maxHeight={rows}
+          onCancel={onCancel}
+          onSelect={onSelect}
+          onLogsChanged={
+            isResumeWithRenameEnabled
+              ? () => loadLogs(showAllProjects)
+              : undefined
+          }
+          onLoadMore={loadMoreLogs}
+          initialSearchQuery={initialSearchQuery}
+          showAllProjects={showAllProjects}
+          onToggleAllProjects={handleToggleAllProjects}
+          onAgenticSearch={agenticSessionSearch}
+        />
+      )}
+    </StartupDialogFrame>
   )
 }
 

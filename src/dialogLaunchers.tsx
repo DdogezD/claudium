@@ -9,7 +9,6 @@
 import React from 'react';
 import type { StatsStore } from './context/stats.js';
 import type { Root } from './ink.js';
-import { StartupDialogFrame } from './components/StartupDialogFrame.js';
 import { renderAndRun, showSetupDialog } from './interactiveHelpers.js';
 import { KeybindingSetup } from './keybindings/KeybindingProviderSetup.js';
 import type { AppState } from './state/AppStateStore.js';
@@ -52,9 +51,13 @@ export async function launchInvalidSettingsDialog(root: Root, props: {
 
 /**
  * Site ~4903: ResumeConversation mount (interactive session picker).
- * Uses renderAndRun, NOT showSetupDialog. Wraps in <StartupDialogFrame>
- * around <App><KeybindingSetup>.
+ * Uses renderAndRun, NOT showSetupDialog. Wraps in <App><KeybindingSetup>.
  * Preserves original Promise.all parallelism between getWorktreePaths and imports.
+ *
+ * StartupDialogFrame lives inside ResumeConversation, not here: once a session
+ * is picked, ResumeConversation renders <REPL> in place, and the REPL must not
+ * stay inside the frame's paddingX=2 Box (the fullscreen REPL then lays out
+ * two columns off-screen: content shifts right 2 cols, right edge clips).
  */
 export async function launchResumeChooser(root: Root, appProps: {
   getFpsMetrics: () => FpsMetrics | undefined;
@@ -66,11 +69,9 @@ export async function launchResumeChooser(root: Root, appProps: {
   }, {
     App
   }] = await Promise.all([worktreePathsPromise, import('./screens/ResumeConversation.js'), import('./components/App.js')]);
-  await renderAndRun(root, <StartupDialogFrame>
-      <App getFpsMetrics={appProps.getFpsMetrics} stats={appProps.stats} initialState={appProps.initialState}>
-        <KeybindingSetup>
-          <ResumeConversation {...resumeProps} worktreePaths={worktreePaths} />
-        </KeybindingSetup>
-      </App>
-    </StartupDialogFrame>);
+  await renderAndRun(root, <App getFpsMetrics={appProps.getFpsMetrics} stats={appProps.stats} initialState={appProps.initialState}>
+      <KeybindingSetup>
+        <ResumeConversation {...resumeProps} worktreePaths={worktreePaths} />
+      </KeybindingSetup>
+    </App>);
 }
