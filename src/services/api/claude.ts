@@ -1816,7 +1816,20 @@ async function* queryModel(
 
         switch (part.type) {
           case 'message_start': {
+            // Copy the usage object instead of aliasing part.message.usage:
+            // message_delta mutates this object in place so every
+            // AssistantMessage record (and shallow snapshots like the
+            // AgentTool progress messages) sharing it sees the settled
+            // values. Keeping the copy private leaves the yielded
+            // message_start stream_event with the original wire values.
             partialMessage = part.message
+              ? {
+                  ...part.message,
+                  ...(part.message.usage
+                    ? { usage: { ...part.message.usage } }
+                    : {}),
+                }
+              : part.message
             ttftMs = Date.now() - start
             usage = updateUsage(usage, part.message?.usage)
             break
@@ -1934,8 +1947,8 @@ async function* queryModel(
           }
           case 'message_delta': {
             usage = updateUsage(usage, part.usage)
-            // Write final usage and stop_reason back to the last yielded
-            // message. Messages are created at content_block_stop from
+            // Write final usage and stop_reason back to the yielded
+            // messages. Messages are created at content_block_stop from
             // partialMessage, which was set at message_start before any tokens
             // were generated (output_tokens: 0, stop_reason: null).
             // message_delta arrives after content_block_stop with the real
@@ -1956,8 +1969,18 @@ async function* queryModel(
             // record left earlier siblings unsettled, so context-size
             // heuristics could still anchor on their bogus usage and fire
             // auto-compaction early.
+            //
+            // Mutate the shared usage object in place (it was copied at
+            // message_start) instead of assigning a new one, so shallow
+            // copies taken at yield time — e.g. AgentTool progress messages
+            // normalized for the "Running N agents…" token count — observe
+            // the settled values without waiting for the agent to finish.
             for (const msg of newMessages) {
-              msg.message.usage = usage
+              if (msg.message.usage) {
+                Object.assign(msg.message.usage, usage)
+              } else {
+                msg.message.usage = usage
+              }
               msg.message.stop_reason = stopReason
             }
 
