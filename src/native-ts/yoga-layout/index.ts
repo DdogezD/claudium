@@ -1365,10 +1365,15 @@ function layoutNode(
 
   // ownerW/H are the reference sizes for resolving children's percentage
   // values. Per CSS, a % width resolves against the parent's content-box
-  // width. If this node's width is indefinite, children's % widths are also
-  // indefinite — do NOT fall through to the grandparent's size.
-  const ownerW = isDefined(width) ? width : NaN
-  const ownerH = isDefined(height) ? height : NaN
+  // width (border-box minus padding/border). If this node's width is
+  // indefinite, children's % widths are also indefinite — do NOT fall
+  // through to the grandparent's size.
+  const ownerW = isDefined(width)
+    ? Math.max(0, width - paddingBorderWidth)
+    : NaN
+  const ownerH = isDefined(height)
+    ? Math.max(0, height - paddingBorderHeight)
+    : NaN
   const isWrap = style.flexWrap !== Wrap.NoWrap
   const gapCross = resolveGap(
     style,
