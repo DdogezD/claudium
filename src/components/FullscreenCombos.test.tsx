@@ -256,6 +256,35 @@ describe('fullscreen UI combinations', () => {
     }
   })
 
+  test('a hidden thinking block between diagnostics notices does not repeat the glyph', async () => {
+    const hiddenThinking = createAssistantMessage({
+      content: [{ type: 'thinking', thinking: 'checking files' }] as never,
+    })
+    const view = mountFullscreen({
+      messages: readGroupMessages([
+        diagnosticsAttachment(1),
+        hiddenThinking,
+        diagnosticsAttachment(2),
+      ]),
+    })
+    try {
+      await settle(200)
+      view.ink.setAltScreenActive(true, false)
+      view.rerender()
+      await settle(120)
+      const lines = screenLines(view.ink)
+      const first = lines.findIndex(l => l.includes('Found 1 new diagnostic issue in 1 file'))
+      const second = lines.findIndex(l => l.includes('Found 2 new diagnostic issues in 1 file'))
+      expect(first).toBeGreaterThanOrEqual(0)
+      expect(second).toBeGreaterThan(first)
+      expect(lines[first]).toMatch(/^  ⎿\s+Found 1 new diagnostic issue in 1 file/)
+      expect(lines[second]).toMatch(/^ {4}\u00a0Found 2 new diagnostic issues in 1 file/)
+      expect(lines.filter(l => l.includes('⎿'))).toHaveLength(1)
+    } finally {
+      view.app.unmount()
+    }
+  })
+
   test('diagnostics notice omits the glyph when an active collapsed group already shows a hint row', async () => {
     const view = mountFullscreen({
       messages: readGroupMessages([diagnosticsAttachment(1)]),

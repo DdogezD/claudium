@@ -805,6 +805,7 @@ const MessagesImpl = ({
               ),
             inProgressToolUseIDs,
             isLoading,
+            isTranscriptMode,
           })
         : undefined
 

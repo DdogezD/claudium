@@ -74,6 +74,13 @@ const baseCtx: DiagnosticsGlyphContext = {
   hasContentAfter: () => false,
   inProgressToolUseIDs: new Set(),
   isLoading: false,
+  isTranscriptMode: false,
+}
+
+function thinkingMessage() {
+  return createAssistantMessage({
+    content: [{ type: 'thinking', thinking: 'working' }] as never,
+  })
 }
 
 function glyphAfter(...preceding: RenderableMessage[]): boolean {
@@ -115,6 +122,69 @@ describe('shouldShowDiagnosticsGlyph', () => {
     expect(shouldShowDiagnosticsGlyph(messages, 2, baseCtx)).toBe(false)
     const onlyEmpty = [diagnosticsMessage(0), diagnosticsMessage()]
     expect(shouldShowDiagnosticsGlyph(onlyEmpty, 1, baseCtx)).toBe(true)
+  })
+
+  test('ignores hidden thinking blocks when finding the previous visible row', () => {
+    const hidden = thinkingMessage()
+    // Visible stack: active group hint row above, then the notice.
+    const activeCtx: DiagnosticsGlyphContext = {
+      ...baseCtx,
+      inProgressToolUseIDs: new Set(['read-1']),
+    }
+    expect(
+      shouldShowDiagnosticsGlyph(
+        [collapsedGroup(), hidden, diagnosticsMessage()],
+        2,
+        activeCtx,
+      ),
+    ).toBe(false)
+    // Two notices separated only by a hidden thinking block still share one glyph.
+    expect(
+      shouldShowDiagnosticsGlyph(
+        [diagnosticsMessage(), hidden, diagnosticsMessage()],
+        2,
+        baseCtx,
+      ),
+    ).toBe(false)
+    // A header-only group still hands the glyph through the hidden row.
+    expect(
+      shouldShowDiagnosticsGlyph(
+        [collapsedGroup(), hidden, diagnosticsMessage()],
+        2,
+        baseCtx,
+      ),
+    ).toBe(true)
+  })
+
+  test('skips server_tool_use and microcompact boundary rows that render nothing', () => {
+    const serverToolUse = createAssistantMessage({
+      content: [
+        {
+          type: 'server_tool_use',
+          id: 'srv-1',
+          name: 'web_search',
+          input: {},
+        },
+      ] as never,
+    })
+    expect(
+      shouldShowDiagnosticsGlyph(
+        [diagnosticsMessage(), serverToolUse, diagnosticsMessage()],
+        2,
+        baseCtx,
+      ),
+    ).toBe(false)
+    const microcompact = {
+      type: 'system',
+      subtype: 'microcompact_boundary',
+    } as RenderableMessage
+    expect(
+      shouldShowDiagnosticsGlyph(
+        [diagnosticsMessage(), microcompact, diagnosticsMessage()],
+        2,
+        baseCtx,
+      ),
+    ).toBe(false)
   })
 
   test('draws under an idle collapsed read group (header only)', () => {
